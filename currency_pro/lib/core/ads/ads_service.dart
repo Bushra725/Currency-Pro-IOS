@@ -3,20 +3,25 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
+import '../analytics/adjust_analytics.dart';
 import '../app_config.dart';
+import '../remote/remote_config_service.dart';
 import '../../data/services/prefs_service.dart';
 import 'ios_tracking.dart';
 
 /// Loads every AdMob format used in the published app.
 class AdsService extends ChangeNotifier {
-  AdsService(this._prefs) {
+  AdsService(this._prefs, {RemoteConfigService? remote})
+      : _remote = remote ?? RemoteConfigService() {
     final int until = _prefs.getInt(PrefsService.kAdsFreeUntil) ?? 0;
     if (until > 0) {
       _adsFreeUntil = DateTime.fromMillisecondsSinceEpoch(until);
     }
+    _remote.addListener(_onRemoteChanged);
   }
 
   final PrefsService _prefs;
+  final RemoteConfigService _remote;
 
   BannerAd? _banner;
   InterstitialAd? _interstitial;
@@ -34,6 +39,8 @@ class AdsService extends ChangeNotifier {
   bool _failed = false;
   bool _enabled = false;
   int _featureExits = 0;
+  int _interstitialRetries = 0;
+  int _appOpenRetries = 0;
   DateTime? _lastFullscreenAt;
   DateTime? _lastAppOpenAt;
   DateTime? _adsFreeUntil;
@@ -62,21 +69,67 @@ class AdsService extends ChangeNotifier {
     if (_premium == value) return;
     _premium = value;
     if (value) {
-      _banner?.dispose();
-      _banner = null;
-      _interstitial?.dispose();
-      _interstitial = null;
-      _rewarded?.dispose();
-      _rewarded = null;
-      _rewardedInterstitial?.dispose();
-      _rewardedInterstitial = null;
-      _appOpen?.dispose();
-      _appOpen = null;
+      _clearLoadedAds();
+    } else {
+      _reloadAfterUnmute();
     }
     notifyListeners();
   }
 
+  void _clearLoadedAds() {
+    _banner?.dispose();
+    _banner = null;
+    _interstitial?.dispose();
+    _interstitial = null;
+    _rewarded?.dispose();
+    _rewarded = null;
+    _rewardedInterstitial?.dispose();
+    _rewardedInterstitial = null;
+    _appOpen?.dispose();
+    _appOpen = null;
+    _loadingBanner = false;
+    _loadingInterstitial = false;
+    _loadingRewarded = false;
+    _loadingRewardedInterstitial = false;
+    _loadingAppOpen = false;
+    _interstitialRetries = 0;
+    _appOpenRetries = 0;
+    _failed = false;
+  }
+
+  void _reloadAfterUnmute() {
+    if (!isSupported) return;
+    unawaited(_reloadAfterUnmuteAsync());
+  }
+
+  Future<void> _reloadAfterUnmuteAsync() async {
+    if (!_sdkReady) {
+      await initialize();
+    }
+    if (adsMuted || !isSupported) return;
+    _enabled = true;
+    _interstitialRetries = 0;
+    _appOpenRetries = 0;
+    _failed = false;
+    // Banner width comes from [BottomAdSlot] after unmute; preload the
+    // full-screen units so the next return / resume is not an empty wait.
+    unawaited(loadInterstitial());
+    unawaited(loadRewarded());
+    unawaited(loadRewardedInterstitial());
+    unawaited(loadAppOpen());
+    notifyListeners();
+  }
+
+  bool get adsMasterEnabled => _remote.adsEnabled;
+  bool get bannerAdsEnabled => adsMasterEnabled && _remote.bannerAdsEnabled;
+  bool get interstitialAdsEnabled =>
+      adsMasterEnabled && _remote.interstitialAdsEnabled;
+  bool get nativeAdsEnabled => adsMasterEnabled && _remote.nativeAdsEnabled;
+  bool get appOpenAdsEnabled => adsMasterEnabled && _remote.appOpenAdsEnabled;
+  bool get rewardedAdsEnabled => adsMasterEnabled && _remote.rewardedAdsEnabled;
+
   bool get adsMuted {
+    if (!adsMasterEnabled) return true;
     if (_premium) return true;
     final DateTime? until = _adsFreeUntil;
     if (until == null) return false;
@@ -147,8 +200,31 @@ class AdsService extends ChangeNotifier {
         : AppConfig.iosAppOpenAdUnitId;
   }
 
+  void _onRemoteChanged() {
+    if (!bannerAdsEnabled && _banner != null) {
+      _banner?.dispose();
+      _banner = null;
+    }
+    if (!interstitialAdsEnabled) {
+      _interstitial?.dispose();
+      _interstitial = null;
+      _rewardedInterstitial?.dispose();
+      _rewardedInterstitial = null;
+    }
+    if (!rewardedAdsEnabled) {
+      _rewarded?.dispose();
+      _rewarded = null;
+    }
+    if (!appOpenAdsEnabled) {
+      _appOpen?.dispose();
+      _appOpen = null;
+    }
+    notifyListeners();
+  }
+
   Future<void> initialize() async {
     if (_initialized || !isSupported) return;
+    if (!adsMasterEnabled) return;
     _initialized = true;
     try {
       // iOS 14+ rejects ads until ATT has been answered *while the app is
@@ -223,7 +299,8 @@ class AdsService extends ChangeNotifier {
   }
 
   Future<void> loadBanner({required int width}) async {
-    if (!isSupported || adsMuted || _loadingBanner || _banner != null) return;
+    if (!isSupported || adsMuted || !bannerAdsEnabled) return;
+    if (_loadingBanner || _banner != null) return;
     if (width <= 0) return;
     if (!_sdkReady) {
       _pendingBannerWidth = width;
@@ -255,6 +332,7 @@ class AdsService extends ChangeNotifier {
           _failed = false;
           notifyListeners();
         },
+        onPaidEvent: reportPaid,
         onAdFailedToLoad: (Ad ad, LoadAdError error) {
           debugPrint('Banner failed: $error');
           ad.dispose();
@@ -263,12 +341,17 @@ class AdsService extends ChangeNotifier {
           if (_handleNoFill(error, 'Banner')) return;
           _failed = true;
           notifyListeners();
+          _retrySoon(() {
+            if (_banner == null) {
+              loadBanner(width: _lastBannerWidth);
+            }
+          }, 1);
         },
       ),
     );
 
     try {
-      ad.load();
+      await ad.load();
     } catch (e) {
       debugPrint('Banner load threw: $e');
       ad.dispose();
@@ -276,6 +359,14 @@ class AdsService extends ChangeNotifier {
       _failed = true;
       notifyListeners();
     }
+  }
+
+  void _retrySoon(VoidCallback action, int attempt) {
+    final int seconds = (1 + attempt * 2).clamp(1, 8);
+    Future<void>.delayed(Duration(seconds: seconds), () {
+      if (adsMuted) return;
+      action();
+    });
   }
 
   bool _handleNoFill(LoadAdError error, String label) {
@@ -311,97 +402,143 @@ class AdsService extends ChangeNotifier {
   }
 
   Future<void> loadInterstitial() async {
-    if (!isSupported || !_enabled || adsMuted) return;
+    if (!isSupported || !_enabled || adsMuted || !interstitialAdsEnabled) {
+      return;
+    }
     if (_loadingInterstitial || _interstitial != null) return;
     _loadingInterstitial = true;
 
     final String unitId = interstitialAdUnitId;
     if (!_android) _iosInterstitialSlot++;
-    await InterstitialAd.load(
-      adUnitId: unitId,
-      request: const AdRequest(),
-      adLoadCallback: InterstitialAdLoadCallback(
-        onAdLoaded: (InterstitialAd ad) {
-          _interstitial = ad;
-          _loadingInterstitial = false;
-        },
-        onAdFailedToLoad: (LoadAdError error) {
-          debugPrint('Interstitial failed: $error');
-          _interstitial = null;
-          _loadingInterstitial = false;
-          _handleNoFill(error, 'Interstitial');
-        },
-      ),
-    );
+    try {
+      await InterstitialAd.load(
+        adUnitId: unitId,
+        request: const AdRequest(),
+        adLoadCallback: InterstitialAdLoadCallback(
+          onAdLoaded: (InterstitialAd ad) {
+            ad.onPaidEvent = reportPaid;
+            _interstitial = ad;
+            _loadingInterstitial = false;
+            _interstitialRetries = 0;
+            notifyListeners();
+          },
+          onAdFailedToLoad: (LoadAdError error) {
+            debugPrint('Interstitial failed: $error');
+            _interstitial = null;
+            _loadingInterstitial = false;
+            if (_handleNoFill(error, 'Interstitial')) return;
+            _interstitialRetries++;
+            if (_interstitialRetries > 5) return;
+            _retrySoon(loadInterstitial, _interstitialRetries);
+          },
+        ),
+      );
+    } catch (e) {
+      debugPrint('Interstitial load threw: $e');
+      _loadingInterstitial = false;
+      _interstitialRetries++;
+      if (_interstitialRetries <= 5) {
+        _retrySoon(loadInterstitial, _interstitialRetries);
+      }
+    }
   }
 
   Future<void> loadRewarded() async {
-    if (!isSupported || !_enabled || adsMuted || _loadingRewarded ||
-        _rewarded != null) {
+    if (!isSupported || !_enabled || adsMuted || !rewardedAdsEnabled) return;
+    if (_loadingRewarded || _rewarded != null) {
       return;
     }
     _loadingRewarded = true;
-    await RewardedAd.load(
-      adUnitId: rewardedAdUnitId,
-      request: const AdRequest(),
-      rewardedAdLoadCallback: RewardedAdLoadCallback(
-        onAdLoaded: (RewardedAd ad) {
-          _rewarded = ad;
-          _loadingRewarded = false;
-          notifyListeners();
-        },
-        onAdFailedToLoad: (LoadAdError error) {
-          debugPrint('Rewarded failed: $error');
-          _rewarded = null;
-          _loadingRewarded = false;
-          if (!_handleNoFill(error, 'Rewarded')) notifyListeners();
-        },
-      ),
-    );
+    try {
+      await RewardedAd.load(
+        adUnitId: rewardedAdUnitId,
+        request: const AdRequest(),
+        rewardedAdLoadCallback: RewardedAdLoadCallback(
+          onAdLoaded: (RewardedAd ad) {
+            ad.onPaidEvent = reportPaid;
+            _rewarded = ad;
+            _loadingRewarded = false;
+            notifyListeners();
+          },
+          onAdFailedToLoad: (LoadAdError error) {
+            debugPrint('Rewarded failed: $error');
+            _rewarded = null;
+            _loadingRewarded = false;
+            if (!_handleNoFill(error, 'Rewarded')) notifyListeners();
+          },
+        ),
+      );
+    } catch (e) {
+      debugPrint('Rewarded load threw: $e');
+      _loadingRewarded = false;
+    }
   }
 
   Future<void> loadRewardedInterstitial() async {
-    if (!isSupported || !_enabled || adsMuted) return;
+    if (!isSupported || !_enabled || adsMuted || !interstitialAdsEnabled) {
+      return;
+    }
     if (_loadingRewardedInterstitial || _rewardedInterstitial != null) return;
     _loadingRewardedInterstitial = true;
-    await RewardedInterstitialAd.load(
-      adUnitId: rewardedInterstitialAdUnitId,
-      request: const AdRequest(),
-      rewardedInterstitialAdLoadCallback: RewardedInterstitialAdLoadCallback(
-        onAdLoaded: (RewardedInterstitialAd ad) {
-          _rewardedInterstitial = ad;
-          _loadingRewardedInterstitial = false;
-        },
-        onAdFailedToLoad: (LoadAdError error) {
-          debugPrint('Rewarded interstitial failed: $error');
-          _rewardedInterstitial = null;
-          _loadingRewardedInterstitial = false;
-          _handleNoFill(error, 'Rewarded interstitial');
-        },
-      ),
-    );
+    try {
+      await RewardedInterstitialAd.load(
+        adUnitId: rewardedInterstitialAdUnitId,
+        request: const AdRequest(),
+        rewardedInterstitialAdLoadCallback: RewardedInterstitialAdLoadCallback(
+          onAdLoaded: (RewardedInterstitialAd ad) {
+            ad.onPaidEvent = reportPaid;
+            _rewardedInterstitial = ad;
+            _loadingRewardedInterstitial = false;
+          },
+          onAdFailedToLoad: (LoadAdError error) {
+            debugPrint('Rewarded interstitial failed: $error');
+            _rewardedInterstitial = null;
+            _loadingRewardedInterstitial = false;
+            _handleNoFill(error, 'Rewarded interstitial');
+          },
+        ),
+      );
+    } catch (e) {
+      debugPrint('Rewarded interstitial load threw: $e');
+      _loadingRewardedInterstitial = false;
+    }
   }
 
   Future<void> loadAppOpen() async {
-    if (!isSupported || !_enabled || adsMuted) return;
+    if (!isSupported || !_enabled || adsMuted || !appOpenAdsEnabled) return;
     if (_loadingAppOpen || _appOpen != null) return;
     _loadingAppOpen = true;
-    await AppOpenAd.load(
-      adUnitId: appOpenAdUnitId,
-      request: const AdRequest(),
-      adLoadCallback: AppOpenAdLoadCallback(
-        onAdLoaded: (AppOpenAd ad) {
-          _appOpen = ad;
-          _loadingAppOpen = false;
-        },
-        onAdFailedToLoad: (LoadAdError error) {
-          debugPrint('App open failed: $error');
-          _appOpen = null;
-          _loadingAppOpen = false;
-          _handleNoFill(error, 'App open');
-        },
-      ),
-    );
+    try {
+      await AppOpenAd.load(
+        adUnitId: appOpenAdUnitId,
+        request: const AdRequest(),
+        adLoadCallback: AppOpenAdLoadCallback(
+          onAdLoaded: (AppOpenAd ad) {
+            ad.onPaidEvent = reportPaid;
+            _appOpen = ad;
+            _loadingAppOpen = false;
+            _appOpenRetries = 0;
+            notifyListeners();
+          },
+          onAdFailedToLoad: (LoadAdError error) {
+            debugPrint('App open failed: $error');
+            _appOpen = null;
+            _loadingAppOpen = false;
+            if (_handleNoFill(error, 'App open')) return;
+            _appOpenRetries++;
+            if (_appOpenRetries > 5) return;
+            _retrySoon(loadAppOpen, _appOpenRetries);
+          },
+        ),
+      );
+    } catch (e) {
+      debugPrint('App open load threw: $e');
+      _loadingAppOpen = false;
+      _appOpenRetries++;
+      if (_appOpenRetries <= 5) {
+        _retrySoon(loadAppOpen, _appOpenRetries);
+      }
+    }
   }
 
   void markBackgrounded() {
@@ -411,7 +548,8 @@ class AdsService extends ChangeNotifier {
   /// Full-screen ad after leaving a calculator / converter / tool.
   Future<void> showAfterReturningFromFeature() async {
     if (!_enabled || adsMuted || _showingFullscreen) return;
-    if (!_canShowFullscreen(AppConfig.interstitialGap)) {
+    if (!interstitialAdsEnabled) return;
+    if (!_canShowFullscreen(_remote.interstitialGap)) {
       loadInterstitial();
       loadRewardedInterstitial();
       return;
@@ -423,7 +561,8 @@ class AdsService extends ChangeNotifier {
       loadRewardedInterstitial();
       return;
     }
-    final bool preferRewardedInterstitial = _featureExits % 3 == 0;
+    final int frequency = _remote.interstitialFrequency.clamp(2, 20);
+    final bool preferRewardedInterstitial = _featureExits % frequency == 0;
     if (preferRewardedInterstitial && _rewardedInterstitial != null) {
       await _showRewardedInterstitial();
       return;
@@ -432,7 +571,9 @@ class AdsService extends ChangeNotifier {
   }
 
   Future<void> showAppOpenIfEligible() async {
-    if (!_enabled || adsMuted || _showingFullscreen) return;
+    if (!_enabled || adsMuted || !appOpenAdsEnabled || _showingFullscreen) {
+      return;
+    }
     final DateTime? backgrounded = _backgroundedAt;
     _backgroundedAt = null;
     if (backgrounded == null) return;
@@ -480,7 +621,7 @@ class AdsService extends ChangeNotifier {
 
   /// Watch a rewarded video to hide ads for [AppConfig.rewardedAdFree].
   Future<bool> watchToHideAds() async {
-    if (!isSupported) return false;
+    if (!isSupported || !rewardedAdsEnabled) return false;
     RewardedAd? ad = _rewarded;
     if (ad == null) {
       await loadRewarded();
@@ -527,10 +668,22 @@ class AdsService extends ChangeNotifier {
     return ok;
   }
 
+  Future<InterstitialAd?> _waitForInterstitial() async {
+    if (_interstitial != null) return _interstitial;
+    await loadInterstitial();
+    if (_interstitial != null) return _interstitial;
+    for (int i = 0; i < 6; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      if (adsMuted) return null;
+      if (_interstitial != null) return _interstitial;
+    }
+    return _interstitial;
+  }
+
   Future<void> _showInterstitial() async {
-    final InterstitialAd? ad = _interstitial;
+    final InterstitialAd? ad = await _waitForInterstitial();
     if (ad == null) {
-      loadInterstitial();
+      unawaited(loadInterstitial());
       return;
     }
 
@@ -601,6 +754,19 @@ class AdsService extends ChangeNotifier {
     }
   }
 
+  static void reportPaid(
+    Ad ad,
+    double valueMicros,
+    PrecisionType _,
+    String currencyCode,
+  ) {
+    AdjustAnalytics.trackAdRevenue(
+      valueMicros: valueMicros,
+      currencyCode: currencyCode,
+      adUnitId: ad.adUnitId,
+    );
+  }
+
   bool _canShowFullscreen(Duration gap, {DateTime? last}) {
     final DateTime? stamp = last ?? _lastFullscreenAt;
     if (stamp == null) return true;
@@ -626,6 +792,7 @@ class AdsService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _remote.removeListener(_onRemoteChanged);
     _banner?.dispose();
     _banner = null;
     _interstitial?.dispose();

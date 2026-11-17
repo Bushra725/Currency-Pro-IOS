@@ -90,11 +90,11 @@ class RatesProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Refreshes every 15 minutes while the app is open.
-  void startAutoRefresh() {
+  /// Refreshes while the app is open. [every] comes from Remote Config.
+  void startAutoRefresh({Duration? every}) {
     _autoTimer?.cancel();
     _autoTimer = Timer.periodic(
-      AppConfig.rateFreshness,
+      every ?? AppConfig.rateFreshness,
       (_) => refresh(),
     );
   }

@@ -37,6 +37,15 @@
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="ca-app-pub-9297250663056879~6205423802" />
+        <meta-data
+            android:name="AdjustAppToken"
+            android:value="3xsqwfivifi8" />
+        <meta-data
+            android:name="AdjustStartTrialEvent"
+            android:value="8vleqp" />
+        <meta-data
+            android:name="AdjustAdRevenueEvent"
+            android:value="h09t4e" />
         <!-- Referenced from Dart as a string; keep.xml + this meta-data stop
              resource shrinking from stripping the notification icon. -->
         <meta-data

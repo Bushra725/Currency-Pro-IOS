@@ -330,6 +330,12 @@ class L10n {
   String get premiumPerkCharts => t('premiumPerkCharts');
   String get premiumPerkExport => t('premiumPerkExport');
   String get premiumBuy => t('premiumBuy');
+  String get premiumMonthly => t('premiumMonthly');
+  String get premiumYearly => t('premiumYearly');
+  String get premiumLifetime => t('premiumLifetime');
+  String get premiumManageStore => t('premiumManageStore');
+  String get premiumCancelPreviousInStore => t('premiumCancelPreviousInStore');
+  String get exportWatermark => t('exportWatermark');
   String get premiumRestore => t('premiumRestore');
   String get premiumSandbox => t('premiumSandbox');
   String get premiumActive => t('premiumActive');
@@ -729,6 +735,13 @@ const Map<String, String> _en = <String, String>{
   'premiumPerkCharts': 'Full trend-chart history',
   'premiumPerkExport': 'Trip budget export',
   'premiumBuy': 'Buy Premium',
+  'premiumMonthly': 'Monthly',
+  'premiumYearly': 'Yearly',
+  'premiumLifetime': 'Lifetime',
+  'premiumManageStore': 'Manage subscription',
+  'premiumCancelPreviousInStore':
+      'Lifetime is active. Cancel the previous plan in Google Play so you are not charged again.',
+  'exportWatermark': 'Exported with CurrencyPro Free',
   'premiumRestore': 'Restore Purchases',
   'premiumSandbox':
       'Use a sandbox account. App Store sandbox and Google Play license testers are not charged.',
@@ -1188,6 +1201,13 @@ const Map<String, String> _es = <String, String>{
   'premiumPerkCharts': 'Historial completo de gráficos',
   'premiumPerkExport': 'Exportar el presupuesto del viaje',
   'premiumBuy': 'Comprar Premium',
+  'premiumMonthly': 'Mensual',
+  'premiumYearly': 'Anual',
+  'premiumLifetime': 'De por vida',
+  'premiumManageStore': 'Gestionar suscripción',
+  'premiumCancelPreviousInStore':
+      'La compra de por vida está activa. Cancela el plan anterior en Google Play para no volver a pagar.',
+  'exportWatermark': 'Exportado con CurrencyPro Free',
   'premiumRestore': 'Restaurar compras',
   'premiumSandbox':
       'Usa una cuenta sandbox. Las cuentas sandbox de App Store y los testers de Google Play no se cobran.',
@@ -1695,6 +1715,13 @@ const Map<String, String> _fr = <String, String>{
   'premiumPerkCharts': 'Historique complet des graphiques',
   'premiumPerkExport': 'Export du budget de voyage',
   'premiumBuy': 'Acheter Premium',
+  'premiumMonthly': 'Mensuel',
+  'premiumYearly': 'Annuel',
+  'premiumLifetime': 'À vie',
+  'premiumManageStore': 'Gérer l’abonnement',
+  'premiumCancelPreviousInStore':
+      'L’achat à vie est actif. Annulez l’ancien forfait dans Google Play pour éviter un nouveau prélèvement.',
+  'exportWatermark': 'Exporté avec CurrencyPro Free',
   'premiumRestore': 'Restaurer les achats',
   'premiumSandbox':
       'Utilisez un compte sandbox. Les comptes sandbox App Store et les testeurs Google Play ne sont pas débités.',
@@ -2202,6 +2229,13 @@ const Map<String, String> _de = <String, String>{
   'premiumPerkCharts': 'Vollständiger Chartverlauf',
   'premiumPerkExport': 'Reisebudget exportieren',
   'premiumBuy': 'Premium kaufen',
+  'premiumMonthly': 'Monatlich',
+  'premiumYearly': 'Jährlich',
+  'premiumLifetime': 'Lebenslang',
+  'premiumManageStore': 'Abo verwalten',
+  'premiumCancelPreviousInStore':
+      'Lebenslang ist aktiv. Kündigen Sie den vorherigen Plan in Google Play, damit nicht erneut abgerechnet wird.',
+  'exportWatermark': 'Exportiert mit CurrencyPro Free',
   'premiumRestore': 'Käufe wiederherstellen',
   'premiumSandbox':
       'Nutze ein Sandbox-Konto. App-Store-Sandbox und Google-Play-Testkonten werden nicht belastet.',
@@ -2708,6 +2742,13 @@ const Map<String, String> _ar = <String, String>{
   'premiumPerkCharts': 'سجل الرسوم كاملاً',
   'premiumPerkExport': 'تصدير ميزانية الرحلة',
   'premiumBuy': 'شراء بريميوم',
+  'premiumMonthly': 'شهري',
+  'premiumYearly': 'سنوي',
+  'premiumLifetime': 'مدى الحياة',
+  'premiumManageStore': 'إدارة الاشتراك',
+  'premiumCancelPreviousInStore':
+      'الشراء مدى الحياة مفعّل. ألغِ الخطة السابقة من Google Play حتى لا تُحاسب مرة أخرى.',
+  'exportWatermark': 'تم التصدير بـ CurrencyPro Free',
   'premiumRestore': 'استعادة المشتريات',
   'premiumSandbox':
       'استخدم حساب sandbox. حسابات App Store التجريبية ومختبرو Google Play لا يُحاسبون.',
@@ -3213,6 +3254,13 @@ const Map<String, String> _ur = <String, String>{
   'premiumPerkCharts': 'مکمل ٹرینڈ چارٹ تاریخ',
   'premiumPerkExport': 'ٹرپ بجٹ ایکسپورٹ',
   'premiumBuy': 'پریمیم خریدیں',
+  'premiumMonthly': 'ماہانہ',
+  'premiumYearly': 'سالانہ',
+  'premiumLifetime': 'تاحیات',
+  'premiumManageStore': 'سبسکرپشن منظم کریں',
+  'premiumCancelPreviousInStore':
+      'تاحیات خریداری فعال ہے۔ دوبارہ بل نہ آنے کے لیے پچھلا پلان Google Play سے منسوخ کریں۔',
+  'exportWatermark': 'CurrencyPro Free سے ایکسپورٹ',
   'premiumRestore': 'خریداری بحال کریں',
   'premiumSandbox':
       'سینڈ باکس اکاؤنٹ استعمال کریں۔ App Store سینڈ باکس اور Google Play ٹیسٹرز سے رقم نہیں کٹتی۔',
@@ -3718,6 +3766,13 @@ const Map<String, String> _hi = <String, String>{
   'premiumPerkCharts': 'पूरा ट्रेंड चार्ट इतिहास',
   'premiumPerkExport': 'ट्रिप बजट निर्यात',
   'premiumBuy': 'प्रीमियम खरीदें',
+  'premiumMonthly': 'मासिक',
+  'premiumYearly': 'वार्षिक',
+  'premiumLifetime': 'आजीवन',
+  'premiumManageStore': 'सदस्यता प्रबंधित करें',
+  'premiumCancelPreviousInStore':
+      'आजीवन खरीद सक्रिय है। दोबारा शुल्क न लगे, इसके लिए पिछली योजना Google Play में रद्द करें।',
+  'exportWatermark': 'CurrencyPro Free से निर्यात',
   'premiumRestore': 'खरीदारी पुनर्स्थापित करें',
   'premiumSandbox':
       'सैंडबॉक्स खाता इस्तेमाल करें। App Store सैंडबॉक्स और Google Play परीक्षकों से शुल्क नहीं लिया जाता।',
@@ -4223,6 +4278,13 @@ const Map<String, String> _zh = <String, String>{
   'premiumPerkCharts': '完整走势图历史',
   'premiumPerkExport': '导出旅行预算',
   'premiumBuy': '购买高级版',
+  'premiumMonthly': '包月',
+  'premiumYearly': '包年',
+  'premiumLifetime': '终身',
+  'premiumManageStore': '管理订阅',
+  'premiumCancelPreviousInStore':
+      '终身购买已生效。请在 Google Play 取消之前的方案，以免再次扣费。',
+  'exportWatermark': '由 CurrencyPro Free 导出',
   'premiumRestore': '恢复购买',
   'premiumSandbox':
       '请使用沙盒账号。App Store 沙盒和 Google Play 许可测试账号不会扣费。',
@@ -4720,6 +4782,13 @@ const Map<String, String> _pt = <String, String>{
   'premiumPerkCharts': 'Histórico completo dos gráficos',
   'premiumPerkExport': 'Exportar o orçamento da viagem',
   'premiumBuy': 'Comprar Premium',
+  'premiumMonthly': 'Mensal',
+  'premiumYearly': 'Anual',
+  'premiumLifetime': 'Vitalício',
+  'premiumManageStore': 'Gerenciar assinatura',
+  'premiumCancelPreviousInStore':
+      'A compra vitalícia está ativa. Cancele o plano anterior no Google Play para não ser cobrado de novo.',
+  'exportWatermark': 'Exportado com CurrencyPro Free',
   'premiumRestore': 'Restaurar compras',
   'premiumSandbox':
       'Use uma conta sandbox. Contas sandbox da App Store e testadores do Google Play não são cobrados.',
@@ -5227,6 +5296,13 @@ const Map<String, String> _tr = <String, String>{
   'premiumPerkCharts': 'Tam grafik geçmişi',
   'premiumPerkExport': 'Seyahat bütçesini dışa aktar',
   'premiumBuy': 'Premium satın al',
+  'premiumMonthly': 'Aylık',
+  'premiumYearly': 'Yıllık',
+  'premiumLifetime': 'Ömür boyu',
+  'premiumManageStore': 'Aboneliği yönet',
+  'premiumCancelPreviousInStore':
+      'Ömür boyu satın alma aktif. Tekrar ücret alınmaması için önceki planı Google Play’den iptal edin.',
+  'exportWatermark': 'CurrencyPro Free ile dışa aktarıldı',
   'premiumRestore': 'Satın almaları geri yükle',
   'premiumSandbox':
       'Sandbox hesabı kullanın. App Store sandbox ve Google Play test hesaplarından ücret alınmaz.',
@@ -5732,6 +5808,13 @@ const Map<String, String> _id = <String, String>{
   'premiumPerkCharts': 'Riwayat grafik lengkap',
   'premiumPerkExport': 'Ekspor anggaran perjalanan',
   'premiumBuy': 'Beli Premium',
+  'premiumMonthly': 'Bulanan',
+  'premiumYearly': 'Tahunan',
+  'premiumLifetime': 'Seumur hidup',
+  'premiumManageStore': 'Kelola langganan',
+  'premiumCancelPreviousInStore':
+      'Pembelian seumur hidup aktif. Batalkan paket sebelumnya di Google Play agar tidak ditagih lagi.',
+  'exportWatermark': 'Diekspor dengan CurrencyPro Free',
   'premiumRestore': 'Pulihkan pembelian',
   'premiumSandbox':
       'Gunakan akun sandbox. Akun sandbox App Store dan penguji Google Play tidak ditagih.',
@@ -6238,6 +6321,13 @@ const Map<String, String> _it = <String, String>{
   'premiumPerkCharts': 'Storico completo dei grafici',
   'premiumPerkExport': 'Esporta il budget del viaggio',
   'premiumBuy': 'Acquista Premium',
+  'premiumMonthly': 'Mensile',
+  'premiumYearly': 'Annuale',
+  'premiumLifetime': 'A vita',
+  'premiumManageStore': 'Gestisci abbonamento',
+  'premiumCancelPreviousInStore':
+      'L’acquisto a vita è attivo. Annulla il piano precedente in Google Play per non essere addebitato di nuovo.',
+  'exportWatermark': 'Esportato con CurrencyPro Free',
   'premiumRestore': 'Ripristina acquisti',
   'premiumSandbox':
       'Usa un account sandbox. Gli account sandbox dell\'App Store e i tester di Google Play non vengono addebitati.',
@@ -6745,6 +6835,13 @@ const Map<String, String> _ru = <String, String>{
   'premiumPerkCharts': 'Полная история графиков',
   'premiumPerkExport': 'Экспорт бюджета поездки',
   'premiumBuy': 'Купить Premium',
+  'premiumMonthly': 'Ежемесячно',
+  'premiumYearly': 'Ежегодно',
+  'premiumLifetime': 'Навсегда',
+  'premiumManageStore': 'Управление подпиской',
+  'premiumCancelPreviousInStore':
+      'Покупка навсегда активна. Отмените предыдущий план в Google Play, чтобы не платить снова.',
+  'exportWatermark': 'Экспорт из CurrencyPro Free',
   'premiumRestore': 'Восстановить покупки',
   'premiumSandbox':
       'Используйте песочницу. Песочница App Store и тестовые аккаунты Google Play не списывают деньги.',
@@ -7252,6 +7349,13 @@ const Map<String, String> _ja = <String, String>{
   'premiumPerkCharts': 'トレンドチャートの全履歴',
   'premiumPerkExport': '旅行予算の書き出し',
   'premiumBuy': 'プレミアムを購入',
+  'premiumMonthly': '月額',
+  'premiumYearly': '年額',
+  'premiumLifetime': '買い切り',
+  'premiumManageStore': '定期購入を管理',
+  'premiumCancelPreviousInStore':
+      '買い切りが有効です。再請求されないよう、以前のプランを Google Play で解約してください。',
+  'exportWatermark': 'CurrencyPro Free で書き出し',
   'premiumRestore': '購入を復元',
   'premiumSandbox':
       'サンドボックスアカウントを使ってください。App Store のサンドボックスと Google Play のライセンステスターは請求されません。',

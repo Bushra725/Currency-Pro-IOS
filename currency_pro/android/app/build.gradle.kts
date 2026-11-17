@@ -31,7 +31,8 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         ndk {
-            abiFilters += listOf("arm64-v8a")
+            abiFilters.clear()
+            abiFilters += "arm64-v8a"
         }
     }
 
@@ -56,6 +57,10 @@ android {
                 }
             isMinifyEnabled = true
             isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 
@@ -80,4 +85,6 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     // AdMob 9.x pulls WorkManager; keep a 16 KB-page-size compatible build.
     implementation("androidx.work:work-runtime:2.10.3")
+    implementation("com.google.android.gms:play-services-ads-identifier:18.1.0")
+    implementation("com.android.installreferrer:installreferrer:2.2")
 }

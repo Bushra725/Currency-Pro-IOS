@@ -28,6 +28,7 @@ class _NativeAdCardState extends State<NativeAdCard> {
   bool _failed = false;
   bool _retriedSample = false;
   bool _retriedMedium = false;
+  bool _wasMuted = false;
 
   static bool get _ios =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
@@ -68,7 +69,7 @@ class _NativeAdCardState extends State<NativeAdCard> {
   void _load({bool useIosFactory = true}) {
     if (!mounted || !AdsService.isSupported) return;
     final AdsService ads = context.read<AdsService>();
-    if (ads.adsMuted || !ads.sdkReady) return;
+    if (ads.adsMuted || !ads.nativeAdsEnabled || !ads.sdkReady) return;
 
     _ad?.dispose();
     _ad = null;
@@ -77,6 +78,7 @@ class _NativeAdCardState extends State<NativeAdCard> {
     final AppPalette p = context.palette;
     final bool factory = _ios && useIosFactory;
     final NativeAdListener listener = NativeAdListener(
+      onPaidEvent: AdsService.reportPaid,
       onAdLoaded: (Ad ad) {
         if (!mounted) {
           ad.dispose();
@@ -124,8 +126,20 @@ class _NativeAdCardState extends State<NativeAdCard> {
   @override
   Widget build(BuildContext context) {
     final AdsService ads = context.watch<AdsService>();
-    if (!AdsService.isSupported || ads.adsMuted) {
+    if (!AdsService.isSupported || ads.adsMuted || !ads.nativeAdsEnabled) {
+      _wasMuted = true;
       return const SizedBox.shrink();
+    }
+    if (_wasMuted) {
+      _wasMuted = false;
+      _failed = false;
+      _loaded = false;
+      _retriedSample = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _ad?.dispose();
+        _ad = null;
+        if (mounted) _load();
+      });
     }
     if (ads.sdkReady && _ad == null && !_failed && !_loaded) {
       WidgetsBinding.instance.addPostFrameCallback((_) {

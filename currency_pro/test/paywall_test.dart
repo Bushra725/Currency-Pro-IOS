@@ -32,6 +32,11 @@ class _FakeBilling implements PremiumBilling {
   Future<String?> loadPrice(String productId) async => r'US$4.99';
 
   @override
+  Future<Map<String, String>> loadPrices() async => <String, String>{
+        AppConfig.premiumLifetimeId: r'US$4.99',
+      };
+
+  @override
   Future<bool> buy(String productId) async {
     if (!grantOnBuy) return false;
     _updates.add(PremiumUpdate(productId, PremiumUpdateKind.purchased));
@@ -40,7 +45,10 @@ class _FakeBilling implements PremiumBilling {
 
   @override
   Future<void> restore() async {
-    if (!grantOnRestore) return;
+    if (!grantOnRestore) {
+      _updates.add(const PremiumUpdate('', PremiumUpdateKind.expired));
+      return;
+    }
     _updates.add(PremiumUpdate(
       AppConfig.premiumProductId,
       PremiumUpdateKind.restored,
@@ -96,10 +104,10 @@ void main() {
     expect(find.text('Full trend-chart history'), findsOneWidget);
     expect(find.text('Trip budget export'), findsOneWidget);
     expect(find.text('Restore Purchases'), findsOneWidget);
-    expect(find.text(r'US$4.99'), findsOneWidget);
+    expect(find.text('Lifetime · US\$4.99'), findsOneWidget);
     expect(find.textContaining('sandbox account'), findsOneWidget);
 
-    await tester.tap(find.text('Buy Premium'));
+    await tester.tap(find.byKey(const Key('premium-buy')));
     await tester.pump();
 
     expect(find.text('Premium is active'), findsOneWidget);
@@ -151,5 +159,77 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     premium.dispose();
+  });
+
+  testWidgets('expired store entitlement turns premium off', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      PrefsService.kLocaleCode: 'en',
+      PrefsService.kPremium: true,
+      PrefsService.kPremiumProductId: AppConfig.premiumYearlyId,
+    });
+    final PrefsService prefs = await PrefsService.create();
+    final PremiumController premium = PremiumController(
+      prefs,
+      billing: _FakeBilling(grantOnBuy: false),
+    );
+    await premium.start();
+    await Future<void>.delayed(Duration.zero);
+    expect(premium.isPremium, isFalse);
+    expect(premium.activeProductId, isNull);
+    premium.dispose();
+  });
+
+  testWidgets('premium users manage the plan in the store, not in the app',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      PrefsService.kLocaleCode: 'en',
+      PrefsService.kPremium: true,
+      PrefsService.kPremiumProductId: AppConfig.premiumYearlyId,
+    });
+    final PrefsService prefs = await PrefsService.create();
+    final SettingsProvider settings = SettingsProvider(prefs);
+    final PremiumController premium = PremiumController(
+      prefs,
+      billing: _FakeBilling(grantOnRestore: true),
+    );
+    await premium.start();
+    await Future<void>.delayed(Duration.zero);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: <SingleChildWidget>[
+          ChangeNotifierProvider<SettingsProvider>.value(value: settings),
+          ChangeNotifierProvider<PremiumController>.value(value: premium),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.build(kFallbackPalette),
+          locale: const Locale('en'),
+          home: const PaywallPage(),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Manage subscription'), findsOneWidget);
+    expect(find.byKey(const Key('premium-manage')), findsOneWidget);
+    expect(find.text('Cancel Subscription'), findsNothing);
+    expect(find.text('Update Payment Method'), findsNothing);
+    expect(find.text('Manage Auto-Renewal'), findsNothing);
+    expect(find.text('Monthly'), findsNothing);
+    expect(find.text('Yearly'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    premium.dispose();
+  });
+
+  test('lifetime outranks yearly and monthly', () {
+    expect(
+      AppConfig.bestPremiumProduct(<String>[
+        AppConfig.premiumMonthlyId,
+        AppConfig.premiumYearlyId,
+        AppConfig.premiumLifetimeId,
+      ]),
+      AppConfig.premiumLifetimeId,
+    );
+    expect(AppConfig.premiumRank(AppConfig.premiumYearlyId), 2);
   });
 }

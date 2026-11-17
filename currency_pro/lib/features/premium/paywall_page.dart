@@ -1,15 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/app_config.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
+import '../../core/utils/links.dart';
 import '../../core/widgets/app_drawer.dart';
 import '../../core/widgets/screen_title.dart';
 import '../../core/widgets/section_card.dart';
 import '../../routes.dart';
 import '../../state/premium_controller.dart';
 
-/// Paid-content screen: sandbox purchase, unlocks, and restore.
+/// Paid-content screen: store purchase, unlocks, and restore.
 class PaywallPage extends StatelessWidget {
   const PaywallPage({super.key});
 
@@ -53,7 +55,9 @@ class PaywallPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  premium.isPremium ? l10n.premiumUnlocked : l10n.premiumLead,
+                  premium.isPremium
+                      ? _planLabel(l10n, premium.activeProductId)
+                      : l10n.premiumLead,
                   style: TextStyle(
                     fontSize: 13,
                     height: 1.35,
@@ -85,30 +89,51 @@ class PaywallPage extends StatelessWidget {
               color: p.textSecondary,
             ),
           ),
-          if (premium.storePrice != null) ...<Widget>[
-            const SizedBox(height: 8),
-            Text(
-              premium.storePrice!,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: p.textPrimary,
-              ),
+          if (!premium.isPremium) ...<Widget>[
+            const SizedBox(height: 14),
+            _PlanButton(
+              id: AppConfig.premiumMonthlyId,
+              label: l10n.premiumMonthly,
+              price: premium.prices[AppConfig.premiumMonthlyId],
+              busy: premium.busy,
+              onPressed: () => premium.buy(AppConfig.premiumMonthlyId),
             ),
-          ],
-          const SizedBox(height: 14),
-          if (!premium.isPremium)
+            const SizedBox(height: 8),
+            _PlanButton(
+              id: AppConfig.premiumYearlyId,
+              label: l10n.premiumYearly,
+              price: premium.prices[AppConfig.premiumYearlyId],
+              busy: premium.busy,
+              onPressed: () => premium.buy(AppConfig.premiumYearlyId),
+            ),
+            const SizedBox(height: 8),
             FilledButton(
               key: const Key('premium-buy'),
-              onPressed: premium.busy ? null : premium.buy,
+              onPressed: premium.busy
+                  ? null
+                  : () => premium.buy(AppConfig.premiumLifetimeId),
               child: premium.busy
                   ? const SizedBox(
                       width: 18,
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : Text(l10n.premiumBuy),
+                  : Text(
+                      premium.prices[AppConfig.premiumLifetimeId] == null
+                          ? l10n.premiumBuy
+                          : '${l10n.premiumLifetime} · ${premium.prices[AppConfig.premiumLifetimeId]}',
+                    ),
             ),
+          ] else ...<Widget>[
+            const SizedBox(height: 14),
+            OutlinedButton(
+              key: const Key('premium-manage'),
+              onPressed: () => openSubscriptionManagement(
+                sku: premium.activeProductId,
+              ),
+              child: Text(l10n.premiumManageStore),
+            ),
+          ],
           const SizedBox(height: 4),
           TextButton(
             key: const Key('premium-restore'),
@@ -127,6 +152,13 @@ class PaywallPage extends StatelessWidget {
     );
   }
 
+  String _planLabel(L10n l10n, String? productId) {
+    if (productId == AppConfig.premiumMonthlyId) return l10n.premiumMonthly;
+    if (productId == AppConfig.premiumYearlyId) return l10n.premiumYearly;
+    if (productId == AppConfig.premiumLifetimeId) return l10n.premiumLifetime;
+    return l10n.premiumUnlocked;
+  }
+
   String _notice(L10n l10n, PremiumNotice notice) {
     switch (notice) {
       case PremiumNotice.restored:
@@ -137,7 +169,34 @@ class PaywallPage extends StatelessWidget {
         return l10n.premiumFailed;
       case PremiumNotice.storeUnavailable:
         return l10n.premiumStoreUnavailable;
+      case PremiumNotice.cancelPreviousInStore:
+        return l10n.premiumCancelPreviousInStore;
     }
+  }
+}
+
+class _PlanButton extends StatelessWidget {
+  const _PlanButton({
+    required this.id,
+    required this.label,
+    required this.price,
+    required this.busy,
+    required this.onPressed,
+  });
+
+  final String id;
+  final String label;
+  final String? price;
+  final bool busy;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton(
+      key: Key('premium-buy-$id'),
+      onPressed: busy ? null : onPressed,
+      child: Text(price == null ? label : '$label · $price'),
+    );
   }
 }
 

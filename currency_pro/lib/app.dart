@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +10,8 @@ import 'core/ads/ad_return_observer.dart';
 import 'core/ads/ads_service.dart';
 import 'core/ads/bottom_ad_slot.dart';
 import 'core/app_config.dart';
+import 'core/remote/remote_config_service.dart';
+import 'core/remote/remote_gate.dart';
 import 'core/l10n/l10n.dart';
 import 'core/notifications/alert_notifications.dart';
 import 'core/theme/app_palette.dart';
@@ -17,6 +21,7 @@ import 'features/onboarding/onboarding_page.dart';
 import 'features/onboarding/splash_page.dart';
 import 'routes.dart';
 import 'state/alerts_provider.dart';
+import 'state/premium_controller.dart';
 import 'state/rates_provider.dart';
 import 'state/settings_provider.dart';
 
@@ -58,7 +63,9 @@ class _CurrencyProAppState extends State<CurrencyProApp>
     if (!settings.autoRefresh) {
       settings.setAutoRefresh(true);
     }
-    rates.startAutoRefresh();
+    rates.startAutoRefresh(
+      every: context.read<RemoteConfigService>().rateFreshness,
+    );
     _evaluateAlerts();
   }
 
@@ -112,15 +119,25 @@ class _CurrencyProAppState extends State<CurrencyProApp>
       ads.markBackgrounded();
     }
     if (state == AppLifecycleState.resumed) {
-      final RatesProvider rates = context.read<RatesProvider>();
-      rates.ensureFresh();
-      if (context.read<SettingsProvider>().autoRefresh) {
-        rates.startAutoRefresh();
-      }
-      _evaluateAlerts();
-      if (!_showSplash && context.read<SettingsProvider>().onboardingDone) {
-        ads.showAppOpenIfEligible();
-      }
+      unawaited(_onResumed());
+    }
+  }
+
+  Future<void> _onResumed() async {
+    if (!mounted) return;
+    await context.read<PremiumController>().refreshFromStore();
+    if (!mounted) return;
+    final AdsService ads = context.read<AdsService>();
+    final RatesProvider rates = context.read<RatesProvider>();
+    rates.ensureFresh();
+    if (context.read<SettingsProvider>().autoRefresh) {
+      rates.startAutoRefresh(
+        every: context.read<RemoteConfigService>().rateFreshness,
+      );
+    }
+    unawaited(_evaluateAlerts());
+    if (!_showSplash && context.read<SettingsProvider>().onboardingDone) {
+      unawaited(ads.showAppOpenIfEligible());
     }
   }
 
@@ -171,6 +188,11 @@ class _CurrencyProAppState extends State<CurrencyProApp>
         builder: (BuildContext context, Widget? child) {
           final MediaQueryData mq = MediaQuery.of(context);
           final double bottomInset = _bottomInset(mq);
+          final RemoteConfigService remote =
+              context.watch<RemoteConfigService>();
+          if (remote.blocksApp) {
+            return const RemoteGate();
+          }
           final bool showLaunch = _showSplash || !settings.onboardingDone;
           if (!showLaunch && !_returnAdsArmed) {
             _returnAdsArmed = true;

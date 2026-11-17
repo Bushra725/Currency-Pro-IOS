@@ -9,6 +9,7 @@ import '../../core/theme/app_palette.dart';
 import '../../core/widgets/flag_avatar.dart';
 import '../../data/currency_lookup.dart';
 import '../../data/models/trip.dart';
+import '../../state/premium_controller.dart';
 import '../../state/rates_provider.dart';
 import '../../state/settings_provider.dart';
 import '../../state/trips_provider.dart';
@@ -204,6 +205,7 @@ Future<void> editTripExpense(
 Future<void> shareTripCsv(BuildContext context, Trip trip) async {
   final L10n l10n = L10n.read(context);
   final RatesProvider rates = context.read<RatesProvider>();
+  final bool isPremium = context.read<PremiumController>().isPremium;
   final TripTotals totals = TripTotals.of(trip, rates);
   final String csv = buildTripCsv(
     trip: trip,
@@ -220,6 +222,7 @@ Future<void> shareTripCsv(BuildContext context, Trip trip) async {
       trip.localCurrency,
       trip.homeCurrency,
     ),
+    watermark: !isPremium,
   );
 
   try {

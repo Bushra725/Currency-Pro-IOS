@@ -14,6 +14,7 @@ String buildTripCsv({
   double? spentHome,
   double? remainingHome,
   double? Function(double amount)? toHome,
+  bool watermark = false,
 }) {
   final String homeAmount =
       '${l10n.amountLabel} (${l10n.homeCurrency})';
@@ -92,6 +93,7 @@ String buildTripCsv({
           trip.localCurrency,
           _opt(toHome?.call(trip.byCategory[category]!)),
         ]),
+    if (watermark) ...<String>['', _row(<String>[l10n.exportWatermark])],
   ];
   return rows.join('\r\n');
 }

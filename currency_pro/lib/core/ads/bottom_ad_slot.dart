@@ -17,6 +17,7 @@ class BottomAdSlot extends StatefulWidget {
 
 class _BottomAdSlotState extends State<BottomAdSlot> {
   bool _requested = false;
+  bool _wasMuted = false;
 
   void _requestIfNeeded(int width, AdsService ads) {
     if (width <= 0 || !ads.sdkReady || _requested) return;
@@ -29,8 +30,14 @@ class _BottomAdSlotState extends State<BottomAdSlot> {
   @override
   Widget build(BuildContext context) {
     final AdsService ads = context.watch<AdsService>();
-    if (!AdsService.isSupported || ads.adsMuted) {
+    if (!AdsService.isSupported || ads.adsMuted || !ads.bannerAdsEnabled) {
+      _wasMuted = true;
+      _requested = false;
       return const SizedBox.shrink();
+    }
+    if (_wasMuted) {
+      _wasMuted = false;
+      _requested = false;
     }
     final AppPalette p = context.palette;
     final BannerAd? banner = ads.banner;

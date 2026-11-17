@@ -63,6 +63,39 @@ void main() {
     expect(tripCsvFileName('Paris, spring'), 'Paris, spring.csv');
     expect(tripCsvFileName('a/b:c'), 'a b c.csv');
     expect(tripCsvFileName('   '), 'trip.csv');
+    expect(csv, isNot(contains('Exported with CurrencyPro Free')));
+  });
+
+  test('free trip exports include a watermark, premium exports do not', () {
+    final Trip trip = Trip(
+      id: '1',
+      name: 'Paris',
+      homeCurrency: 'USD',
+      localCurrency: 'EUR',
+      budget: 100,
+      budgetInLocal: true,
+      startDate: DateTime(2026, 10, 8),
+      endDate: DateTime(2026, 10, 14),
+    );
+    final String freeCsv = buildTripCsv(
+      trip: trip,
+      l10n: L10n('en'),
+      categoryLabel: (ExpenseCategory category) => category.name,
+      budgetAmount: 100,
+      budgetCurrency: 'EUR',
+      remainingAmount: 100,
+      watermark: true,
+    );
+    final String paidCsv = buildTripCsv(
+      trip: trip,
+      l10n: L10n('en'),
+      categoryLabel: (ExpenseCategory category) => category.name,
+      budgetAmount: 100,
+      budgetCurrency: 'EUR',
+      remainingAmount: 100,
+    );
+    expect(freeCsv, contains('Exported with CurrencyPro Free'));
+    expect(paidCsv, isNot(contains('Exported with CurrencyPro Free')));
   });
 
   test('a trip groups expenses by local calendar day', () {

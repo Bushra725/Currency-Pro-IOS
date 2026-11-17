@@ -8,7 +8,9 @@ class AppConfig {
   const AppConfig._();
 
   static const String appName = 'CurrencyPro';
-  static const String appVersion = '1.6.9';
+  static const String appVersion = '1.6.12';
+  /// Play `versionCode` / iOS build number. Must match pubspec `+`.
+  static const int buildNumber = 182;
   static const String supportEmail = 'app@theoccess.com';
   static const String githubRepo = 'https://github.com/theoccess/currency-pro';
   static const String privacyPolicyUrl =
@@ -18,15 +20,53 @@ class AppConfig {
   static const String androidApplicationId =
       'com.mai.calculator.currency.converter.app';
   static const String iosBundleId = 'com.ol.currency.converter.app';
+  static const String androidStoreUrl =
+      'https://play.google.com/store/apps/details?id=$androidApplicationId';
+  static const String iosStoreUrl =
+      'https://apps.apple.com/search?term=CurrencyPro';
 
   /// Adjust iOS app / event tokens for App Store attribution.
   static const String iosAdjustAppToken = 'ojq64y7uov7k';
   static const String iosAdjustStartTrialEvent = '5y887z';
   static const String iosAdjustAdRevenueEvent = 'w2v54g';
 
-  /// Non-consumable product. Create this same id in App Store Connect and
-  /// Google Play, then buy it with a sandbox or license-tester account.
+  /// Adjust Android app / event tokens for Play Store attribution.
+  static const String androidAdjustAppToken = '3xsqwfivifi8';
+  static const String androidAdjustStartTrialEvent = '8vleqp';
+  static const String androidAdjustAdRevenueEvent = 'h09t4e';
+
+  /// Lifetime non-consumable. Monthly / yearly are auto-renewing Play/App
+  /// Store subscriptions in the same entitlement family.
   static const String premiumProductId = 'currencypro_premium';
+  static const String premiumMonthlyId = 'currencypro_premium_monthly';
+  static const String premiumYearlyId = 'currencypro_premium_yearly';
+  static const String premiumLifetimeId = premiumProductId;
+
+  static const Set<String> premiumProductIds = <String>{
+    premiumMonthlyId,
+    premiumYearlyId,
+    premiumLifetimeId,
+  };
+
+  static int premiumRank(String productId) {
+    if (productId == premiumLifetimeId) return 3;
+    if (productId == premiumYearlyId) return 2;
+    if (productId == premiumMonthlyId) return 1;
+    return 0;
+  }
+
+  static String? bestPremiumProduct(Iterable<String> productIds) {
+    String? best;
+    int rank = 0;
+    for (final String id in productIds) {
+      final int next = premiumRank(id);
+      if (next > rank) {
+        rank = next;
+        best = id;
+      }
+    }
+    return best;
+  }
 
   // ---------------------------------------------------------------------
   // Live exchange rates

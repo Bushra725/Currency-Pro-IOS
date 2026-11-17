@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 
 import 'app.dart';
 import 'core/ads/ads_service.dart';
+import 'core/analytics/adjust_analytics.dart';
+import 'core/remote/remote_config_service.dart';
 import 'core/notifications/alert_notifications.dart';
 import 'core/utils/haptics.dart';
 import 'data/repositories/rates_repository.dart';
@@ -17,6 +19,7 @@ import 'state/trips_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AdjustAnalytics.initialize();
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   await SystemChrome.setPreferredOrientations(<DeviceOrientation>[
     DeviceOrientation.portraitUp,
@@ -24,8 +27,10 @@ Future<void> main() async {
   ]);
 
   final PrefsService prefs = await PrefsService.create();
+  final RemoteConfigService remoteConfig = RemoteConfigService();
+  await remoteConfig.load();
   final RatesRepository repository = RatesRepository(prefs: prefs);
-  final AdsService ads = AdsService(prefs);
+  final AdsService ads = AdsService(prefs, remote: remoteConfig);
   final PremiumController premium = PremiumController(prefs);
   await premium.start();
   ads.setPremium(premium.isPremium);
@@ -45,6 +50,7 @@ Future<void> main() async {
     MultiProvider(
       providers: [
         Provider<PrefsService>.value(value: prefs),
+        ChangeNotifierProvider<RemoteConfigService>.value(value: remoteConfig),
         ChangeNotifierProvider<AdsService>.value(value: ads),
         ChangeNotifierProvider<SettingsProvider>(
           create: (_) => SettingsProvider(prefs),

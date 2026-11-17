@@ -81,7 +81,10 @@
       debugServiceExtension = "internal"
       enableGPUValidationMode = "1"
       allowLocationSimulation = "YES">
-      <BuildableProductRunnable
+      <StoreKitConfigurationFileReference
+         identifier = "../Runner/CurrencyPro.storekit">
+      </StoreKitConfigurationFileReference>
+      <BuildableProductRunnable>
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
