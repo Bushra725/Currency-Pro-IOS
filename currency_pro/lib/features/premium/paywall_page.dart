@@ -96,6 +96,7 @@ class PaywallPage extends StatelessWidget {
               label: l10n.premiumMonthly,
               price: premium.prices[AppConfig.premiumMonthlyId],
               busy: premium.busy,
+              filled: false,
               onPressed: () => premium.buy(AppConfig.premiumMonthlyId),
             ),
             const SizedBox(height: 8),
@@ -104,25 +105,17 @@ class PaywallPage extends StatelessWidget {
               label: l10n.premiumYearly,
               price: premium.prices[AppConfig.premiumYearlyId],
               busy: premium.busy,
+              filled: false,
               onPressed: () => premium.buy(AppConfig.premiumYearlyId),
             ),
             const SizedBox(height: 8),
-            FilledButton(
-              key: const Key('premium-buy'),
-              onPressed: premium.busy
-                  ? null
-                  : () => premium.buy(AppConfig.premiumLifetimeId),
-              child: premium.busy
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Text(
-                      premium.prices[AppConfig.premiumLifetimeId] == null
-                          ? l10n.premiumBuy
-                          : '${l10n.premiumLifetime} · ${premium.prices[AppConfig.premiumLifetimeId]}',
-                    ),
+            _PlanButton(
+              id: AppConfig.premiumLifetimeId,
+              label: l10n.premiumLifetime,
+              price: premium.prices[AppConfig.premiumLifetimeId],
+              busy: premium.busy,
+              filled: true,
+              onPressed: () => premium.buy(AppConfig.premiumLifetimeId),
             ),
           ] else ...<Widget>[
             const SizedBox(height: 14),
@@ -182,20 +175,48 @@ class _PlanButton extends StatelessWidget {
     required this.price,
     required this.busy,
     required this.onPressed,
+    this.filled = false,
   });
 
   final String id;
   final String label;
   final String? price;
   final bool busy;
+  final bool filled;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
-    return OutlinedButton(
-      key: Key('premium-buy-$id'),
-      onPressed: busy ? null : onPressed,
-      child: Text(price == null ? label : '$label · $price'),
+    final AppPalette p = context.palette;
+    final Widget child = busy
+        ? const SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        : Text(price == null ? label : '$label · $price');
+    final Key key = Key(
+      filled ? 'premium-buy' : 'premium-buy-$id',
+    );
+    return SizedBox(
+      width: double.infinity,
+      child: filled
+          ? FilledButton(
+              key: key,
+              onPressed: busy ? null : onPressed,
+              child: child,
+            )
+          : OutlinedButton(
+              key: key,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: p.textPrimary,
+                backgroundColor: p.surface,
+                side: BorderSide(color: p.primary.withOpacity(0.45)),
+                minimumSize: const Size.fromHeight(48),
+              ),
+              onPressed: busy ? null : onPressed,
+              child: child,
+            ),
     );
   }
 }

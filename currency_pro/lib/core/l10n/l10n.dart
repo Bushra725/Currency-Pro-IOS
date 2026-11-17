@@ -728,7 +728,8 @@ const Map<String, String> _en = <String, String>{
   'privacyPolicy': 'Privacy policy',
   'privacyPolicySub': 'How Mob Apps Inc. uses data in this app',
   'premiumTitle': 'CurrencyPro Premium',
-  'premiumLead': 'One purchase removes ads and keeps the full toolkit.',
+  'premiumLead':
+      'Choose Monthly, Yearly, or Lifetime. Any plan removes ads and keeps the full toolkit.',
   'premiumWhatUnlocks': 'What you unlock',
   'premiumPerkAds': 'No ads on any screen',
   'premiumPerkAlerts': 'Unlimited rate alerts',

@@ -104,6 +104,8 @@ void main() {
     expect(find.text('Full trend-chart history'), findsOneWidget);
     expect(find.text('Trip budget export'), findsOneWidget);
     expect(find.text('Restore Purchases'), findsOneWidget);
+    expect(find.text('Monthly'), findsOneWidget);
+    expect(find.text('Yearly'), findsOneWidget);
     expect(find.text('Lifetime · US\$4.99'), findsOneWidget);
     expect(find.textContaining('sandbox account'), findsOneWidget);
 
@@ -117,7 +119,9 @@ void main() {
     );
     expect(find.text('BUYING UNLOCKED THESE ON THIS ACCOUNT'), findsOneWidget);
     expect(find.text('No ads on any screen'), findsOneWidget);
-    expect(find.text('Buy Premium'), findsNothing);
+    expect(find.text('Lifetime · US\$4.99'), findsNothing);
+    expect(find.text('Monthly'), findsNothing);
+    expect(find.text('Yearly'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     premium.dispose();
