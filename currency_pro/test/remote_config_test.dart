@@ -10,7 +10,7 @@ void main() {
     expect(RemoteConfigService.defaults['force_update_version'], 1);
     expect(RemoteConfigService.defaults['rates_refresh_minutes'], 5);
     expect(RemoteConfigService.defaults['maintenance_mode'], isFalse);
-    expect(RemoteConfigService.defaults['interstitial_min_interval_sec'], 80);
+    expect(RemoteConfigService.defaults['interstitial_min_interval_sec'], 30);
   });
 
   test('force update only blocks builds below the minimum versionCode', () {

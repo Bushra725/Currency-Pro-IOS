@@ -29,7 +29,7 @@ class RemoteConfigService extends ChangeNotifier {
     nativeAdsEnabledKey: true,
     appOpenAdsEnabledKey: true,
     rewardedAdsEnabledKey: true,
-    interstitialMinIntervalSecKey: 80,
+    interstitialMinIntervalSecKey: 30,
     interstitialFrequencyKey: 3,
     forceUpdateVersionKey: 1,
     ratesRefreshMinutesKey: 5,
@@ -43,7 +43,7 @@ class RemoteConfigService extends ChangeNotifier {
   bool nativeAdsEnabled = true;
   bool appOpenAdsEnabled = true;
   bool rewardedAdsEnabled = true;
-  int interstitialMinIntervalSec = 80;
+  int interstitialMinIntervalSec = 30;
   int interstitialFrequency = 3;
   int forceUpdateVersion = 1;
   int ratesRefreshMinutes = 5;

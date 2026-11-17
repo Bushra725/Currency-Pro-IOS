@@ -114,11 +114,15 @@ class _CurrencyProAppState extends State<CurrencyProApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final AdsService ads = context.read<AdsService>();
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.hidden) {
+    // iOS also emits `hidden` while returning to the foreground. Treating
+    // that as a new background stamp zeroed the app-open timer.
+    if (state == AppLifecycleState.paused) {
       ads.markBackgrounded();
     }
     if (state == AppLifecycleState.resumed) {
+      if (!_showSplash && context.read<SettingsProvider>().onboardingDone) {
+        unawaited(ads.showAppOpenIfEligible());
+      }
       unawaited(_onResumed());
     }
   }
@@ -127,7 +131,6 @@ class _CurrencyProAppState extends State<CurrencyProApp>
     if (!mounted) return;
     await context.read<PremiumController>().refreshFromStore();
     if (!mounted) return;
-    final AdsService ads = context.read<AdsService>();
     final RatesProvider rates = context.read<RatesProvider>();
     rates.ensureFresh();
     if (context.read<SettingsProvider>().autoRefresh) {
@@ -136,9 +139,6 @@ class _CurrencyProAppState extends State<CurrencyProApp>
       );
     }
     unawaited(_evaluateAlerts());
-    if (!_showSplash && context.read<SettingsProvider>().onboardingDone) {
-      unawaited(ads.showAppOpenIfEligible());
-    }
   }
 
   @override

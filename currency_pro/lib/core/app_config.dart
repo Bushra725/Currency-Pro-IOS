@@ -284,14 +284,24 @@ class AppConfig {
       'ca-app-pub-3940256099942544/9214589741';
   static const String testInterstitialAdUnitId =
       'ca-app-pub-3940256099942544/1033173712';
+  static const String iosTestInterstitialAdUnitId =
+      'ca-app-pub-3940256099942544/4411468910';
   static const String testRewardedAdUnitId =
       'ca-app-pub-3940256099942544/5224354917';
+  static const String iosTestRewardedAdUnitId =
+      'ca-app-pub-3940256099942544/1712485313';
   static const String testRewardedInterstitialAdUnitId =
       'ca-app-pub-3940256099942544/5354046379';
+  static const String iosTestRewardedInterstitialAdUnitId =
+      'ca-app-pub-3940256099942544/6978759866';
   static const String testNativeAdUnitId =
       'ca-app-pub-3940256099942544/2247696110';
+  static const String iosTestNativeAdUnitId =
+      'ca-app-pub-3940256099942544/3986624511';
   static const String testAppOpenAdUnitId =
       'ca-app-pub-3940256099942544/9257395921';
+  static const String iosTestAppOpenAdUnitId =
+      'ca-app-pub-3940256099942544/5577556313';
   static const List<String> adMobTestDeviceIds = <String>[
     '74DFDA033802094C51DF4784538EFD9E',
     '1B5C6FC753A164B061651D9B83735417',
@@ -312,8 +322,11 @@ class AppConfig {
   static const Duration rewardedAdFree = Duration(hours: 1);
 
   /// Minimum gap between full-screen ads (Play / AdMob policy).
-  static const Duration interstitialGap = Duration(seconds: 80);
+  static const Duration interstitialGap = Duration(seconds: 30);
 
   /// Minimum gap between app-open ads.
-  static const Duration appOpenGap = Duration(minutes: 30);
+  static const Duration appOpenGap = Duration(seconds: 60);
+
+  /// Time in the background before an app-open ad may show.
+  static const Duration appOpenBackground = Duration(seconds: 2);
 }

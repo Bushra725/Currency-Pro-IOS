@@ -165,7 +165,11 @@ class AdsService extends ChangeNotifier {
   }
 
   static String get interstitialAdUnitId {
-    if (_forceSample) return AppConfig.testInterstitialAdUnitId;
+    if (_forceSample) {
+      return _android
+          ? AppConfig.testInterstitialAdUnitId
+          : AppConfig.iosTestInterstitialAdUnitId;
+    }
     if (_android) return AppConfig.androidInterstitialAdUnitId;
     return _iosInterstitialSlot.isEven
         ? AppConfig.iosInterstitialAdUnitId
@@ -173,28 +177,44 @@ class AdsService extends ChangeNotifier {
   }
 
   static String get rewardedAdUnitId {
-    if (_forceSample) return AppConfig.testRewardedAdUnitId;
+    if (_forceSample) {
+      return _android
+          ? AppConfig.testRewardedAdUnitId
+          : AppConfig.iosTestRewardedAdUnitId;
+    }
     return _android
         ? AppConfig.androidRewardedAdUnitId
         : AppConfig.iosRewardedAdUnitId;
   }
 
   static String get rewardedInterstitialAdUnitId {
-    if (_forceSample) return AppConfig.testRewardedInterstitialAdUnitId;
+    if (_forceSample) {
+      return _android
+          ? AppConfig.testRewardedInterstitialAdUnitId
+          : AppConfig.iosTestRewardedInterstitialAdUnitId;
+    }
     return _android
         ? AppConfig.androidRewardedInterstitialAdUnitId
         : AppConfig.iosRewardedInterstitialAdUnitId;
   }
 
   static String get nativeAdUnitId {
-    if (_forceSample) return AppConfig.testNativeAdUnitId;
+    if (_forceSample) {
+      return _android
+          ? AppConfig.testNativeAdUnitId
+          : AppConfig.iosTestNativeAdUnitId;
+    }
     return _android
         ? AppConfig.androidNativeAdUnitId
         : AppConfig.iosNativeAdUnitId;
   }
 
   static String get appOpenAdUnitId {
-    if (_forceSample) return AppConfig.testAppOpenAdUnitId;
+    if (_forceSample) {
+      return _android
+          ? AppConfig.testAppOpenAdUnitId
+          : AppConfig.iosTestAppOpenAdUnitId;
+    }
     return _android
         ? AppConfig.androidAppOpenAdUnitId
         : AppConfig.iosAppOpenAdUnitId;
@@ -550,17 +570,12 @@ class AdsService extends ChangeNotifier {
     if (!_enabled || adsMuted || _showingFullscreen) return;
     if (!interstitialAdsEnabled) return;
     if (!_canShowFullscreen(_remote.interstitialGap)) {
-      loadInterstitial();
-      loadRewardedInterstitial();
+      unawaited(loadInterstitial());
+      unawaited(loadRewardedInterstitial());
       return;
     }
 
     _featureExits++;
-    if (_featureExits == 1) {
-      loadInterstitial();
-      loadRewardedInterstitial();
-      return;
-    }
     final int frequency = _remote.interstitialFrequency.clamp(2, 20);
     final bool preferRewardedInterstitial = _featureExits % frequency == 0;
     if (preferRewardedInterstitial && _rewardedInterstitial != null) {
@@ -575,18 +590,18 @@ class AdsService extends ChangeNotifier {
       return;
     }
     final DateTime? backgrounded = _backgroundedAt;
-    _backgroundedAt = null;
     if (backgrounded == null) return;
-    if (DateTime.now().difference(backgrounded) < const Duration(seconds: 8)) {
+    if (DateTime.now().difference(backgrounded) < AppConfig.appOpenBackground) {
       return;
     }
+    _backgroundedAt = null;
     if (!_canShowFullscreen(AppConfig.appOpenGap, last: _lastAppOpenAt)) {
-      loadAppOpen();
+      unawaited(loadAppOpen());
       return;
     }
-    final AppOpenAd? ad = _appOpen;
+    final AppOpenAd? ad = await _waitForAppOpen();
     if (ad == null) {
-      loadAppOpen();
+      unawaited(loadAppOpen());
       return;
     }
 
@@ -672,12 +687,24 @@ class AdsService extends ChangeNotifier {
     if (_interstitial != null) return _interstitial;
     await loadInterstitial();
     if (_interstitial != null) return _interstitial;
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < 8; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 400));
       if (adsMuted) return null;
       if (_interstitial != null) return _interstitial;
     }
     return _interstitial;
+  }
+
+  Future<AppOpenAd?> _waitForAppOpen() async {
+    if (_appOpen != null) return _appOpen;
+    await loadAppOpen();
+    if (_appOpen != null) return _appOpen;
+    for (int i = 0; i < 6; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      if (adsMuted) return null;
+      if (_appOpen != null) return _appOpen;
+    }
+    return _appOpen;
   }
 
   Future<void> _showInterstitial() async {
