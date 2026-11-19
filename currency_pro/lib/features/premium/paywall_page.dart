@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/analytics/app_analytics.dart';
 import '../../core/app_config.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
@@ -12,8 +13,23 @@ import '../../routes.dart';
 import '../../state/premium_controller.dart';
 
 /// Paid-content screen: store purchase, unlocks, and restore.
-class PaywallPage extends StatelessWidget {
+class PaywallPage extends StatefulWidget {
   const PaywallPage({super.key});
+
+  @override
+  State<PaywallPage> createState() => _PaywallPageState();
+}
+
+class _PaywallPageState extends State<PaywallPage> {
+  @override
+  void initState() {
+    super.initState();
+    AppAnalytics.paywallShown();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<PremiumController>().reloadCatalog();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

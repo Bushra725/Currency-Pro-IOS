@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/analytics/app_analytics.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/formatting.dart';
@@ -43,6 +44,7 @@ class _TrendChartPageState extends State<TrendChartPage> {
     final SettingsProvider settings = context.read<SettingsProvider>();
     _from = settings.fromCode;
     _to = settings.toCode;
+    AppAnalytics.chartViewed(from: _from, to: _to);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
@@ -111,6 +113,10 @@ class _TrendChartPageState extends State<TrendChartPage> {
         _to = picked.code;
       }
     });
+    AppAnalytics.selectedCurrency(
+      code: picked.code,
+      role: isFrom ? 'from' : 'to',
+    );
     await _load();
   }
 
@@ -118,6 +124,7 @@ class _TrendChartPageState extends State<TrendChartPage> {
   Widget build(BuildContext context) {
     final AppPalette p = context.palette;
     final L10n l10n = L10n.of(context);
+    final SettingsProvider settings = context.watch<SettingsProvider>();
     final RatesProvider rates = context.watch<RatesProvider>();
 
     final double? live = rates.pairRate(_from, _to);
@@ -141,6 +148,7 @@ class _TrendChartPageState extends State<TrendChartPage> {
                 _from = _to;
                 _to = old;
               });
+              AppAnalytics.swapped(from: _from, to: _to);
               _load();
             },
           ),
@@ -169,7 +177,7 @@ class _TrendChartPageState extends State<TrendChartPage> {
                 Text(
                   live == null
                       ? '1 $_from = —'
-                      : '1 $_from = ${Fmt.smart(live, maxDecimals: 6)} $_to',
+                      : '1 $_from = ${settings.format(live)} $_to',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w800,
@@ -269,13 +277,13 @@ class _TrendChartPageState extends State<TrendChartPage> {
                     points: _points,
                     labelBuilder: (RatePoint point) =>
                         '${Fmt.date(point.date)}   1 $_from = '
-                        '${Fmt.smart(point.value, maxDecimals: 6)} $_to',
+                        '${settings.format(point.value)} $_to',
                   ),
               ],
             ),
           ),
           const SizedBox(height: 14),
-          if (_points.length > 1) _table(p),
+          if (_points.length > 1) _table(p, settings),
         ],
       ),
     );
@@ -362,7 +370,7 @@ class _TrendChartPageState extends State<TrendChartPage> {
     );
   }
 
-  Widget _table(AppPalette p) {
+  Widget _table(AppPalette p, SettingsProvider settings) {
     final L10n l10n = L10n.of(context);
     final List<RatePoint> rows = _points.reversed.take(14).toList();
 
@@ -423,7 +431,7 @@ class _TrendChartPageState extends State<TrendChartPage> {
                   Expanded(
                     flex: 3,
                     child: Text(
-                      Fmt.smart(row.value, maxDecimals: 6),
+                      settings.format(row.value),
                       textAlign: TextAlign.right,
                       style: TextStyle(
                         fontSize: 12.5,

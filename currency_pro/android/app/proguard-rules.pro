@@ -1,3 +1,8 @@
+# Play Billing / in-app purchases (monthly, yearly, lifetime).
+-keep class com.android.billingclient.** { *; }
+-keep class com.android.vending.billing.** { *; }
+-keep class io.flutter.plugins.inapppurchase.** { *; }
+
 # Adjust SDK (Play attribution + ad revenue)
 -keep class com.adjust.sdk.** { *; }
 -keep class com.google.android.gms.common.ConnectionResult {

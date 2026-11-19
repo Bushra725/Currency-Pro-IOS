@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/analytics/app_analytics.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/utils/expression_parser.dart';
@@ -112,6 +113,13 @@ class _ConverterPageState extends State<ConverterPage> {
           ? _input
           : Fmt.smart(value, maxDecimals: 8, grouping: false);
     });
+    if (value == null) return;
+    final SettingsProvider s = _settings;
+    AppAnalytics.conversion(
+      from: _editingTop ? s.fromCode : s.toCode,
+      to: _editingTop ? s.toCode : s.fromCode,
+      amount: value,
+    );
   }
 
   // -- actions ------------------------------------------------------------
@@ -345,7 +353,7 @@ class _ConverterPageState extends State<ConverterPage> {
                     Text(
                       unitRate == null
                           ? l10n.rateUnavailable
-                          : '1 ${from.code} = ${Fmt.smart(unitRate, maxDecimals: 6)} ${to.code}',
+                          : '1 ${from.code} = ${settings.format(unitRate)} ${to.code}',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,

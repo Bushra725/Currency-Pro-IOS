@@ -4,6 +4,7 @@ import '../core/app_config.dart';
 import '../core/theme/app_palette.dart';
 import '../core/theme/theme_catalog.dart';
 import '../core/utils/formatting.dart';
+import '../core/analytics/app_analytics.dart';
 import '../data/services/prefs_service.dart';
 
 /// Every user preference in one place, persisted to shared preferences.
@@ -181,6 +182,7 @@ class SettingsProvider extends ChangeNotifier {
     _onboardingDone = true;
     notifyListeners();
     await _prefs.setBool(PrefsService.kOnboardingDone, true);
+    AppAnalytics.onboardingDone();
   }
 
   Future<void> setNotificationsEnabled(bool value) async {
@@ -190,11 +192,19 @@ class SettingsProvider extends ChangeNotifier {
   }
 
   Future<void> setPair({String? from, String? to}) async {
+    final bool fromChanged = from != null && from != _fromCode;
+    final bool toChanged = to != null && to != _toCode;
     if (from != null) _fromCode = from;
     if (to != null) _toCode = to;
     notifyListeners();
     await _prefs.setString(PrefsService.kFromCode, _fromCode);
     await _prefs.setString(PrefsService.kToCode, _toCode);
+    if (fromChanged) {
+      AppAnalytics.selectedCurrency(code: _fromCode, role: 'from');
+    }
+    if (toChanged) {
+      AppAnalytics.selectedCurrency(code: _toCode, role: 'to');
+    }
   }
 
   Future<void> swapPair() async {
@@ -204,6 +214,7 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
     await _prefs.setString(PrefsService.kFromCode, _fromCode);
     await _prefs.setString(PrefsService.kToCode, _toCode);
+    AppAnalytics.swapped(from: _fromCode, to: _toCode);
   }
 
   Future<void> setBaseCode(String code) async {
@@ -257,14 +268,8 @@ class SettingsProvider extends ChangeNotifier {
         grouping: _grouping,
       );
 
-  /// Converter / multi-currency result. Ignores ISO cash decimals (JPY = 0,
-  /// USD = 2) so a fractional FX amount is not rounded to 0 or a whole number.
-  String formatConversion(double value) => Fmt.conversion(
-        value,
-        minDecimals: _decimals < 4 ? 4 : _decimals,
-        mode: _rounding,
-        grouping: _grouping,
-      );
+  /// Converter / rate-list result. Same two-decimal scale on iOS and Android.
+  String formatConversion(double value) => format(value);
 
   Future<void> resetAll() async {
     final bool keepOnboarding = _onboardingDone;

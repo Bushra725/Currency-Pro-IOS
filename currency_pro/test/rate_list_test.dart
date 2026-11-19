@@ -72,24 +72,13 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('0.9'), findsWidgets);
+    expect(find.text('0.90'), findsWidgets);
 
     await tester.tap(find.byKey(const Key('rate-list-base')));
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.descendant(
-        of: find.byType(DraggableScrollableSheet),
-        matching: find.byType(TextField),
-      ),
-      'Euro',
-    );
+    await tester.enterText(find.byKey(const Key('currency-search')), 'Euro');
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(
-      of: find.byType(DraggableScrollableSheet),
-      matching: find.byWidgetPredicate(
-        (Widget widget) => widget is Text && widget.data == 'EUR',
-      ),
-    ));
+    await tester.tap(find.byKey(const Key('currency-pick-EUR')));
     await tester.pumpAndSettle();
 
     expect(settings.baseCode, 'EUR');
@@ -101,13 +90,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('EUR'), findsWidgets);
-    expect(
-      find.text(Fmt.smart(1 / 0.9, maxDecimals: 6)),
-      findsOneWidget,
-    );
-    expect(
-      find.text(Fmt.smart(0.8 / 0.9, maxDecimals: 6)),
-      findsOneWidget,
-    );
+    expect(find.text(Fmt.amount(1 / 0.9)), findsOneWidget);
+    expect(find.text(Fmt.amount(0.8 / 0.9)), findsOneWidget);
   });
 }

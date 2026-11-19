@@ -25,18 +25,21 @@ class AppConfig {
   static const String iosStoreUrl =
       'https://apps.apple.com/search?term=CurrencyPro';
 
-  /// Adjust iOS app / event tokens for App Store attribution.
-  static const String iosAdjustAppToken = 'ojq64y7uov7k';
-  static const String iosAdjustStartTrialEvent = '5y887z';
-  static const String iosAdjustAdRevenueEvent = 'w2v54g';
-
-  /// Adjust Android app / event tokens for Play Store attribution.
+  /// Adjust app / event tokens. iOS and Android use the same dashboard:
+  /// app `3xsqwfivifi8`, `start_trial` `8vleqp`, `ad_revenue_adjust` `h09t4e`.
   static const String androidAdjustAppToken = '3xsqwfivifi8';
   static const String androidAdjustStartTrialEvent = '8vleqp';
   static const String androidAdjustAdRevenueEvent = 'h09t4e';
+  static const String iosAdjustAppToken = androidAdjustAppToken;
+  static const String iosAdjustStartTrialEvent = androidAdjustStartTrialEvent;
+  static const String iosAdjustAdRevenueEvent = androidAdjustAdRevenueEvent;
 
   /// Lifetime non-consumable. Monthly / yearly are auto-renewing Play/App
   /// Store subscriptions in the same entitlement family.
+  ///
+  /// Create these exact product IDs in Play Console and App Store Connect:
+  /// monthly `currencypro_premium_monthly`, yearly `currencypro_premium_yearly`,
+  /// lifetime `currencypro_premium`.
   static const String premiumProductId = 'currencypro_premium';
   static const String premiumMonthlyId = 'currencypro_premium_monthly';
   static const String premiumYearlyId = 'currencypro_premium_yearly';
@@ -46,6 +49,13 @@ class AppConfig {
     premiumMonthlyId,
     premiumYearlyId,
     premiumLifetimeId,
+  };
+
+  /// Shown until Play / App Store returns localized prices.
+  static const Map<String, String> premiumFallbackPrices = <String, String>{
+    premiumMonthlyId: r'$0.99',
+    premiumYearlyId: r'$9.99',
+    premiumLifetimeId: r'$4.99',
   };
 
   static int premiumRank(String productId) {

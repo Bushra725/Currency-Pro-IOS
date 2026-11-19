@@ -166,6 +166,9 @@ class StorePremiumBilling implements PremiumBilling {
       if (!available) return prices;
       final ProductDetailsResponse response =
           await _store.queryProductDetails(AppConfig.premiumProductIds);
+      if (response.notFoundIDs.isNotEmpty) {
+        debugPrint('Premium products missing: ${response.notFoundIDs}');
+      }
       for (final ProductDetails product in response.productDetails) {
         _products[product.id] = _preferProduct(_products[product.id], product);
         prices[product.id] = _products[product.id]!.price;

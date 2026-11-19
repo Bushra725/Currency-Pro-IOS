@@ -8,7 +8,8 @@ import '../app_config.dart';
 
 /// Adjust attribution for the Play / App Store builds.
 ///
-/// Android uses the Play tokens; iOS keeps the existing App Store tokens.
+/// Both stores use the same app token and `start_trial` / `ad_revenue_adjust`
+/// events.
 class AdjustAnalytics {
   const AdjustAnalytics._();
 

@@ -189,7 +189,7 @@ class _RateListPageState extends State<RateListPage> {
                 FlagAvatar(base, size: 20),
                 const SizedBox(width: 8),
                 Text(
-                  '${Fmt.smart(_baseAmount)} ${base.code} (${base.name})',
+                  '${settings.format(_baseAmount)} ${base.code} (${base.name})',
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
@@ -272,7 +272,7 @@ class _RateListPageState extends State<RateListPage> {
                                   Text(
                                     value == null
                                         ? '—'
-                                        : Fmt.smart(value, maxDecimals: 6),
+                                        : settings.formatConversion(value),
                                     style: TextStyle(
                                       fontSize: 14,
                                       fontWeight: FontWeight.w800,

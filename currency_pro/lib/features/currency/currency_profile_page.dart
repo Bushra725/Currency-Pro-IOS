@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
-import '../../core/utils/formatting.dart';
 import '../../core/widgets/app_drawer.dart';
 import '../../core/widgets/flag_avatar.dart';
 import '../../core/widgets/rate_app_bar.dart';
@@ -130,7 +129,7 @@ class _CurrencyProfilePageState extends State<CurrencyProfilePage> {
                 Text(
                   rate == null
                       ? l10n.rateUnavailable
-                      : '1 ${c.code} = ${Fmt.smart(rate, maxDecimals: 6)} ${base.code}',
+                      : '1 ${c.code} = ${settings.format(rate)} ${base.code}',
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
@@ -141,7 +140,7 @@ class _CurrencyProfilePageState extends State<CurrencyProfilePage> {
                   Padding(
                     padding: const EdgeInsets.only(top: 3),
                     child: Text(
-                      '1 ${base.code} = ${Fmt.smart(inverse, maxDecimals: 6)} ${c.code}',
+                      '1 ${base.code} = ${settings.format(inverse)} ${c.code}',
                       style:
                           TextStyle(fontSize: 12, color: p.textSecondary),
                     ),

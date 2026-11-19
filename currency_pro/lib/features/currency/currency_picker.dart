@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
-import '../../core/utils/formatting.dart';
 import '../../core/widgets/flag_avatar.dart';
 import '../../data/currency_catalog.dart';
 import '../../data/currency_lookup.dart';
@@ -141,6 +140,7 @@ class _CurrencyPickerState extends State<CurrencyPicker> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: TextField(
+                key: const Key('currency-search'),
                 controller: _search,
                 autofocus: false,
                 textInputAction: TextInputAction.search,
@@ -226,7 +226,7 @@ class _CurrencyPickerState extends State<CurrencyPicker> {
                                     Padding(
                                       padding: const EdgeInsets.only(right: 4),
                                       child: Text(
-                                        Fmt.smart(rate, maxDecimals: 6),
+                                        settings.formatConversion(rate),
                                         style: TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w600,

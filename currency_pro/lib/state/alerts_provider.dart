@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/analytics/app_analytics.dart';
 import '../data/models/rate_alert.dart';
 import '../data/services/prefs_service.dart';
 
@@ -25,6 +26,7 @@ class AlertsProvider extends ChangeNotifier {
     _items = <RateAlert>[alert, ..._items];
     notifyListeners();
     await _save();
+    AppAnalytics.alertCreated(from: alert.from, to: alert.to);
   }
 
   Future<void> remove(String id) async {

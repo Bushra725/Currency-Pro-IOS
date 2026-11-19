@@ -56,30 +56,16 @@ class Fmt {
     return NumberFormat(pattern, 'en_US').format(v);
   }
 
-  /// Converted FX amounts. Always keeps at least four fraction digits so a
-  /// rate like 0.09737 is not shown as a whole number, and bumps the scale
-  /// for tinier values so 0.00487 is never rounded to 0.
+  /// Converted FX amounts. Uses a fixed scale (default two decimals) so iOS
+  /// and Android show the same exchange result as Settings.
   static String conversion(
     double value, {
     RoundingMode mode = RoundingMode.halfUp,
     bool grouping = true,
-    int minDecimals = 4,
-    int maxDecimals = 8,
+    int minDecimals = 2,
+    int maxDecimals = 2,
   }) {
-    if (value.isNaN) return 'NaN';
-    if (value.isInfinite) return value.isNegative ? '-∞' : '∞';
-
-    int decimals = minDecimals.clamp(4, maxDecimals);
-    final double abs = value.abs();
-    if (abs > 0 && abs < 0.01) decimals = math.max(decimals, 5);
-    if (abs > 0 && abs < 0.001) decimals = math.max(decimals, 6);
-    if (abs > 0 && abs < 0.0001) decimals = math.max(decimals, 8);
-    decimals = decimals.clamp(4, maxDecimals);
-    while (decimals < maxDecimals &&
-        value != 0 &&
-        round(value, decimals, mode) == 0) {
-      decimals++;
-    }
+    final int decimals = minDecimals.clamp(0, maxDecimals);
     return amount(
       value,
       decimals: decimals,
@@ -134,9 +120,9 @@ class Fmt {
   static String dateShort(DateTime d) => DateFormat('d MMM').format(d);
 
   static String dateTime(DateTime d) =>
-      DateFormat('d MMM yyyy HH:mm:ss').format(d.toLocal());
+      DateFormat('d MMM yyyy HH:mm').format(d.toLocal());
 
-  static String time(DateTime d) => DateFormat('HH:mm:ss').format(d);
+  static String time(DateTime d) => DateFormat('HH:mm').format(d);
 
   static String weekday(DateTime d) => DateFormat('EEE').format(d);
 

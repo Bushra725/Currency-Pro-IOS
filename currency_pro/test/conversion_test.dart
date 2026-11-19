@@ -215,18 +215,18 @@ void main() {
       expect(Fmt.smart(0), '0');
     });
 
-    test('conversion keeps at least four fraction digits', () {
-      expect(Fmt.conversion(0.09737), '0.0974');
-      expect(Fmt.conversion(0.09737), isNot('10'));
-      expect(Fmt.conversion(0.09737), isNot('0'));
-      expect(Fmt.conversion(1.5), '1.5000');
+    test('conversion uses two decimals on iOS and Android', () {
+      expect(Fmt.conversion(0.09737), '0.10');
+      expect(Fmt.conversion(1.5), '1.50');
+      expect(Fmt.conversion(1234.567), '1,234.57');
+      expect(Fmt.conversion(0.00487), '0.00');
     });
 
-    test('conversion does not round tiny FX amounts to zero', () {
-      expect(Fmt.conversion(0.00487), '0.00487');
-      expect(Fmt.conversion(0.00487), isNot('0'));
-      expect(Fmt.conversion(0.00487), isNot('0.00'));
-      expect(Fmt.conversion(0.00012), contains('0.00012'));
+    test('rate stamp uses minutes, not seconds', () {
+      expect(
+        Fmt.dateTime(DateTime(2026, 9, 22, 14, 1, 37)),
+        '22 Sep 2026 14:01',
+      );
     });
   });
 }

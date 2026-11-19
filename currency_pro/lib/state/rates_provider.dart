@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../core/analytics/app_analytics.dart';
 import '../core/app_config.dart';
 import '../core/l10n/l10n.dart';
 import '../data/fallback_rates.dart';
@@ -86,6 +87,7 @@ class RatesProvider extends ChangeNotifier {
       _lastFetchFailed = true;
       _usingFallback = _snapshot.provider == FallbackRates.providerName;
       _status = hasData ? RatesStatus.ready : RatesStatus.error;
+      AppAnalytics.ratesFailed(reason: e.toString());
     }
     notifyListeners();
   }

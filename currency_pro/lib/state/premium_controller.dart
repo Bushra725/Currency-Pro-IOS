@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../core/analytics/adjust_analytics.dart';
+import '../core/analytics/app_analytics.dart';
 import '../core/app_config.dart';
 import '../core/utils/links.dart';
 import '../data/services/prefs_service.dart';
@@ -42,16 +43,26 @@ class PremiumController extends ChangeNotifier {
     isPremium = _prefs.getBool(PrefsService.kPremium) ?? false;
     activeProductId = _prefs.getString(PrefsService.kPremiumProductId);
     notifyListeners();
+    await reloadCatalog();
+    notifyListeners();
+    unawaited(refreshFromStore());
+  }
+
+  Future<void> reloadCatalog() async {
     try {
-      prices = await _billing.loadPrices();
+      final Map<String, String> store = await _billing.loadPrices();
+      prices = <String, String>{
+        ...AppConfig.premiumFallbackPrices,
+        ...store,
+      };
       storePrice = prices[AppConfig.premiumLifetimeId] ??
           prices[AppConfig.premiumYearlyId] ??
           prices[AppConfig.premiumMonthlyId];
     } catch (_) {
-      storePrice = null;
+      prices = Map<String, String>.from(AppConfig.premiumFallbackPrices);
+      storePrice = prices[AppConfig.premiumLifetimeId];
     }
     notifyListeners();
-    unawaited(refreshFromStore());
   }
 
   Future<void> refreshFromStore() async {
@@ -155,8 +166,9 @@ class PremiumController extends ChangeNotifier {
         productId;
     await _prefs.setBool(PrefsService.kPremium, true);
     await _prefs.setString(PrefsService.kPremiumProductId, activeProductId!);
-    if (trackTrial && !wasPremium) {
-      AdjustAnalytics.trackStartTrial();
+    if (trackTrial) {
+      if (!wasPremium) AdjustAnalytics.trackStartTrial();
+      AppAnalytics.purchase(productId: activeProductId!);
     }
     notifyListeners();
   }

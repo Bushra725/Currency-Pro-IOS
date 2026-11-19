@@ -554,14 +554,9 @@ void main() {
 
     await tester.tap(find.byKey(const Key('cross-add-currency')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'GBP');
+    await tester.enterText(find.byKey(const Key('currency-search')), 'GBP');
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(
-      of: find.byType(DraggableScrollableSheet),
-      matching: find.byWidgetPredicate(
-        (Widget widget) => widget is Text && widget.data == 'GBP',
-      ),
-    ));
+    await tester.tap(find.byKey(const Key('currency-pick-GBP')));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey<String>('cross-row-GBP')), findsOneWidget);
@@ -570,14 +565,9 @@ void main() {
 
     await tester.tap(find.byKey(const Key('cross-base')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'GBP');
+    await tester.enterText(find.byKey(const Key('currency-search')), 'GBP');
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(
-      of: find.byType(DraggableScrollableSheet),
-      matching: find.byWidgetPredicate(
-        (Widget widget) => widget is Text && widget.data == 'GBP',
-      ),
-    ));
+    await tester.tap(find.byKey(const Key('currency-pick-GBP')));
     await tester.pumpAndSettle();
 
     final List<Text> rows = tester
@@ -624,14 +614,9 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('assets-add-currency')));
     await tester.tap(find.byKey(const Key('assets-add-currency')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'Euro');
+    await tester.enterText(find.byKey(const Key('currency-search')), 'Euro');
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(
-      of: find.byType(DraggableScrollableSheet),
-      matching: find.byWidgetPredicate(
-        (Widget widget) => widget is Text && widget.data == 'EUR',
-      ),
-    ));
+    await tester.tap(find.byKey(const Key('currency-pick-EUR')));
     await tester.pumpAndSettle();
 
     await tester.tap(find.widgetWithText(Tab, 'Price'));

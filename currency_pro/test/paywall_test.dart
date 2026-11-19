@@ -33,6 +33,8 @@ class _FakeBilling implements PremiumBilling {
 
   @override
   Future<Map<String, String>> loadPrices() async => <String, String>{
+        AppConfig.premiumMonthlyId: r'US$0.99',
+        AppConfig.premiumYearlyId: r'US$9.99',
         AppConfig.premiumLifetimeId: r'US$4.99',
       };
 
@@ -65,6 +67,10 @@ Future<PremiumController> _open(
   WidgetTester tester, {
   required _FakeBilling billing,
 }) async {
+  tester.view.physicalSize = const Size(800, 1600);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
   SharedPreferences.setMockInitialValues(<String, Object>{
     PrefsService.kLocaleCode: 'en',
   });
@@ -103,10 +109,13 @@ void main() {
     expect(find.text('Unlimited rate alerts'), findsOneWidget);
     expect(find.text('Full trend-chart history'), findsOneWidget);
     expect(find.text('Trip budget export'), findsOneWidget);
-    expect(find.text('Restore Purchases'), findsOneWidget);
-    expect(find.text('Monthly'), findsOneWidget);
-    expect(find.text('Yearly'), findsOneWidget);
-    expect(find.text('Lifetime · US\$4.99'), findsOneWidget);
+    expect(
+      find.text('Restore Purchases', skipOffstage: false),
+      findsOneWidget,
+    );
+    expect(find.text(r'Monthly · US$0.99'), findsOneWidget);
+    expect(find.text(r'Yearly · US$9.99'), findsOneWidget);
+    expect(find.text(r'Lifetime · US$4.99'), findsOneWidget);
     expect(find.textContaining('sandbox account'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('premium-buy')));
@@ -133,6 +142,9 @@ void main() {
       billing: _FakeBilling(grantOnBuy: false),
     );
 
+    await tester.ensureVisible(
+      find.text('Restore Purchases', skipOffstage: false),
+    );
     await tester.tap(find.text('Restore Purchases'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 2));
@@ -153,6 +165,9 @@ void main() {
       billing: _FakeBilling(grantOnRestore: true),
     );
 
+    await tester.ensureVisible(
+      find.text('Restore Purchases', skipOffstage: false),
+    );
     await tester.tap(find.text('Restore Purchases'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 2));
@@ -225,7 +240,29 @@ void main() {
     premium.dispose();
   });
 
+  testWidgets('monthly and yearly buy buttons start a store purchase',
+      (tester) async {
+    final PremiumController premium =
+        await _open(tester, billing: _FakeBilling());
+
+    await tester.tap(find.byKey(const Key('premium-buy-currencypro_premium_monthly')));
+    await tester.pump();
+    expect(premium.isPremium, isTrue);
+    expect(premium.activeProductId, AppConfig.premiumMonthlyId);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    premium.dispose();
+  });
+
   test('lifetime outranks yearly and monthly', () {
+    expect(
+      AppConfig.premiumProductIds,
+      <String>{
+        'currencypro_premium_monthly',
+        'currencypro_premium_yearly',
+        'currencypro_premium',
+      },
+    );
     expect(
       AppConfig.bestPremiumProduct(<String>[
         AppConfig.premiumMonthlyId,

@@ -1,3 +1,5 @@
+import 'dart:ui' show PlatformDispatcher;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -5,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'app.dart';
 import 'core/ads/ads_service.dart';
 import 'core/analytics/adjust_analytics.dart';
+import 'core/analytics/app_analytics.dart';
 import 'core/remote/remote_config_service.dart';
 import 'core/notifications/alert_notifications.dart';
 import 'core/utils/haptics.dart';
@@ -26,9 +29,19 @@ Future<void> main() async {
     DeviceOrientation.portraitDown,
   ]);
 
+  FlutterError.onError = (FlutterErrorDetails details) {
+    AppAnalytics.error(details.exception, source: 'flutter');
+    FlutterError.presentError(details);
+  };
+  PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+    AppAnalytics.error(error, source: 'platform');
+    return false;
+  };
+
   final PrefsService prefs = await PrefsService.create();
   final RemoteConfigService remoteConfig = RemoteConfigService();
   await remoteConfig.load();
+  await AppAnalytics.initialize();
   final RatesRepository repository = RatesRepository(prefs: prefs);
   final AdsService ads = AdsService(prefs, remote: remoteConfig);
   final PremiumController premium = PremiumController(prefs);
