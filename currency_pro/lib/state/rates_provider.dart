@@ -80,6 +80,7 @@ class RatesProvider extends ChangeNotifier {
       _lastFetchFailed = false;
       _usingFallback = _snapshot.provider == FallbackRates.providerName;
       _generation++;
+      AppAnalytics.ratesUpdated(provider: _snapshot.provider);
     } catch (e, stack) {
       debugPrint('Rate refresh failed: $e\n$stack');
       if (seq != _refreshSeq) return;

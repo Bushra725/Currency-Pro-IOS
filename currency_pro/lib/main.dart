@@ -22,6 +22,7 @@ import 'state/trips_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AppAnalytics.initialize();
   await AdjustAnalytics.initialize();
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   await SystemChrome.setPreferredOrientations(<DeviceOrientation>[
@@ -30,18 +31,19 @@ Future<void> main() async {
   ]);
 
   FlutterError.onError = (FlutterErrorDetails details) {
-    AppAnalytics.error(details.exception, source: 'flutter');
+    AppAnalytics.error(details.exception, source: 'flutter', stack: details.stack);
+    AppAnalytics.recordFlutterFatal(details);
     FlutterError.presentError(details);
   };
   PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
-    AppAnalytics.error(error, source: 'platform');
-    return false;
+    AppAnalytics.error(error, source: 'platform', stack: stack);
+    AppAnalytics.recordCrash(error, stack: stack, fatal: true, reason: 'platform');
+    return true;
   };
 
   final PrefsService prefs = await PrefsService.create();
   final RemoteConfigService remoteConfig = RemoteConfigService();
   await remoteConfig.load();
-  await AppAnalytics.initialize();
   final RatesRepository repository = RatesRepository(prefs: prefs);
   final AdsService ads = AdsService(prefs, remote: remoteConfig);
   final PremiumController premium = PremiumController(prefs);

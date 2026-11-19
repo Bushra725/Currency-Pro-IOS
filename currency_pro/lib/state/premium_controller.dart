@@ -116,6 +116,7 @@ class PremiumController extends ChangeNotifier {
     busy = false;
     if (isPremium) {
       notice ??= PremiumNotice.restored;
+      AppAnalytics.restored(productId: activeProductId);
     } else {
       notice = PremiumNotice.nothing;
     }

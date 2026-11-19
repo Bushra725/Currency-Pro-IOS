@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'core/ads/ad_return_observer.dart';
 import 'core/ads/ads_service.dart';
 import 'core/ads/bottom_ad_slot.dart';
+import 'core/analytics/app_analytics.dart';
 import 'core/app_config.dart';
 import 'core/remote/remote_config_service.dart';
 import 'core/remote/remote_gate.dart';
@@ -184,6 +185,8 @@ class _CurrencyProAppState extends State<CurrencyProApp>
         routes: Routes.table(),
         navigatorObservers: <NavigatorObserver>[
           if (_adObserver != null) _adObserver!,
+          if (AppAnalytics.navigatorObserver != null)
+            AppAnalytics.navigatorObserver!,
         ],
         builder: (BuildContext context, Widget? child) {
           final MediaQueryData mq = MediaQuery.of(context);

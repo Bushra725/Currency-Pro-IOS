@@ -7,11 +7,13 @@ void main() {
     expect(AppAnalytics.currencySelected, 'currency_selected');
     expect(AppAnalytics.currencySwapped, 'currency_swapped');
     expect(AppAnalytics.ratesLoadFailed, 'rates_load_failed');
+    expect(AppAnalytics.ratesRefreshed, 'rates_refreshed');
     expect(AppAnalytics.rateChartViewed, 'rate_chart_viewed');
     expect(AppAnalytics.rateAlertCreated, 'rate_alert_created');
     expect(AppAnalytics.onboardingCompleted, 'onboarding_completed');
     expect(AppAnalytics.paywallViewed, 'paywall_viewed');
     expect(AppAnalytics.purchaseCompleted, 'purchase_completed');
+    expect(AppAnalytics.purchaseRestored, 'purchase_restored');
     expect(AppAnalytics.appError, 'app_error');
   });
 }
