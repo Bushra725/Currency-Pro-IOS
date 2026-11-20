@@ -37,21 +37,25 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
   private var showing = false
   private var started = false
   private var allowShow = false
-  private var usingSample = false
   private var lastBackground: Date?
   private var loadTime: Date?
 
   private let liveUnitId = "ca-app-pub-9297250663056879/5823343673"
-  private let sampleUnitId = "ca-app-pub-3940256099942544/5577556313"
+  private let sampleUnitId = "ca-app-pub-3940256099942544/5575463023"
 
   private var unitId: String {
-    usingSample ? sampleUnitId : liveUnitId
+    #if DEBUG
+    return sampleUnitId
+    #else
+    return liveUnitId
+    #endif
   }
 
   func handleBecomeActive() {
     startIfNeeded()
     guard allowShow, !muted else { return }
-    if let lastBackground, Date().timeIntervalSince(lastBackground) >= 2 {
+    if let last = lastBackground, Date().timeIntervalSince(last) >= 2 {
+      lastBackground = nil
       show()
     }
   }
@@ -88,12 +92,7 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
       self.loading = false
       if let error {
         NSLog("Native app open failed: %@", error.localizedDescription)
-        if !self.usingSample {
-          self.usingSample = true
-          DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.load() }
-          return
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { self.load() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { self.load() }
         return
       }
       self.ad = ad

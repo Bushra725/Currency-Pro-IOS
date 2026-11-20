@@ -8,9 +8,9 @@ class AppConfig {
   const AppConfig._();
 
   static const String appName = 'CurrencyPro';
-  static const String appVersion = '1.6.22';
+  static const String appVersion = '1.6.23';
   /// Play `versionCode` / iOS build number. Must match pubspec `+`.
-  static const int buildNumber = 192;
+  static const int buildNumber = 193;
   static const String supportEmail = 'app@theoccess.com';
   static const String githubRepo = 'https://github.com/theoccess/currency-pro';
   static const String privacyPolicyUrl =
@@ -314,7 +314,7 @@ class AppConfig {
   static const String testAppOpenAdUnitId =
       'ca-app-pub-3940256099942544/9257395921';
   static const String iosTestAppOpenAdUnitId =
-      'ca-app-pub-3940256099942544/5577556313';
+      'ca-app-pub-3940256099942544/5575463023';
   static const List<String> adMobTestDeviceIds = <String>[
     '74DFDA033802094C51DF4784538EFD9E',
     '1B5C6FC753A164B061651D9B83735417',
