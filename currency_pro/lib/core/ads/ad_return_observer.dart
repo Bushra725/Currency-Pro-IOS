@@ -12,31 +12,37 @@ class AdReturnObserver extends NavigatorObserver {
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    _maybeShow(route, previousRoute);
+    if (route is PageRoute && route.settings.name != '/') {
+      _trigger();
+    }
   }
 
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    _maybeShow(route, previousRoute);
+    if (route is PageRoute && route.settings.name != '/') {
+      _trigger();
+    }
   }
 
-  void _maybeShow(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    if (!_shouldShow(route, previousRoute)) return;
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (previousRoute == null) return;
+    if (route is! PageRoute) return;
+    final String? name = route.settings.name;
+    if (name == null || name == '/') return;
+    _trigger();
+  }
+
+  void _trigger() {
     final DateTime now = DateTime.now();
     final DateTime? last = _lastTriggerAt;
-    if (last != null && now.difference(last) < const Duration(milliseconds: 600)) {
+    if (last != null &&
+        now.difference(last) < const Duration(milliseconds: 600)) {
       return;
     }
     _lastTriggerAt = now;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _ads.showAfterReturningFromFeature();
     });
-  }
-
-  bool _shouldShow(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    if (route is! PageRoute) return false;
-    if (route.settings.name == '/') return false;
-    if (previousRoute == null) return false;
-    return true;
   }
 }

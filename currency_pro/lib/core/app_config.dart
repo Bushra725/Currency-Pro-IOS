@@ -8,9 +8,9 @@ class AppConfig {
   const AppConfig._();
 
   static const String appName = 'CurrencyPro';
-  static const String appVersion = '1.6.13';
+  static const String appVersion = '1.6.18';
   /// Play `versionCode` / iOS build number. Must match pubspec `+`.
-  static const int buildNumber = 183;
+  static const int buildNumber = 188;
   static const String supportEmail = 'app@theoccess.com';
   static const String githubRepo = 'https://github.com/theoccess/currency-pro';
   static const String privacyPolicyUrl =
@@ -50,6 +50,9 @@ class AppConfig {
     premiumYearlyId,
     premiumLifetimeId,
   };
+
+  /// Sandbox / Xcode tester Lifetime only. Production Lifetime never expires.
+  static const Duration testerLifetime = Duration(minutes: 30);
 
   /// Shown until Play / App Store returns localized prices.
   static const Map<String, String> premiumFallbackPrices = <String, String>{

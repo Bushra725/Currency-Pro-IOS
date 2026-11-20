@@ -334,6 +334,9 @@ class L10n {
   String get premiumYearly => t('premiumYearly');
   String get premiumLifetime => t('premiumLifetime');
   String get premiumManageStore => t('premiumManageStore');
+  String get premiumLifetimeNote => t('premiumLifetimeNote');
+  String testerLifetimeMinutes(String n) =>
+      t('premiumTesterLifetime').replaceAll('{minutes}', n);
   String get premiumCancelPreviousInStore => t('premiumCancelPreviousInStore');
   String get exportWatermark => t('exportWatermark');
   String get premiumRestore => t('premiumRestore');
@@ -740,6 +743,10 @@ const Map<String, String> _en = <String, String>{
   'premiumYearly': 'Yearly',
   'premiumLifetime': 'Lifetime',
   'premiumManageStore': 'Manage subscription',
+  'premiumLifetimeNote':
+      'Lifetime is a one-time purchase, not a subscription. Apple only lists Monthly and Yearly under Manage Subscriptions.',
+  'premiumTesterLifetime':
+      'Sandbox lifetime expires in {minutes} min so Monthly and Yearly can be tested. Real App Store purchases never expire.',
   'premiumCancelPreviousInStore':
       'Lifetime is active. Cancel the previous plan in Google Play so you are not charged again.',
   'exportWatermark': 'Exported with CurrencyPro Free',
@@ -1206,6 +1213,10 @@ const Map<String, String> _es = <String, String>{
   'premiumYearly': 'Anual',
   'premiumLifetime': 'De por vida',
   'premiumManageStore': 'Gestionar suscripción',
+  'premiumLifetimeNote':
+      'Lifetime es una compra única, no una suscripción. Apple solo muestra Mensual y Anual en Gestionar suscripciones.',
+  'premiumTesterLifetime':
+      'Lifetime de sandbox caduca en {minutes} min para poder probar Mensual y Anual. Las compras reales no caducan.',
   'premiumCancelPreviousInStore':
       'La compra de por vida está activa. Cancela el plan anterior en Google Play para no volver a pagar.',
   'exportWatermark': 'Exportado con CurrencyPro Free',
@@ -1720,6 +1731,10 @@ const Map<String, String> _fr = <String, String>{
   'premiumYearly': 'Annuel',
   'premiumLifetime': 'À vie',
   'premiumManageStore': 'Gérer l’abonnement',
+  'premiumLifetimeNote':
+      'Lifetime est un achat unique, pas un abonnement. Apple n’affiche que Mensuel et Annuel dans Gérer l’abonnement.',
+  'premiumTesterLifetime':
+      'Le Lifetime sandbox expire dans {minutes} min pour tester Mensuel et Annuel. Les achats App Store ne expirent pas.',
   'premiumCancelPreviousInStore':
       'L’achat à vie est actif. Annulez l’ancien forfait dans Google Play pour éviter un nouveau prélèvement.',
   'exportWatermark': 'Exporté avec CurrencyPro Free',
@@ -2234,6 +2249,10 @@ const Map<String, String> _de = <String, String>{
   'premiumYearly': 'Jährlich',
   'premiumLifetime': 'Lebenslang',
   'premiumManageStore': 'Abo verwalten',
+  'premiumLifetimeNote':
+      'Lifetime ist ein Einmalkauf, kein Abo. Apple listet unter Abo verwalten nur Monatlich und Jährlich.',
+  'premiumTesterLifetime':
+      'Sandbox-Lifetime endet in {minutes} Min., damit Monatlich und Jährlich getestet werden können. Echte Käufe laufen nicht ab.',
   'premiumCancelPreviousInStore':
       'Lebenslang ist aktiv. Kündigen Sie den vorherigen Plan in Google Play, damit nicht erneut abgerechnet wird.',
   'exportWatermark': 'Exportiert mit CurrencyPro Free',
@@ -2747,6 +2766,10 @@ const Map<String, String> _ar = <String, String>{
   'premiumYearly': 'سنوي',
   'premiumLifetime': 'مدى الحياة',
   'premiumManageStore': 'إدارة الاشتراك',
+  'premiumLifetimeNote':
+      'مدى الحياة عملية شراء لمرة واحدة وليست اشتراكًا. تعرض آبل الشهري والسنوي فقط في إدارة الاشتراك.',
+  'premiumTesterLifetime':
+      'ينتهي Lifetime التجريبي خلال {minutes} د حتى يمكن اختبار الشهري والسنوي. مشتريات المتجر الحقيقية لا تنتهي.',
   'premiumCancelPreviousInStore':
       'الشراء مدى الحياة مفعّل. ألغِ الخطة السابقة من Google Play حتى لا تُحاسب مرة أخرى.',
   'exportWatermark': 'تم التصدير بـ CurrencyPro Free',
@@ -3259,6 +3282,10 @@ const Map<String, String> _ur = <String, String>{
   'premiumYearly': 'سالانہ',
   'premiumLifetime': 'تاحیات',
   'premiumManageStore': 'سبسکرپشن منظم کریں',
+  'premiumLifetimeNote':
+      'تاحیات ایک بار کی خریداری ہے، سبسکرپشن نہیں۔ ایپل صرف ماہانہ اور سالانہ کو منظم سبسکرپشن میں دکھاتی ہے۔',
+  'premiumTesterLifetime':
+      'سینڈباکس تاحیات {minutes} منٹ میں ختم ہوگی تاکہ ماہانہ اور سالانہ ٹیسٹ ہو سکیں۔ اصلی خریداریاں ختم نہیں ہوتیں۔',
   'premiumCancelPreviousInStore':
       'تاحیات خریداری فعال ہے۔ دوبارہ بل نہ آنے کے لیے پچھلا پلان Google Play سے منسوخ کریں۔',
   'exportWatermark': 'CurrencyPro Free سے ایکسپورٹ',
@@ -3771,6 +3798,10 @@ const Map<String, String> _hi = <String, String>{
   'premiumYearly': 'वार्षिक',
   'premiumLifetime': 'आजीवन',
   'premiumManageStore': 'सदस्यता प्रबंधित करें',
+  'premiumLifetimeNote':
+      'आजीवन एक बार की खरीद है, सदस्यता नहीं। Apple सदस्यता प्रबंधन में केवल मासिक और वार्षिक दिखाता है.',
+  'premiumTesterLifetime':
+      'सैंडबॉक्स आजीवन {minutes} मिनट में समाप्त होगा ताकि मासिक और वार्षिक टेस्ट हो सकें। असली खरीद खत्म नहीं होती.',
   'premiumCancelPreviousInStore':
       'आजीवन खरीद सक्रिय है। दोबारा शुल्क न लगे, इसके लिए पिछली योजना Google Play में रद्द करें।',
   'exportWatermark': 'CurrencyPro Free से निर्यात',
@@ -4283,6 +4314,10 @@ const Map<String, String> _zh = <String, String>{
   'premiumYearly': '包年',
   'premiumLifetime': '终身',
   'premiumManageStore': '管理订阅',
+  'premiumLifetimeNote':
+      '终身是一次性购买，不是订阅。苹果的管理订阅页只显示包月和包年。',
+  'premiumTesterLifetime':
+      '沙盒终身将在 {minutes} 分钟后到期，以便测试包月和包年。正式购买不会过期。',
   'premiumCancelPreviousInStore':
       '终身购买已生效。请在 Google Play 取消之前的方案，以免再次扣费。',
   'exportWatermark': '由 CurrencyPro Free 导出',
@@ -4787,6 +4822,10 @@ const Map<String, String> _pt = <String, String>{
   'premiumYearly': 'Anual',
   'premiumLifetime': 'Vitalício',
   'premiumManageStore': 'Gerenciar assinatura',
+  'premiumLifetimeNote':
+      'Vitalício é uma compra única, não uma assinatura. A Apple lista só Mensal e Anual em Gerenciar assinatura.',
+  'premiumTesterLifetime':
+      'O vitalício sandbox expira em {minutes} min para testar Mensal e Anual. Compras reais não expiram.',
   'premiumCancelPreviousInStore':
       'A compra vitalícia está ativa. Cancele o plano anterior no Google Play para não ser cobrado de novo.',
   'exportWatermark': 'Exportado com CurrencyPro Free',
@@ -5301,6 +5340,10 @@ const Map<String, String> _tr = <String, String>{
   'premiumYearly': 'Yıllık',
   'premiumLifetime': 'Ömür boyu',
   'premiumManageStore': 'Aboneliği yönet',
+  'premiumLifetimeNote':
+      'Ömür boyu tek seferlik satın alımdır, abonelik değildir. Apple Aboneliği yönet’de yalnızca Aylık ve Yıllık gösterir.',
+  'premiumTesterLifetime':
+      'Sandbox ömür boyu {minutes} dk sonra biter ki Aylık ve Yıllık test edilebilsin. Gerçek satın alımlar bitmez.',
   'premiumCancelPreviousInStore':
       'Ömür boyu satın alma aktif. Tekrar ücret alınmaması için önceki planı Google Play’den iptal edin.',
   'exportWatermark': 'CurrencyPro Free ile dışa aktarıldı',
@@ -5813,6 +5856,10 @@ const Map<String, String> _id = <String, String>{
   'premiumYearly': 'Tahunan',
   'premiumLifetime': 'Seumur hidup',
   'premiumManageStore': 'Kelola langganan',
+  'premiumLifetimeNote':
+      'Seumur hidup adalah pembelian sekali, bukan langganan. Apple hanya menampilkan Bulanan dan Tahunan di Kelola langganan.',
+  'premiumTesterLifetime':
+      'Lifetime sandbox berakhir dalam {minutes} mnt agar Bulanan dan Tahunan bisa diuji. Pembelian asli tidak kedaluwarsa.',
   'premiumCancelPreviousInStore':
       'Pembelian seumur hidup aktif. Batalkan paket sebelumnya di Google Play agar tidak ditagih lagi.',
   'exportWatermark': 'Diekspor dengan CurrencyPro Free',
@@ -6326,6 +6373,10 @@ const Map<String, String> _it = <String, String>{
   'premiumYearly': 'Annuale',
   'premiumLifetime': 'A vita',
   'premiumManageStore': 'Gestisci abbonamento',
+  'premiumLifetimeNote':
+      'A vita è un acquisto una tantum, non un abbonamento. Apple mostra solo Mensile e Annuale in Gestisci abbonamento.',
+  'premiumTesterLifetime':
+      'Lifetime sandbox scade tra {minutes} min per testare Mensile e Annuale. Gli acquisti veri non scadono.',
   'premiumCancelPreviousInStore':
       'L’acquisto a vita è attivo. Annulla il piano precedente in Google Play per non essere addebitato di nuovo.',
   'exportWatermark': 'Esportato con CurrencyPro Free',
@@ -6840,6 +6891,10 @@ const Map<String, String> _ru = <String, String>{
   'premiumYearly': 'Ежегодно',
   'premiumLifetime': 'Навсегда',
   'premiumManageStore': 'Управление подпиской',
+  'premiumLifetimeNote':
+      'Навсегда — разовая покупка, не подписка. Apple показывает только ежемесячный и годовой тариф в управлении подпиской.',
+  'premiumTesterLifetime':
+      'Песочный Lifetime истекает через {minutes} мин, чтобы проверить ежемесячный и годовой тариф. Настоящие покупки не истекают.',
   'premiumCancelPreviousInStore':
       'Покупка навсегда активна. Отмените предыдущий план в Google Play, чтобы не платить снова.',
   'exportWatermark': 'Экспорт из CurrencyPro Free',
@@ -7354,6 +7409,10 @@ const Map<String, String> _ja = <String, String>{
   'premiumYearly': '年額',
   'premiumLifetime': '買い切り',
   'premiumManageStore': '定期購入を管理',
+  'premiumLifetimeNote':
+      '買い切りはサブスクリプションではありません。Appleの定期購入管理には月額と年額だけが表示されます。',
+  'premiumTesterLifetime':
+      'サンドボックスの買い切りは {minutes} 分で切れ、月額と年額を試せます。本番の購入は切れません。',
   'premiumCancelPreviousInStore':
       '買い切りが有効です。再請求されないよう、以前のプランを Google Play で解約してください。',
   'exportWatermark': 'CurrencyPro Free で書き出し',

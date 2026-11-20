@@ -6,6 +6,7 @@ import '../core/analytics/adjust_analytics.dart';
 import '../core/analytics/app_analytics.dart';
 import '../core/app_config.dart';
 import '../core/utils/links.dart';
+import '../core/utils/store_environment.dart';
 import '../data/services/prefs_service.dart';
 import 'premium_billing.dart';
 
@@ -35,14 +36,29 @@ class PremiumController extends ChangeNotifier {
   String? activeProductId;
   PremiumNotice? notice;
   Map<String, String> prices = <String, String>{};
+  DateTime? testerLifetimeEndsAt;
+  Timer? _testerExpiry;
 
   bool get isLifetime =>
       activeProductId == AppConfig.premiumLifetimeId && isPremium;
 
+  bool get isTesterUnlock =>
+      _prefs.getBool(PrefsService.kPremiumTester) ?? false;
+
+  int get testerLifetimeMinutesLeft {
+    final DateTime? end = testerLifetimeEndsAt;
+    if (end == null) return 0;
+    final int minutes = end.difference(DateTime.now()).inMinutes;
+    return minutes < 0 ? 0 : minutes + 1;
+  }
+
   Future<void> start() async {
+    await StoreEnvironment.resolve();
     isPremium = _prefs.getBool(PrefsService.kPremium) ?? false;
     activeProductId = _prefs.getString(PrefsService.kPremiumProductId);
+    _readTesterExpiry();
     notifyListeners();
+    await expireTesterLifetimeIfNeeded();
     await reloadCatalog();
     notifyListeners();
     unawaited(refreshFromStore());
@@ -66,11 +82,24 @@ class PremiumController extends ChangeNotifier {
   }
 
   Future<void> refreshFromStore() async {
+    await expireTesterLifetimeIfNeeded();
     try {
       await _billing.restore();
     } catch (e) {
       debugPrint('Premium refresh failed: $e');
     }
+  }
+
+  Future<void> expireTesterLifetimeIfNeeded({bool force = false}) async {
+    if (!isPremium || activeProductId != AppConfig.premiumLifetimeId) return;
+    if (!(_prefs.getBool(PrefsService.kPremiumTester) ?? false)) return;
+    final DateTime? end = testerLifetimeEndsAt;
+    if (!force && (end == null || DateTime.now().isBefore(end))) {
+      _scheduleTesterExpiry();
+      return;
+    }
+    await _prefs.setBool(PrefsService.kPremiumTesterLifetimeDone, true);
+    await _revoke();
   }
 
   Future<void> buy([String? productId]) async {
@@ -126,7 +155,11 @@ class PremiumController extends ChangeNotifier {
   void _onUpdate(PremiumUpdate update) {
     switch (update.kind) {
       case PremiumUpdateKind.purchased:
-        unawaited(_grant(update.productId, trackTrial: true));
+        unawaited(_grant(
+          update.productId,
+          trackTrial: true,
+          tester: update.fromTester,
+        ));
         busy = false;
         if (update.cancelInStoreSku != null) {
           notice = PremiumNotice.cancelPreviousInStore;
@@ -135,7 +168,15 @@ class PremiumController extends ChangeNotifier {
           );
         }
       case PremiumUpdateKind.restored:
-        unawaited(_grant(update.productId, trackTrial: false));
+        if (_ignoreTesterLifetimeRestore(update.productId)) {
+          busy = false;
+          break;
+        }
+        unawaited(_grant(
+          update.productId,
+          trackTrial: false,
+          tester: update.fromTester,
+        ));
         busy = false;
         if (notice != PremiumNotice.cancelPreviousInStore) {
           notice = PremiumNotice.restored;
@@ -154,7 +195,16 @@ class PremiumController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _grant(String productId, {required bool trackTrial}) async {
+  bool _ignoreTesterLifetimeRestore(String productId) {
+    if (productId != AppConfig.premiumLifetimeId) return false;
+    return _prefs.getBool(PrefsService.kPremiumTesterLifetimeDone) ?? false;
+  }
+
+  Future<void> _grant(
+    String productId, {
+    required bool trackTrial,
+    bool tester = false,
+  }) async {
     if (productId.isEmpty) return;
     final int incoming = AppConfig.premiumRank(productId);
     final int current = AppConfig.premiumRank(activeProductId ?? '');
@@ -167,6 +217,33 @@ class PremiumController extends ChangeNotifier {
         productId;
     await _prefs.setBool(PrefsService.kPremium, true);
     await _prefs.setString(PrefsService.kPremiumProductId, activeProductId!);
+    if (tester && activeProductId == AppConfig.premiumLifetimeId) {
+      final DateTime now = DateTime.now();
+      DateTime? end = testerLifetimeEndsAt;
+      if (end == null) {
+        final int? endMs = _prefs.getInt(PrefsService.kPremiumTesterEndsAt);
+        if (endMs != null) {
+          end = DateTime.fromMillisecondsSinceEpoch(endMs);
+        }
+      }
+      if (end == null || !now.isBefore(end)) {
+        end = now.add(AppConfig.testerLifetime);
+        await _prefs.setInt(
+          PrefsService.kPremiumTesterEndsAt,
+          end.millisecondsSinceEpoch,
+        );
+      }
+      testerLifetimeEndsAt = end;
+      await _prefs.setBool(PrefsService.kPremiumTester, true);
+      await _prefs.remove(PrefsService.kPremiumTesterLifetimeDone);
+      _scheduleTesterExpiry();
+    } else if (!tester) {
+      testerLifetimeEndsAt = null;
+      _testerExpiry?.cancel();
+      await _prefs.remove(PrefsService.kPremiumTester);
+      await _prefs.remove(PrefsService.kPremiumTesterEndsAt);
+      await _prefs.remove(PrefsService.kPremiumTesterLifetimeDone);
+    }
     if (trackTrial) {
       if (!wasPremium) AdjustAnalytics.trackStartTrial();
       AppAnalytics.purchase(productId: activeProductId!);
@@ -178,13 +255,34 @@ class PremiumController extends ChangeNotifier {
     if (!isPremium && activeProductId == null) return;
     isPremium = false;
     activeProductId = null;
+    testerLifetimeEndsAt = null;
+    _testerExpiry?.cancel();
     await _prefs.setBool(PrefsService.kPremium, false);
     await _prefs.remove(PrefsService.kPremiumProductId);
     notifyListeners();
   }
 
+  void _readTesterExpiry() {
+    final int? endMs = _prefs.getInt(PrefsService.kPremiumTesterEndsAt);
+    testerLifetimeEndsAt = endMs == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(endMs);
+  }
+
+  void _scheduleTesterExpiry() {
+    _testerExpiry?.cancel();
+    final DateTime? end = testerLifetimeEndsAt;
+    if (end == null) return;
+    final Duration wait = end.difference(DateTime.now());
+    _testerExpiry = Timer(
+      wait.isNegative ? Duration.zero : wait,
+      () => unawaited(expireTesterLifetimeIfNeeded(force: true)),
+    );
+  }
+
   @override
   void dispose() {
+    _testerExpiry?.cancel();
     _subscription.cancel();
     _billing.dispose();
     super.dispose();

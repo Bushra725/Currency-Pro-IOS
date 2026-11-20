@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/material.dart';
@@ -46,6 +47,9 @@ Future<void> main() async {
   await remoteConfig.load();
   final RatesRepository repository = RatesRepository(prefs: prefs);
   final AdsService ads = AdsService(prefs, remote: remoteConfig);
+  // Kick AdMob off before premium / haptics / notifications so the
+  // app-open ad is already loading while the splash is on screen.
+  unawaited(ads.initialize());
   final PremiumController premium = PremiumController(prefs);
   await premium.start();
   ads.setPremium(premium.isPremium);

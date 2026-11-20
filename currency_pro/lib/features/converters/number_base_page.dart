@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/analytics/app_analytics.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/widgets/app_dropdown.dart';
@@ -19,6 +20,12 @@ class _NumberBasePageState extends State<NumberBasePage> {
   int _inputBase = 10;
   int _customBase = 36;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    AppAnalytics.unit(category: 'number_base');
+  }
 
   @override
   void dispose() {

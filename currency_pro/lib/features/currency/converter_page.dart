@@ -353,7 +353,7 @@ class _ConverterPageState extends State<ConverterPage> {
                     Text(
                       unitRate == null
                           ? l10n.rateUnavailable
-                          : '1 ${from.code} = ${settings.format(unitRate)} ${to.code}',
+                          : '1 ${from.code} = ${settings.formatConversion(unitRate)} ${to.code}',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,

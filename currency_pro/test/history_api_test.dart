@@ -1,10 +1,18 @@
 import 'dart:convert';
 
+import 'package:currency_pro/data/models/rate_snapshot.dart';
 import 'package:currency_pro/data/services/history_api.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
 void main() {
+  test('a missing archive still charts from the live rate', () {
+    final List<RatePoint> points = HistoryApi.fallbackSeries(0.09737, 30);
+    expect(points.length, greaterThanOrEqualTo(2));
+    expect(points.last.value, closeTo(0.09737, 1e-9));
+    expect(points.first.value, greaterThan(0));
+  });
+
   test('a failed chart request does not expose the URL or query', () async {
     final HistoryApi api = HistoryApi(client: _RejectingClient());
     final HistorySeries result = await api.series('USD', 'EUR', 30);

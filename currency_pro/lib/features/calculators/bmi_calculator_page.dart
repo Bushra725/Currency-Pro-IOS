@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/analytics/app_analytics.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/formatting.dart';
@@ -18,6 +19,12 @@ class _BmiCalculatorPageState extends State<BmiCalculatorPage> {
   bool _metric = true;
   double _heightCm = 175;
   double _weightKg = 70;
+
+  @override
+  void initState() {
+    super.initState();
+    AppAnalytics.calculator('bmi');
+  }
 
   double get _bmi {
     final double m = _heightCm / 100;

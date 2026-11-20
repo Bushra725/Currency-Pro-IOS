@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/ads/native_ad_card.dart';
+import '../../core/analytics/app_analytics.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/widgets/app_drawer.dart';
@@ -72,6 +73,11 @@ class CalculatorHubPage extends StatelessWidget {
           return SectionCard(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             onTap: () {
+              AppAnalytics.feature(
+                'calculator',
+                action: 'open',
+                extra: <String, Object>{'screen': e.route},
+              );
               if (e.route == Routes.home) {
                 Navigator.of(context).pushNamedAndRemoveUntil(
                   Routes.home,

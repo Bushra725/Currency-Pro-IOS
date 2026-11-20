@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../routes.dart';
+import '../analytics/app_analytics.dart';
 import '../app_config.dart';
 import '../l10n/l10n.dart';
 import '../theme/app_palette.dart';
@@ -226,6 +227,11 @@ class AppDrawer extends StatelessWidget {
           onTap: () {
             Navigator.of(context).pop();
             if (selected) return;
+            AppAnalytics.feature(
+              'navigation',
+              action: 'open',
+              extra: <String, Object>{'screen': route},
+            );
             if (route == Routes.home) {
               Navigator.of(context).pushNamedAndRemoveUntil(
                 Routes.home,

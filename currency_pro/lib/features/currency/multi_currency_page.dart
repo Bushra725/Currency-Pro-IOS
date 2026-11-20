@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/analytics/app_analytics.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/widgets/app_dropdown.dart';
@@ -67,6 +68,14 @@ class _MultiCurrencyPageState extends State<MultiCurrencyPage> {
     final double? value = _parser.tryEvaluate(_input);
     if (value != null) {
       setState(() => _input = Fmt.smart(value, maxDecimals: 8, grouping: false));
+      final SettingsProvider settings = context.read<SettingsProvider>();
+      final List<String> codes = settings.activeMultiSet;
+      AppAnalytics.conversion(
+        from: codes[_activeIndex],
+        to: codes.length > 1 ? codes[0] : codes[_activeIndex],
+        amount: value,
+        source: 'multi',
+      );
     }
   }
 

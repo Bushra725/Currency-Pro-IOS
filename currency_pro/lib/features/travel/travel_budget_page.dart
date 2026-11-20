@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/analytics/analytics_page.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/formatting.dart';
@@ -139,7 +140,11 @@ class TravelBudgetPage extends StatelessWidget {
 void openTripDetail(BuildContext context, String tripId) {
   Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => TripDetailPage(tripId: tripId),
+      settings: const RouteSettings(name: '/trip-detail'),
+      builder: (_) => AnalyticsPage(
+        name: 'trip_detail',
+        child: TripDetailPage(tripId: tripId),
+      ),
     ),
   );
 }

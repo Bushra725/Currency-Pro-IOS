@@ -20,6 +20,22 @@ class AppAnalytics {
   static const String purchaseCompleted = 'purchase_completed';
   static const String purchaseRestored = 'purchase_restored';
   static const String appError = 'app_error';
+  static const String screenOpened = 'screen_opened';
+  static const String featureUsed = 'feature_used';
+  static const String adShown = 'ad_shown';
+  static const String adPaid = 'ad_paid';
+  static const String themeChanged = 'theme_changed';
+  static const String languageChanged = 'language_changed';
+  static const String settingsChanged = 'settings_changed';
+  static const String tripCreated = 'trip_created';
+  static const String expenseAdded = 'expense_added';
+  static const String clockAdded = 'clock_added';
+  static const String unitConverted = 'unit_converted';
+  static const String calculatorUsed = 'calculator_used';
+  static const String simulationRun = 'simulation_run';
+  static const String rateListApplied = 'rate_list_applied';
+  static const String favoriteToggled = 'favorite_toggled';
+  static const String remoteConfigLoaded = 'remote_config_loaded';
 
   static FirebaseAnalytics? _analytics;
   static FirebaseCrashlytics? _crashlytics;
@@ -44,7 +60,7 @@ class AppAnalytics {
         nameExtractor: (RouteSettings settings) {
           final String name = settings.name ?? '';
           if (name.isEmpty || name == '/') return 'converter';
-          return name.replaceAll('/', '');
+          return name.replaceAll('/', '').replaceAll('-', '_');
         },
       );
       _crashlytics = FirebaseCrashlytics.instance;
@@ -54,15 +70,40 @@ class AppAnalytics {
     }
   }
 
+  static void screen(String name) {
+    log(screenOpened, <String, Object>{'screen_name': name});
+    final FirebaseAnalytics? analytics = _analytics;
+    if (analytics == null) return;
+    try {
+      analytics.logScreenView(screenName: name, screenClass: name);
+    } catch (e) {
+      debugPrint('Analytics screen_view failed: $e');
+    }
+  }
+
+  static void feature(
+    String feature, {
+    required String action,
+    Map<String, Object>? extra,
+  }) {
+    log(featureUsed, <String, Object>{
+      'feature': feature,
+      'action': action,
+      ...?extra,
+    });
+  }
+
   static void conversion({
     required String from,
     required String to,
     double? amount,
+    String? source,
   }) {
     log(conversionPerformed, <String, Object>{
       'from_currency': from,
       'to_currency': to,
       if (amount != null) 'amount': amount,
+      if (source != null) 'source': source,
     });
   }
 
@@ -126,6 +167,104 @@ class AppAnalytics {
   static void restored({String? productId}) {
     log(purchaseRestored, <String, Object>{
       if (productId != null && productId.isNotEmpty) 'product_id': productId,
+    });
+  }
+
+  static void adImpression({
+    required String format,
+    String? adUnitId,
+    num? valueMicros,
+    String? currency,
+  }) {
+    if (valueMicros == null) {
+      log(adShown, <String, Object>{
+        'ad_format': format,
+        if (adUnitId != null && adUnitId.isNotEmpty) 'ad_unit': adUnitId,
+      });
+      return;
+    }
+    final double value = valueMicros.toDouble() / 1000000.0;
+    log(adPaid, <String, Object>{
+      'ad_format': format,
+      'value': value,
+      if (currency != null && currency.isNotEmpty) 'currency': currency,
+      if (adUnitId != null && adUnitId.isNotEmpty) 'ad_unit': adUnitId,
+    });
+    final FirebaseAnalytics? analytics = _analytics;
+    if (analytics == null) return;
+    try {
+      analytics.logAdImpression(
+        adPlatform: 'AdMob',
+        adFormat: format,
+        adUnitName: adUnitId,
+        value: value,
+        currency: currency,
+      );
+    } catch (e) {
+      debugPrint('Analytics ad_impression failed: $e');
+    }
+  }
+
+  static void theme(String id) {
+    log(themeChanged, <String, Object>{'theme': id});
+  }
+
+  static void language(String code) {
+    log(languageChanged, <String, Object>{'language': code});
+  }
+
+  static void setting(String key, String value) {
+    log(settingsChanged, <String, Object>{
+      'setting': key,
+      'value': value,
+    });
+  }
+
+  static void trip({required String home, required String local}) {
+    log(tripCreated, <String, Object>{
+      'home_currency': home,
+      'local_currency': local,
+    });
+  }
+
+  static void expense({required String category}) {
+    log(expenseAdded, <String, Object>{'category': category});
+  }
+
+  static void clock({required String city}) {
+    log(clockAdded, <String, Object>{'city': city});
+  }
+
+  static void unit({required String category}) {
+    log(unitConverted, <String, Object>{'category': category});
+  }
+
+  static void calculator(String name) {
+    log(calculatorUsed, <String, Object>{'calculator': name});
+  }
+
+  static void simulation({required String from, required String to}) {
+    log(simulationRun, <String, Object>{
+      'from_currency': from,
+      'to_currency': to,
+    });
+  }
+
+  static void rateList({required String base}) {
+    log(rateListApplied, <String, Object>{'base_currency': base});
+  }
+
+  static void favorite({required String code, required bool added}) {
+    log(favoriteToggled, <String, Object>{
+      'currency': code,
+      'added': added ? 'true' : 'false',
+    });
+  }
+
+  static void remoteConfig({required bool maintenance, required int forceUpdate}) {
+    log(remoteConfigLoaded, <String, Object>{
+      'maintenance': maintenance ? 'true' : 'false',
+      'force_update': forceUpdate,
     });
   }
 

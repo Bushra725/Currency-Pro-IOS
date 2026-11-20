@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'core/analytics/analytics_page.dart';
 import 'features/alerts/rate_alert_page.dart';
 import 'features/calculators/age_calculator_page.dart';
 import 'features/calculators/bmi_calculator_page.dart';
@@ -62,34 +63,46 @@ class Routes {
   static const String language = '/language';
   static const String about = '/about';
 
+  static Widget _screen(String name, Widget child) =>
+      AnalyticsPage(name: name, child: child);
+
   static Map<String, WidgetBuilder> table() => <String, WidgetBuilder>{
-        home: (_) => const ConverterPage(),
-        multi: (_) => const MultiCurrencyPage(),
-        charts: (_) => const TrendChartPage(),
-        assets: (_) => const MetalsPage(),
-        rateList: (_) => const RateListPage(),
-        simulation: (_) => const SimulationPage(),
-        adjustment: (_) => const RateAdjustmentPage(),
-        alerts: (_) => const RateAlertPage(),
-        travel: (_) => const TravelBudgetPage(),
-        clock: (_) => const WorldClockPage(),
-        tip: (_) => const TipCalculatorPage(),
-        profile: (_) => const CurrencyProfilePage(),
-        calculators: (_) => const CalculatorHubPage(),
-        scientific: (_) => const ScientificCalculatorPage(),
-        age: (_) => const AgeCalculatorPage(),
-        dateDiff: (_) => const DateDifferencePage(),
-        discount: (_) => const DiscountCalculatorPage(),
-        bmi: (_) => const BmiCalculatorPage(),
-        loan: (_) => const LoanCalculatorPage(),
-        percentage: (_) => const PercentageCalculatorPage(),
-        converters: (_) => const ConverterHubPage(),
-        height: (_) => const HeightConverterPage(),
-        numberBase: (_) => const NumberBasePage(),
-        premium: (_) => const PaywallPage(),
-        settings: (_) => const SettingsPage(),
-        theme: (_) => const ThemePage(),
-        language: (_) => const LanguagePage(),
-        about: (_) => const AboutPage(),
+        home: (_) => _screen('converter', const ConverterPage()),
+        multi: (_) => _screen('multi_currency', const MultiCurrencyPage()),
+        charts: (_) => _screen('trend_chart', const TrendChartPage()),
+        assets: (_) => _screen('metals', const MetalsPage()),
+        rateList: (_) => _screen('rate_list', const RateListPage()),
+        simulation: (_) => _screen('simulation', const SimulationPage()),
+        adjustment: (_) =>
+            _screen('rate_adjustment', const RateAdjustmentPage()),
+        alerts: (_) => _screen('rate_alerts', const RateAlertPage()),
+        travel: (_) => _screen('travel_budget', const TravelBudgetPage()),
+        clock: (_) => _screen('world_clock', const WorldClockPage()),
+        tip: (_) => _screen('tip_calculator', const TipCalculatorPage()),
+        profile: (_) =>
+            _screen('currency_profile', const CurrencyProfilePage()),
+        calculators: (_) =>
+            _screen('calculators', const CalculatorHubPage()),
+        scientific: (_) =>
+            _screen('scientific', const ScientificCalculatorPage()),
+        age: (_) => _screen('age', const AgeCalculatorPage()),
+        dateDiff: (_) =>
+            _screen('date_diff', const DateDifferencePage()),
+        discount: (_) =>
+            _screen('discount', const DiscountCalculatorPage()),
+        bmi: (_) => _screen('bmi', const BmiCalculatorPage()),
+        loan: (_) => _screen('loan', const LoanCalculatorPage()),
+        percentage: (_) =>
+            _screen('percentage', const PercentageCalculatorPage()),
+        converters: (_) =>
+            _screen('converters', const ConverterHubPage()),
+        height: (_) => _screen('height', const HeightConverterPage()),
+        numberBase: (_) =>
+            _screen('number_base', const NumberBasePage()),
+        premium: (_) => _screen('premium', const PaywallPage()),
+        settings: (_) => _screen('settings', const SettingsPage()),
+        theme: (_) => _screen('theme', const ThemePage()),
+        language: (_) => _screen('language', const LanguagePage()),
+        about: (_) => _screen('about', const AboutPage()),
       };
 }

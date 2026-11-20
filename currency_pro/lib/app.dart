@@ -67,6 +67,7 @@ class _CurrencyProAppState extends State<CurrencyProApp>
     rates.startAutoRefresh(
       every: context.read<RemoteConfigService>().rateFreshness,
     );
+    unawaited(context.read<AdsService>().initialize());
     _evaluateAlerts();
   }
 
@@ -117,7 +118,8 @@ class _CurrencyProAppState extends State<CurrencyProApp>
     final AdsService ads = context.read<AdsService>();
     // iOS also emits `hidden` while returning to the foreground. Treating
     // that as a new background stamp zeroed the app-open timer.
-    if (state == AppLifecycleState.paused) {
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
       ads.markBackgrounded();
     }
     if (state == AppLifecycleState.resumed) {

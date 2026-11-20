@@ -14,9 +14,9 @@ void main() {
   });
 
   test('force update only blocks builds below the minimum versionCode', () {
-    expect(RemoteConfigService.isForceUpdateRequired(183, 1), isFalse);
-    expect(RemoteConfigService.isForceUpdateRequired(183, 183), isFalse);
-    expect(RemoteConfigService.isForceUpdateRequired(182, 183), isTrue);
-    expect(AppConfig.buildNumber, 183);
+    expect(RemoteConfigService.isForceUpdateRequired(188, 1), isFalse);
+    expect(RemoteConfigService.isForceUpdateRequired(188, 188), isFalse);
+    expect(RemoteConfigService.isForceUpdateRequired(187, 188), isTrue);
+    expect(AppConfig.buildNumber, 188);
   });
 }

@@ -44,6 +44,7 @@ class ConverterHubPage extends StatelessWidget {
               subtitle: l10n.unitsCount('${c.units.length}'),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
+                  settings: RouteSettings(name: '/unit-${c.id}'),
                   builder: (_) => UnitConverterPage(category: c),
                 ),
               ),

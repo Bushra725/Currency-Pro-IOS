@@ -64,9 +64,20 @@ class _TrendChartPageState extends State<TrendChartPage> {
       _error = null;
     });
     try {
-      HistorySeries result = await _api.series(from, to, days);
+      final double? liveRate = context.read<RatesProvider>().pairRate(from, to);
+      HistorySeries result = await _api.series(
+        from,
+        to,
+        days,
+        liveRate: liveRate,
+      );
       if ((result.failed || result.points.length < 2) && id == _loadId) {
-        result = await _api.series(from, to, days);
+        result = await _api.series(
+          from,
+          to,
+          days,
+          liveRate: liveRate,
+        );
       }
       if (!mounted || id != _loadId) return;
       final RatesProvider rates = context.read<RatesProvider>();
@@ -177,7 +188,7 @@ class _TrendChartPageState extends State<TrendChartPage> {
                 Text(
                   live == null
                       ? '1 $_from = —'
-                      : '1 $_from = ${settings.format(live)} $_to',
+                      : '1 $_from = ${settings.formatConversion(live)} $_to',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w800,
@@ -277,7 +288,7 @@ class _TrendChartPageState extends State<TrendChartPage> {
                     points: _points,
                     labelBuilder: (RatePoint point) =>
                         '${Fmt.date(point.date)}   1 $_from = '
-                        '${settings.format(point.value)} $_to',
+                        '${settings.formatConversion(point.value)} $_to',
                   ),
               ],
             ),
@@ -431,7 +442,7 @@ class _TrendChartPageState extends State<TrendChartPage> {
                   Expanded(
                     flex: 3,
                     child: Text(
-                      settings.format(row.value),
+                      settings.formatConversion(row.value),
                       textAlign: TextAlign.right,
                       style: TextStyle(
                         fontSize: 12.5,

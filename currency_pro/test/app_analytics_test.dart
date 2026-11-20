@@ -15,5 +15,21 @@ void main() {
     expect(AppAnalytics.purchaseCompleted, 'purchase_completed');
     expect(AppAnalytics.purchaseRestored, 'purchase_restored');
     expect(AppAnalytics.appError, 'app_error');
+    expect(AppAnalytics.screenOpened, 'screen_opened');
+    expect(AppAnalytics.featureUsed, 'feature_used');
+    expect(AppAnalytics.adShown, 'ad_shown');
+    expect(AppAnalytics.adPaid, 'ad_paid');
+    expect(AppAnalytics.themeChanged, 'theme_changed');
+    expect(AppAnalytics.languageChanged, 'language_changed');
+    expect(AppAnalytics.settingsChanged, 'settings_changed');
+    expect(AppAnalytics.tripCreated, 'trip_created');
+    expect(AppAnalytics.expenseAdded, 'expense_added');
+    expect(AppAnalytics.clockAdded, 'clock_added');
+    expect(AppAnalytics.unitConverted, 'unit_converted');
+    expect(AppAnalytics.calculatorUsed, 'calculator_used');
+    expect(AppAnalytics.simulationRun, 'simulation_run');
+    expect(AppAnalytics.rateListApplied, 'rate_list_applied');
+    expect(AppAnalytics.favoriteToggled, 'favorite_toggled');
+    expect(AppAnalytics.remoteConfigLoaded, 'remote_config_loaded');
   });
 }

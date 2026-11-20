@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/analytics/app_analytics.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/notifications/notification_permission.dart';
 import '../../core/theme/app_palette.dart';
@@ -28,6 +29,12 @@ class _OnboardingPageState extends State<OnboardingPage> {
   bool _busy = false;
 
   static const int _lastIndex = 3;
+
+  @override
+  void initState() {
+    super.initState();
+    AppAnalytics.screen('onboarding');
+  }
 
   @override
   void dispose() {

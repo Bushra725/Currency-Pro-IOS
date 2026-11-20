@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 import '../analytics/adjust_analytics.dart';
+import '../analytics/app_analytics.dart';
 import '../app_config.dart';
 import '../remote/remote_config_service.dart';
 import '../../data/services/prefs_service.dart';
@@ -45,6 +46,12 @@ class AdsService extends ChangeNotifier {
   DateTime? _lastAppOpenAt;
   DateTime? _adsFreeUntil;
   DateTime? _backgroundedAt;
+  bool _coldStartOffered = false;
+  bool _pendingAppOpenShow = false;
+  bool _seenAppBackground = false;
+  bool _appOpenShowLock = false;
+  Completer<AppOpenAd?>? _appOpenReady;
+  StreamSubscription<AppState>? _appStateSub;
 
   bool _sampleFallback = false;
   bool _sdkReady = false;
@@ -154,10 +161,14 @@ class AdsService extends ChangeNotifier {
   /// keep the slots filled. Live units are always tried first.
   static bool _forceSample = false;
 
+  /// Sideloaded debug builds rarely fill live units. Google sample ads keep
+  /// app-open and interstitial working on tester devices.
+  static bool get _useSampleAds => _forceSample || !kReleaseMode;
+
   static bool get _android => defaultTargetPlatform == TargetPlatform.android;
 
   static String get bannerAdUnitId {
-    if (_forceSample) return AppConfig.testBannerAdUnitId;
+    if (_useSampleAds) return AppConfig.testBannerAdUnitId;
     if (_android) return AppConfig.androidBannerAdUnitId;
     return _iosBannerSecondary
         ? AppConfig.iosBannerAdUnitId2
@@ -165,7 +176,7 @@ class AdsService extends ChangeNotifier {
   }
 
   static String get interstitialAdUnitId {
-    if (_forceSample) {
+    if (_useSampleAds) {
       return _android
           ? AppConfig.testInterstitialAdUnitId
           : AppConfig.iosTestInterstitialAdUnitId;
@@ -177,7 +188,7 @@ class AdsService extends ChangeNotifier {
   }
 
   static String get rewardedAdUnitId {
-    if (_forceSample) {
+    if (_useSampleAds) {
       return _android
           ? AppConfig.testRewardedAdUnitId
           : AppConfig.iosTestRewardedAdUnitId;
@@ -188,7 +199,7 @@ class AdsService extends ChangeNotifier {
   }
 
   static String get rewardedInterstitialAdUnitId {
-    if (_forceSample) {
+    if (_useSampleAds) {
       return _android
           ? AppConfig.testRewardedInterstitialAdUnitId
           : AppConfig.iosTestRewardedInterstitialAdUnitId;
@@ -199,7 +210,7 @@ class AdsService extends ChangeNotifier {
   }
 
   static String get nativeAdUnitId {
-    if (_forceSample) {
+    if (_useSampleAds) {
       return _android
           ? AppConfig.testNativeAdUnitId
           : AppConfig.iosTestNativeAdUnitId;
@@ -210,7 +221,7 @@ class AdsService extends ChangeNotifier {
   }
 
   static String get appOpenAdUnitId {
-    if (_forceSample) {
+    if (_useSampleAds) {
       return _android
           ? AppConfig.testAppOpenAdUnitId
           : AppConfig.iosTestAppOpenAdUnitId;
@@ -262,17 +273,67 @@ class AdsService extends ChangeNotifier {
         ),
       );
       await MobileAds.instance.initialize();
+      await AppStateEventNotifier.startListening();
+      _appStateSub ??=
+          AppStateEventNotifier.appStateStream.listen(_onNativeAppState);
     } catch (e) {
       debugPrint('Mobile Ads failed to initialize: $e');
       _failed = true;
     }
     _sdkReady = true;
     notifyListeners();
+    unawaited(loadInterstitial());
+    unawaited(loadAppOpen());
     final int? pending = _pendingBannerWidth;
     if (pending != null) {
       _pendingBannerWidth = null;
       await loadBanner(width: pending);
     }
+  }
+
+  /// Resolves when an app-open ad is in memory, or [timeout] elapses.
+  /// Used by splash so the first show happens as the splash is dismissed.
+  Future<void> waitUntilAppOpenReady(Duration timeout) async {
+    if (!isSupported || adsMuted || !appOpenAdsEnabled) return;
+    if (_appOpen != null) return;
+    if (!_initialized) {
+      unawaited(initialize());
+    } else {
+      unawaited(loadAppOpen());
+    }
+    final DateTime deadline = DateTime.now().add(timeout);
+    while (DateTime.now().isBefore(deadline)) {
+      if (_appOpen != null) return;
+      final Completer<AppOpenAd?>? ready = _appOpenReady;
+      if (ready != null) {
+        final Duration left = deadline.difference(DateTime.now());
+        if (left.isNegative) return;
+        try {
+          await ready.future.timeout(left);
+        } on TimeoutException {
+          return;
+        }
+        return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+    }
+  }
+
+  /// Show the cold-start app-open ad now. Call this while splash is still
+  /// visible so the converter is not on screen for a few seconds first.
+  Future<void> presentColdStartAppOpen() async {
+    if (!isSupported) return;
+    _enabled = true;
+    if (_coldStartOffered) return;
+    _coldStartOffered = true;
+    if (adsMuted || !appOpenAdsEnabled) return;
+    _pendingAppOpenShow = true;
+    if (_appOpen == null) {
+      // Splash already waited for a load. Don't hold it another 12s.
+      unawaited(_tryPresentAppOpen());
+      return;
+    }
+    await _tryPresentAppOpen();
   }
 
   Future<void> enableReturnAds() async {
@@ -285,9 +346,34 @@ class AdsService extends ChangeNotifier {
     loadRewarded();
     loadRewardedInterstitial();
     loadAppOpen();
+    if (!_coldStartOffered && !adsMuted && appOpenAdsEnabled) {
+      unawaited(presentColdStartAppOpen());
+    }
   }
 
+  void _onNativeAppState(AppState state) {
+    if (state == AppState.background) {
+      _seenAppBackground = true;
+      markBackgrounded();
+      return;
+    }
+    if (state == AppState.foreground &&
+        _seenAppBackground &&
+        _enabled &&
+        !_showBlocked) {
+      _pendingAppOpenShow = true;
+      unawaited(_tryPresentAppOpen());
+    }
+  }
+
+  bool get _showBlocked => adsMuted || _showingFullscreen;
+
   Future<void> _requestConsent() async {
+    if (!kReleaseMode) {
+      // Google sample ads on a sideloaded APK do not need UMP. Waiting here
+      // delayed app-open past the first resume.
+      return;
+    }
     try {
       final Completer<void> done = Completer<void>();
       ConsentInformation.instance.requestConsentInfoUpdate(
@@ -422,7 +508,7 @@ class AdsService extends ChangeNotifier {
   }
 
   Future<void> loadInterstitial() async {
-    if (!isSupported || !_enabled || adsMuted || !interstitialAdsEnabled) {
+    if (!isSupported || adsMuted || !interstitialAdsEnabled) {
       return;
     }
     if (_loadingInterstitial || _interstitial != null) return;
@@ -525,25 +611,38 @@ class AdsService extends ChangeNotifier {
   }
 
   Future<void> loadAppOpen() async {
-    if (!isSupported || !_enabled || adsMuted || !appOpenAdsEnabled) return;
-    if (_loadingAppOpen || _appOpen != null) return;
+    if (!isSupported || adsMuted || !appOpenAdsEnabled) return;
+    if (_appOpen != null) return;
+    if (_loadingAppOpen) return;
     _loadingAppOpen = true;
+    _appOpenReady = Completer<AppOpenAd?>();
+    debugPrint('App open loading ${appOpenAdUnitId}');
     try {
       await AppOpenAd.load(
         adUnitId: appOpenAdUnitId,
         request: const AdRequest(),
         adLoadCallback: AppOpenAdLoadCallback(
           onAdLoaded: (AppOpenAd ad) {
+            debugPrint('App open loaded');
             ad.onPaidEvent = reportPaid;
             _appOpen = ad;
             _loadingAppOpen = false;
             _appOpenRetries = 0;
+            if (!(_appOpenReady?.isCompleted ?? true)) {
+              _appOpenReady!.complete(ad);
+            }
             notifyListeners();
+            if (_pendingAppOpenShow && !_showingFullscreen && !_appOpenShowLock) {
+              unawaited(_tryPresentAppOpen());
+            }
           },
           onAdFailedToLoad: (LoadAdError error) {
             debugPrint('App open failed: $error');
             _appOpen = null;
             _loadingAppOpen = false;
+            if (!(_appOpenReady?.isCompleted ?? true)) {
+              _appOpenReady!.complete(null);
+            }
             if (_handleNoFill(error, 'App open')) return;
             _appOpenRetries++;
             if (_appOpenRetries > 5) return;
@@ -554,6 +653,9 @@ class AdsService extends ChangeNotifier {
     } catch (e) {
       debugPrint('App open load threw: $e');
       _loadingAppOpen = false;
+      if (!(_appOpenReady?.isCompleted ?? true)) {
+        _appOpenReady!.complete(null);
+      }
       _appOpenRetries++;
       if (_appOpenRetries <= 5) {
         _retrySoon(loadAppOpen, _appOpenRetries);
@@ -585,32 +687,53 @@ class AdsService extends ChangeNotifier {
     await _showInterstitial();
   }
 
+  Future<void> showColdStartAppOpen() async {
+    _pendingAppOpenShow = true;
+    await _tryPresentAppOpen();
+  }
+
   Future<void> showAppOpenIfEligible() async {
+    _pendingAppOpenShow = true;
+    await _tryPresentAppOpen();
+  }
+
+  Future<void> _tryPresentAppOpen() async {
+    if (!_pendingAppOpenShow || _appOpenShowLock) return;
     if (!_enabled || adsMuted || !appOpenAdsEnabled || _showingFullscreen) {
       return;
     }
-    final DateTime? backgrounded = _backgroundedAt;
-    if (backgrounded == null) return;
-    if (DateTime.now().difference(backgrounded) < AppConfig.appOpenBackground) {
-      return;
-    }
-    _backgroundedAt = null;
     if (!_canShowFullscreen(AppConfig.appOpenGap, last: _lastAppOpenAt)) {
+      debugPrint('App open skipped: gap');
       unawaited(loadAppOpen());
       return;
     }
-    final AppOpenAd? ad = await _waitForAppOpen();
-    if (ad == null) {
+    _appOpenShowLock = true;
+    AppOpenAd? ad = _appOpen;
+    ad ??= await _waitForAppOpen();
+    if (ad == null || _showingFullscreen || adsMuted) {
+      debugPrint('App open not ready yet; will show when loaded');
+      _appOpenShowLock = false;
       unawaited(loadAppOpen());
       return;
     }
+    _pendingAppOpenShow = false;
+    _backgroundedAt = null;
+    await _presentAppOpen(ad);
+    _appOpenShowLock = false;
+  }
 
+  Future<void> _presentAppOpen(AppOpenAd ad) async {
+    if (_showingFullscreen) return;
     _showingFullscreen = true;
     _lastAppOpenAt = DateTime.now();
     _lastFullscreenAt = _lastAppOpenAt;
     _appOpen = null;
 
     ad.fullScreenContentCallback = FullScreenContentCallback<AppOpenAd>(
+      onAdShowedFullScreenContent: (AppOpenAd ad) {
+        debugPrint('App open showed');
+        AppAnalytics.adImpression(format: 'app_open', adUnitId: ad.adUnitId);
+      },
       onAdDismissedFullScreenContent: (AppOpenAd ad) {
         ad.dispose();
         _showingFullscreen = false;
@@ -649,6 +772,9 @@ class AdsService extends ChangeNotifier {
     _showingFullscreen = true;
 
     ad.fullScreenContentCallback = FullScreenContentCallback<RewardedAd>(
+      onAdShowedFullScreenContent: (RewardedAd ad) {
+        AppAnalytics.adImpression(format: 'rewarded', adUnitId: ad.adUnitId);
+      },
       onAdDismissedFullScreenContent: (RewardedAd ad) {
         ad.dispose();
         _showingFullscreen = false;
@@ -697,14 +823,14 @@ class AdsService extends ChangeNotifier {
 
   Future<AppOpenAd?> _waitForAppOpen() async {
     if (_appOpen != null) return _appOpen;
-    await loadAppOpen();
-    if (_appOpen != null) return _appOpen;
-    for (int i = 0; i < 6; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 400));
-      if (adsMuted) return null;
-      if (_appOpen != null) return _appOpen;
+    unawaited(loadAppOpen());
+    final Completer<AppOpenAd?>? ready = _appOpenReady;
+    if (ready == null) return _appOpen;
+    try {
+      return await ready.future.timeout(const Duration(seconds: 12));
+    } on TimeoutException {
+      return _appOpen;
     }
-    return _appOpen;
   }
 
   Future<void> _showInterstitial() async {
@@ -719,6 +845,12 @@ class AdsService extends ChangeNotifier {
     _interstitial = null;
 
     ad.fullScreenContentCallback = FullScreenContentCallback<InterstitialAd>(
+      onAdShowedFullScreenContent: (InterstitialAd ad) {
+        AppAnalytics.adImpression(
+          format: 'interstitial',
+          adUnitId: ad.adUnitId,
+        );
+      },
       onAdDismissedFullScreenContent: (InterstitialAd ad) {
         ad.dispose();
         _showingFullscreen = false;
@@ -755,6 +887,12 @@ class AdsService extends ChangeNotifier {
 
     ad.fullScreenContentCallback =
         FullScreenContentCallback<RewardedInterstitialAd>(
+      onAdShowedFullScreenContent: (RewardedInterstitialAd ad) {
+        AppAnalytics.adImpression(
+          format: 'rewarded_interstitial',
+          adUnitId: ad.adUnitId,
+        );
+      },
       onAdDismissedFullScreenContent: (RewardedInterstitialAd ad) {
         ad.dispose();
         _showingFullscreen = false;
@@ -792,6 +930,12 @@ class AdsService extends ChangeNotifier {
       currencyCode: currencyCode,
       adUnitId: ad.adUnitId,
     );
+    AppAnalytics.adImpression(
+      format: ad.runtimeType.toString(),
+      adUnitId: ad.adUnitId,
+      valueMicros: valueMicros,
+      currency: currencyCode,
+    );
   }
 
   bool _canShowFullscreen(Duration gap, {DateTime? last}) {
@@ -819,6 +963,8 @@ class AdsService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _appStateSub?.cancel();
+    _appStateSub = null;
     _remote.removeListener(_onRemoteChanged);
     _banner?.dispose();
     _banner = null;

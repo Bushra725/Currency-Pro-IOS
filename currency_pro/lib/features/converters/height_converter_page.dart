@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/analytics/app_analytics.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/formatting.dart';
@@ -20,6 +21,12 @@ class _HeightConverterPageState extends State<HeightConverterPage> {
   final TextEditingController _cm = TextEditingController(text: '175.3');
 
   bool _updating = false;
+
+  @override
+  void initState() {
+    super.initState();
+    AppAnalytics.unit(category: 'height');
+  }
 
   @override
   void dispose() {

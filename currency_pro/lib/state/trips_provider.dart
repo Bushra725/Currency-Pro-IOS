@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/analytics/app_analytics.dart';
 import '../data/models/trip.dart';
 import '../data/services/prefs_service.dart';
 
@@ -29,6 +30,7 @@ class TripsProvider extends ChangeNotifier {
     _items = <Trip>[trip, ..._items];
     notifyListeners();
     await _save();
+    AppAnalytics.trip(home: trip.homeCurrency, local: trip.localCurrency);
   }
 
   Future<void> remove(String id) async {
@@ -49,6 +51,7 @@ class TripsProvider extends ChangeNotifier {
     trip.expenses = <Expense>[expense, ...trip.expenses];
     notifyListeners();
     await _save();
+    AppAnalytics.expense(category: expense.category.name);
   }
 
   Future<void> updateExpense(String tripId, Expense expense) async {

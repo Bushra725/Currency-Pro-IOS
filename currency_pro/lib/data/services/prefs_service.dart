@@ -44,6 +44,9 @@ class PrefsService {
   static const String kAdsFreeUntil = 'ads_free_until';
   static const String kPremium = 'premium_owned';
   static const String kPremiumProductId = 'premium_product_id';
+  static const String kPremiumTester = 'premium_tester';
+  static const String kPremiumTesterEndsAt = 'premium_tester_ends_at';
+  static const String kPremiumTesterLifetimeDone = 'premium_tester_lifetime_done';
 
   // -- primitives ---------------------------------------------------------
   String? getString(String key) => _prefs.getString(key);

@@ -16,7 +16,7 @@ class SettingsProvider extends ChangeNotifier {
   final PrefsService _prefs;
 
   String _themeId = ThemeCatalog.defaultId;
-  int _decimals = 2;
+  int _decimals = 4;
   RoundingMode _rounding = RoundingMode.halfUp;
   bool _grouping = true;
   bool _vibrate = true;
@@ -89,6 +89,10 @@ class SettingsProvider extends ChangeNotifier {
     }
     _localeCode = _prefs.getString(PrefsService.kLocaleCode) ?? _localeCode;
     _decimals = _prefs.getInt(PrefsService.kDecimals) ?? _decimals;
+    if (_decimals < 4) {
+      _decimals = 4;
+      _prefs.setInt(PrefsService.kDecimals, _decimals);
+    }
     final int roundingIndex = _prefs.getInt(PrefsService.kRounding) ?? 0;
     _rounding = RoundingMode.values[
         roundingIndex.clamp(0, RoundingMode.values.length - 1)];
@@ -134,18 +138,21 @@ class SettingsProvider extends ChangeNotifier {
     await _prefs.setString(PrefsService.kThemeId, id);
     await _prefs.setBool(PrefsService.kDefaultThemeV2, true);
     await _prefs.setBool(PrefsService.kDefaultThemeV3, true);
+    AppAnalytics.theme(id);
   }
 
   Future<void> setLocaleCode(String code) async {
     _localeCode = code;
     notifyListeners();
     await _prefs.setString(PrefsService.kLocaleCode, code);
+    AppAnalytics.language(code);
   }
 
   Future<void> setDecimals(int value) async {
-    _decimals = value.clamp(0, 8);
+    _decimals = value.clamp(4, 8);
     notifyListeners();
     await _prefs.setInt(PrefsService.kDecimals, _decimals);
+    AppAnalytics.setting('decimals', '$_decimals');
   }
 
   Future<void> setRounding(RoundingMode mode) async {
@@ -227,10 +234,12 @@ class SettingsProvider extends ChangeNotifier {
 
   Future<void> toggleFavorite(String code) async {
     final List<String> next = List<String>.from(_favorites);
-    if (!next.remove(code)) next.add(code);
+    final bool added = !next.remove(code);
+    if (added) next.add(code);
     _favorites = next;
     notifyListeners();
     await _prefs.setStringList(PrefsService.kFavorites, next);
+    AppAnalytics.favorite(code: code, added: added);
   }
 
   Future<void> setMultiCount(int count) async {
@@ -268,15 +277,22 @@ class SettingsProvider extends ChangeNotifier {
         grouping: _grouping,
       );
 
-  /// Converter / rate-list result. Same two-decimal scale on iOS and Android.
-  String formatConversion(double value) => format(value);
+  /// Converter / multi-currency / rate-list result. At least four decimals
+  /// so small FX amounts are not rounded to 0.
+  String formatConversion(double value) => Fmt.conversion(
+        value,
+        mode: _rounding,
+        grouping: _grouping,
+        minDecimals: _decimals < 4 ? 4 : _decimals,
+        maxDecimals: 8,
+      );
 
   Future<void> resetAll() async {
     final bool keepOnboarding = _onboardingDone;
     final bool keepNotifications = _notificationsEnabled;
     await _prefs.clearAll();
     _themeId = ThemeCatalog.defaultId;
-    _decimals = 2;
+    _decimals = 4;
     _rounding = RoundingMode.halfUp;
     _grouping = true;
     _vibrate = true;

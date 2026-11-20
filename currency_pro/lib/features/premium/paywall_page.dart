@@ -133,6 +133,26 @@ class _PaywallPageState extends State<PaywallPage> {
               filled: true,
               onPressed: () => premium.buy(AppConfig.premiumLifetimeId),
             ),
+          ] else if (premium.isLifetime) ...<Widget>[
+            const SizedBox(height: 14),
+            Text(
+              l10n.premiumLifetimeNote,
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.35,
+                color: p.textSecondary,
+              ),
+            ),
+            if (premium.isTesterUnlock &&
+                premium.testerLifetimeMinutesLeft > 0) ...<Widget>[
+              const SizedBox(height: 8),
+              Text(
+                l10n.testerLifetimeMinutes(
+                  '${premium.testerLifetimeMinutesLeft}',
+                ),
+                style: TextStyle(fontSize: 12, height: 1.35, color: p.primary),
+              ),
+            ],
           ] else ...<Widget>[
             const SizedBox(height: 14),
             OutlinedButton(

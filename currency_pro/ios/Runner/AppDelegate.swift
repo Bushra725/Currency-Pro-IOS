@@ -39,6 +39,28 @@ enum AdsTracking {
     registerLinks(messenger)
     registerHaptics(messenger)
     registerAds(messenger)
+    registerStore(messenger)
+  }
+
+  private func registerStore(_ messenger: FlutterBinaryMessenger) {
+    FlutterMethodChannel(
+      name: "com.theoccess.currencypro/store",
+      binaryMessenger: messenger
+    ).setMethodCallHandler { call, result in
+      guard call.method == "isSandbox" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      if let url = Bundle.main.appStoreReceiptURL {
+        result(url.lastPathComponent == "sandboxReceipt")
+      } else {
+        #if DEBUG
+        result(true)
+        #else
+        result(false)
+        #endif
+      }
+    }
   }
 
   private func registerAds(_ messenger: FlutterBinaryMessenger) {

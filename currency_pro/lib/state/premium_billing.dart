@@ -6,6 +6,7 @@ import 'package:in_app_purchase_android/billing_client_wrappers.dart';
 import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 
 import '../core/app_config.dart';
+import '../core/utils/store_environment.dart';
 
 /// Outcome of a store purchase, with no receipt or token attached.
 enum PremiumUpdateKind {
@@ -22,6 +23,7 @@ class PremiumUpdate {
     this.productId,
     this.kind, {
     this.cancelInStoreSku,
+    this.fromTester = false,
   });
 
   final String productId;
@@ -31,6 +33,9 @@ class PremiumUpdate {
   /// store after a lifetime (non-consumable) purchase. Play cannot replace
   /// a subscription with a one-time product.
   final String? cancelInStoreSku;
+
+  /// Sandbox / Xcode / debug purchase. Production App Store is always false.
+  final bool fromTester;
 }
 
 /// Store access used by [PremiumController]. Tests supply a fake.
@@ -113,6 +118,7 @@ class StorePremiumBilling implements PremiumBilling {
                 ? PremiumUpdateKind.purchased
                 : PremiumUpdateKind.restored,
             cancelInStoreSku: cancelInStoreSku,
+            fromTester: StoreEnvironment.isTester,
           ));
         case PurchaseStatus.pending:
           _emit(PremiumUpdate(purchase.productID, PremiumUpdateKind.pending));
@@ -145,7 +151,11 @@ class StorePremiumBilling implements PremiumBilling {
       }
       return;
     }
-    _emit(PremiumUpdate(best, PremiumUpdateKind.restored));
+    _emit(PremiumUpdate(
+      best,
+      PremiumUpdateKind.restored,
+      fromTester: StoreEnvironment.isTester,
+    ));
   }
 
   void _emit(PremiumUpdate update) {
@@ -281,6 +291,7 @@ class StorePremiumBilling implements PremiumBilling {
 
   @override
   Future<void> restore() async {
+    await StoreEnvironment.resolve();
     _restoring = true;
     _restoreSawEntitlement = false;
     try {

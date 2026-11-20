@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/analytics/app_analytics.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/formatting.dart';
@@ -33,6 +34,7 @@ class _DiscountCalculatorPageState extends State<DiscountCalculatorPage> {
   void initState() {
     super.initState();
     _code = context.read<SettingsProvider>().toCode;
+    AppAnalytics.calculator('discount');
   }
 
   @override

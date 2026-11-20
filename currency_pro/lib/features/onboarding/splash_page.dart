@@ -1,5 +1,10 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/ads/ads_service.dart';
+import '../../core/analytics/app_analytics.dart';
 import '../../core/app_config.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/widgets/brand_logo.dart';
@@ -74,9 +79,26 @@ class _SplashPageState extends State<SplashPage>
     );
 
     _controller.forward();
-    Future<void>.delayed(const Duration(milliseconds: 1850), () {
-      if (mounted) widget.onFinished();
+    AppAnalytics.screen('splash');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_finishWhenAdReady());
     });
+  }
+
+  /// Keep splash up until the app-open ad is ready, then show the ad
+  /// before revealing the converter so there is no delay after splash.
+  Future<void> _finishWhenAdReady() async {
+    if (!mounted) return;
+    final AdsService ads = context.read<AdsService>();
+    await Future.wait<void>(<Future<void>>[
+      Future<void>.delayed(const Duration(milliseconds: 1850)),
+      ads.waitUntilAppOpenReady(const Duration(seconds: 6)),
+    ]);
+    if (!mounted) return;
+    try {
+      await ads.presentColdStartAppOpen();
+    } catch (_) {}
+    if (mounted) widget.onFinished();
   }
 
   @override

@@ -56,22 +56,46 @@ class Fmt {
     return NumberFormat(pattern, 'en_US').format(v);
   }
 
-  /// Converted FX amounts. Uses a fixed scale (default two decimals) so iOS
-  /// and Android show the same exchange result as Settings.
+  /// Converted FX amounts. Always keeps at least four fraction digits so
+  /// values such as 0.09737 and 0.00487 are never shown as 0.10 or 0.
   static String conversion(
     double value, {
     RoundingMode mode = RoundingMode.halfUp,
     bool grouping = true,
-    int minDecimals = 2,
-    int maxDecimals = 2,
+    int minDecimals = 4,
+    int maxDecimals = 8,
   }) {
-    final int decimals = minDecimals.clamp(0, maxDecimals);
     return amount(
       value,
-      decimals: decimals,
+      decimals: conversionDecimals(
+        value,
+        minDecimals: minDecimals,
+        maxDecimals: maxDecimals,
+      ),
       mode: mode,
       grouping: grouping,
     );
+  }
+
+  /// Enough fraction digits to keep a non-zero rate visible, never below 4.
+  static int conversionDecimals(
+    double value, {
+    int minDecimals = 4,
+    int maxDecimals = 8,
+  }) {
+    final int maxD = maxDecimals < 4 ? 8 : maxDecimals;
+    int decimals = minDecimals < 4 ? 4 : minDecimals;
+    if (decimals > maxD) decimals = maxD;
+    if (!value.isFinite || value == 0) return decimals;
+    final double abs = value.abs();
+    if (abs < 0.1) decimals = math.max(decimals, 5);
+    if (abs < 0.01) decimals = math.max(decimals, 6);
+    if (abs < 0.001) decimals = math.max(decimals, 7);
+    if (abs < 0.0001) decimals = math.max(decimals, 8);
+    while (decimals < maxD && round(abs, decimals, RoundingMode.halfUp) == 0) {
+      decimals++;
+    }
+    return decimals;
   }
 
   /// Like [amount] but drops trailing zeros — used by unit converters where

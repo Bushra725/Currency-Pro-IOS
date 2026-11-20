@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/analytics/app_analytics.dart';
 import '../data/models/world_clock.dart';
 import '../data/services/prefs_service.dart';
 
@@ -30,6 +31,7 @@ class ClocksProvider extends ChangeNotifier {
     _items = <ClockEntry>[..._items, entry];
     notifyListeners();
     await _save();
+    AppAnalytics.clock(city: entry.id);
   }
 
   Future<void> remove(String id) async {

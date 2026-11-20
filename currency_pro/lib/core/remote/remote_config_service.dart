@@ -2,6 +2,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter/foundation.dart';
 
+import '../analytics/app_analytics.dart';
 import '../app_config.dart';
 
 /// Firebase Remote Config knobs. Console values only apply after [load].
@@ -88,6 +89,10 @@ class RemoteConfigService extends ChangeNotifier {
       await rc.setDefaults(defaults);
       await rc.fetchAndActivate().timeout(const Duration(seconds: 8));
       _read(rc);
+      AppAnalytics.remoteConfig(
+        maintenance: maintenanceMode,
+        forceUpdate: forceUpdateVersion,
+      );
       notifyListeners();
     } catch (e) {
       debugPrint('Remote Config skipped: $e');
@@ -95,12 +100,12 @@ class RemoteConfigService extends ChangeNotifier {
   }
 
   void _read(FirebaseRemoteConfig rc) {
-    adsEnabled = rc.getBool(adsEnabledKey);
-    bannerAdsEnabled = rc.getBool(bannerAdsEnabledKey);
-    interstitialAdsEnabled = rc.getBool(interstitialAdsEnabledKey);
-    nativeAdsEnabled = rc.getBool(nativeAdsEnabledKey);
-    appOpenAdsEnabled = rc.getBool(appOpenAdsEnabledKey);
-    rewardedAdsEnabled = rc.getBool(rewardedAdsEnabledKey);
+    adsEnabled = _remoteBool(rc, adsEnabledKey, true);
+    bannerAdsEnabled = _remoteBool(rc, bannerAdsEnabledKey, true);
+    interstitialAdsEnabled = _remoteBool(rc, interstitialAdsEnabledKey, true);
+    nativeAdsEnabled = _remoteBool(rc, nativeAdsEnabledKey, true);
+    appOpenAdsEnabled = _remoteBool(rc, appOpenAdsEnabledKey, true);
+    rewardedAdsEnabled = _remoteBool(rc, rewardedAdsEnabledKey, true);
     interstitialMinIntervalSec = rc.getInt(interstitialMinIntervalSecKey);
     interstitialFrequency = rc.getInt(interstitialFrequencyKey);
     forceUpdateVersion = rc.getInt(forceUpdateVersionKey);
@@ -108,5 +113,17 @@ class RemoteConfigService extends ChangeNotifier {
     maintenanceMode = rc.getBool(maintenanceModeKey);
     final String message = rc.getString(maintenanceMessageKey);
     if (message.trim().isNotEmpty) maintenanceMessage = message;
+  }
+
+  /// Missing Remote Config keys must stay on the in-app default. `getBool`
+  /// returns false for an unset key, which was turning app-open ads off.
+  static bool _remoteBool(
+    FirebaseRemoteConfig rc,
+    String key,
+    bool fallback,
+  ) {
+    final RemoteConfigValue value = rc.getValue(key);
+    if (value.source != ValueSource.valueRemote) return fallback;
+    return value.asBool();
   }
 }

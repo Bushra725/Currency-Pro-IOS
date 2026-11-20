@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/analytics/app_analytics.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/expression_parser.dart';
@@ -59,6 +60,7 @@ class _ScientificCalculatorPageState extends State<ScientificCalculatorPage> {
         _expression = text.replaceAll(',', '');
         _result = '';
       });
+      AppAnalytics.calculator('scientific');
     } on ExpressionError catch (e, stack) {
       debugPrint('Scientific calculator: $e\n$stack');
       setState(() => _result = _exprErrorText(L10n.read(context), e.message));

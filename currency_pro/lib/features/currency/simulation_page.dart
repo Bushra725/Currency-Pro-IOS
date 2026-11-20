@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/analytics/app_analytics.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/formatting.dart';
@@ -75,6 +76,7 @@ class _SimulationPageState extends State<SimulationPage> {
         result = await _api.series(from, to, days);
       }
       if (!mounted || id != _loadId) return;
+      AppAnalytics.simulation(from: from, to: to);
       final RatesProvider rates = context.read<RatesProvider>();
       final bool online = rates.hasData && !rates.isOffline;
       setState(() {

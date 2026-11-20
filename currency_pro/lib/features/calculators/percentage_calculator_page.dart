@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/analytics/app_analytics.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/formatting.dart';
@@ -27,6 +28,12 @@ class _PercentageCalculatorPageState extends State<PercentageCalculatorPage> {
 
   final TextEditingController _a4 = TextEditingController(text: '250');
   final TextEditingController _b4 = TextEditingController(text: '20');
+
+  @override
+  void initState() {
+    super.initState();
+    AppAnalytics.calculator('percentage');
+  }
 
   @override
   void dispose() {

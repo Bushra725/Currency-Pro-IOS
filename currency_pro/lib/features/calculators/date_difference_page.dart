@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/analytics/app_analytics.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/formatting.dart';
@@ -21,6 +22,12 @@ class _DateDifferencePageState extends State<DateDifferencePage> {
 
   DateTime _addBase = DateTime.now();
   int _addDays = 90;
+
+  @override
+  void initState() {
+    super.initState();
+    AppAnalytics.calculator('date_diff');
+  }
 
   Future<void> _pick(void Function(DateTime) apply, DateTime initial) async {
     final DateTime? picked = await showDatePicker(

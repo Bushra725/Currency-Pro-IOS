@@ -15,12 +15,19 @@ import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeBilling implements PremiumBilling {
-  _FakeBilling({this.grantOnBuy = true, this.grantOnRestore = false});
+  _FakeBilling({
+    this.grantOnBuy = true,
+    this.grantOnRestore = false,
+    this.fromTester = false,
+    this.restoreProductId = AppConfig.premiumLifetimeId,
+  });
 
   final StreamController<PremiumUpdate> _updates =
       StreamController<PremiumUpdate>.broadcast();
-  final bool grantOnBuy;
-  final bool grantOnRestore;
+  bool grantOnBuy;
+  bool grantOnRestore;
+  bool fromTester;
+  String restoreProductId;
 
   @override
   Stream<PremiumUpdate> get updates => _updates.stream;
@@ -41,7 +48,11 @@ class _FakeBilling implements PremiumBilling {
   @override
   Future<bool> buy(String productId) async {
     if (!grantOnBuy) return false;
-    _updates.add(PremiumUpdate(productId, PremiumUpdateKind.purchased));
+    _updates.add(PremiumUpdate(
+      productId,
+      PremiumUpdateKind.purchased,
+      fromTester: fromTester,
+    ));
     return true;
   }
 
@@ -52,8 +63,9 @@ class _FakeBilling implements PremiumBilling {
       return;
     }
     _updates.add(PremiumUpdate(
-      AppConfig.premiumProductId,
+      restoreProductId,
       PremiumUpdateKind.restored,
+      fromTester: fromTester,
     ));
   }
 
@@ -122,15 +134,17 @@ void main() {
     await tester.pump();
 
     expect(find.text('Premium is active'), findsOneWidget);
-    expect(
-      find.text('Buying unlocked these on this account'),
-      findsOneWidget,
-    );
+    expect(find.text('Lifetime'), findsOneWidget);
     expect(find.text('BUYING UNLOCKED THESE ON THIS ACCOUNT'), findsOneWidget);
     expect(find.text('No ads on any screen'), findsOneWidget);
     expect(find.text('Lifetime · US\$4.99'), findsNothing);
     expect(find.text('Monthly'), findsNothing);
     expect(find.text('Yearly'), findsNothing);
+    expect(find.text('Manage subscription'), findsNothing);
+    expect(
+      find.textContaining('Lifetime is a one-time purchase'),
+      findsOneWidget,
+    );
 
     await tester.pumpWidget(const SizedBox.shrink());
     premium.dispose();
@@ -192,7 +206,7 @@ void main() {
       billing: _FakeBilling(grantOnBuy: false),
     );
     await premium.start();
-    await Future<void>.delayed(Duration.zero);
+    await tester.pump();
     expect(premium.isPremium, isFalse);
     expect(premium.activeProductId, isNull);
     premium.dispose();
@@ -209,10 +223,12 @@ void main() {
     final SettingsProvider settings = SettingsProvider(prefs);
     final PremiumController premium = PremiumController(
       prefs,
-      billing: _FakeBilling(grantOnRestore: true),
+      billing: _FakeBilling(
+        grantOnRestore: true,
+        restoreProductId: AppConfig.premiumYearlyId,
+      ),
     );
     await premium.start();
-    await Future<void>.delayed(Duration.zero);
     await tester.pumpWidget(
       MultiProvider(
         providers: <SingleChildWidget>[
@@ -233,8 +249,9 @@ void main() {
     expect(find.text('Cancel Subscription'), findsNothing);
     expect(find.text('Update Payment Method'), findsNothing);
     expect(find.text('Manage Auto-Renewal'), findsNothing);
+    expect(find.text('Yearly'), findsOneWidget);
     expect(find.text('Monthly'), findsNothing);
-    expect(find.text('Yearly'), findsNothing);
+    expect(find.text(r'Yearly · US$9.99'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     premium.dispose();
@@ -272,5 +289,107 @@ void main() {
       AppConfig.premiumLifetimeId,
     );
     expect(AppConfig.premiumRank(AppConfig.premiumYearlyId), 2);
+  });
+
+  testWidgets('lifetime hides Manage subscription because it is not a sub',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      PrefsService.kLocaleCode: 'en',
+      PrefsService.kPremium: true,
+      PrefsService.kPremiumProductId: AppConfig.premiumLifetimeId,
+    });
+    final PrefsService prefs = await PrefsService.create();
+    final SettingsProvider settings = SettingsProvider(prefs);
+    final PremiumController premium = PremiumController(
+      prefs,
+      billing: _FakeBilling(
+        grantOnBuy: false,
+        grantOnRestore: true,
+        restoreProductId: AppConfig.premiumLifetimeId,
+      ),
+    );
+    await premium.start();
+    await tester.pump();
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: <SingleChildWidget>[
+          ChangeNotifierProvider<SettingsProvider>.value(value: settings),
+          ChangeNotifierProvider<PremiumController>.value(value: premium),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.build(kFallbackPalette),
+          locale: const Locale('en'),
+          home: const PaywallPage(),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Lifetime'), findsOneWidget);
+    expect(find.text('Manage subscription'), findsNothing);
+    expect(
+      find.textContaining('Lifetime is a one-time purchase'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('premium-manage')), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    premium.dispose();
+  });
+
+  testWidgets('real lifetime stays active after 30 minutes', (tester) async {
+    final PremiumController premium =
+        await _open(tester, billing: _FakeBilling());
+
+    await tester.tap(find.byKey(const Key('premium-buy')));
+    await tester.pump();
+    expect(premium.isPremium, isTrue);
+
+    await tester.pump(const Duration(minutes: 31));
+    await tester.pump();
+
+    expect(premium.isPremium, isTrue);
+    expect(premium.isLifetime, isTrue);
+    expect(find.text(r'Monthly · US$0.99'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    premium.dispose();
+  });
+
+  testWidgets('sandbox lifetime expires so monthly and yearly return',
+      (tester) async {
+    final _FakeBilling billing = _FakeBilling(fromTester: true);
+    final PremiumController premium =
+        await _open(tester, billing: billing);
+
+    await tester.tap(find.byKey(const Key('premium-buy')));
+    await tester.pump();
+    expect(premium.isPremium, isTrue);
+    expect(premium.isTesterUnlock, isTrue);
+    expect(find.text(r'Monthly · US$0.99'), findsNothing);
+    expect(find.textContaining('Sandbox lifetime expires'), findsOneWidget);
+
+    await tester.pump(AppConfig.testerLifetime);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(premium.isPremium, isFalse);
+    expect(find.text(r'Monthly · US$0.99'), findsOneWidget);
+    expect(find.text(r'Yearly · US$9.99'), findsOneWidget);
+    expect(find.text(r'Lifetime · US$4.99'), findsOneWidget);
+
+    billing.grantOnRestore = true;
+    await tester.ensureVisible(
+      find.text('Restore Purchases', skipOffstage: false),
+    );
+    await tester.tap(find.text('Restore Purchases'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(premium.isPremium, isFalse);
+    expect(find.text(r'Monthly · US$0.99'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    premium.dispose();
   });
 }

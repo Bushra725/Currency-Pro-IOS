@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/analytics/app_analytics.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/expression_parser.dart';
@@ -40,6 +41,8 @@ class _UnitConverterPageState extends State<UnitConverterPage> {
     final List<Unit> units = widget.category.units;
     _from = units.first;
     _to = units.length > 1 ? units[1] : units.first;
+    AppAnalytics.screen('unit_${widget.category.id}');
+    AppAnalytics.unit(category: widget.category.id);
   }
 
   double get _value => _parser.tryEvaluate(_input) ?? 0;

@@ -215,11 +215,13 @@ void main() {
       expect(Fmt.smart(0), '0');
     });
 
-    test('conversion uses two decimals on iOS and Android', () {
-      expect(Fmt.conversion(0.09737), '0.10');
-      expect(Fmt.conversion(1.5), '1.50');
-      expect(Fmt.conversion(1234.567), '1,234.57');
-      expect(Fmt.conversion(0.00487), '0.00');
+    test('conversion keeps at least four decimals and small FX amounts', () {
+      expect(Fmt.conversion(0.09737), '0.09737');
+      expect(Fmt.conversion(1.5), '1.5000');
+      expect(Fmt.conversion(1234.567), '1,234.5670');
+      expect(Fmt.conversion(0.00487), '0.004870');
+      expect(Fmt.conversion(0.09737), isNot('10'));
+      expect(Fmt.conversion(0.00487), isNot('0'));
     });
 
     test('rate stamp uses minutes, not seconds', () {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/ads/native_ad_card.dart';
+import '../../core/analytics/app_analytics.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/formatting.dart';
@@ -50,6 +51,9 @@ class _RateListPageState extends State<RateListPage> {
   void _apply() {
     setState(() => _baseAmount = Fmt.parse(_amount.text) ?? 1);
     FocusScope.of(context).unfocus();
+    AppAnalytics.rateList(
+      base: context.read<SettingsProvider>().baseCode,
+    );
   }
 
   @override

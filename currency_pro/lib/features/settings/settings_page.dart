@@ -121,10 +121,10 @@ class SettingsPage extends StatelessWidget {
                   trailing: AppDropdown<int>(
                     value: settings.decimals,
                     entries: List<AppDropdownEntry<int>>.generate(
-                      7,
+                      5,
                       (int i) => AppDropdownEntry<int>(
-                        value: i,
-                        label: '$i',
+                        value: i + 4,
+                        label: '${i + 4}',
                       ),
                     ),
                     onChanged: settings.setDecimals,

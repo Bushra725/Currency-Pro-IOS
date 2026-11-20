@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/analytics/app_analytics.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/formatting.dart';
@@ -17,6 +18,12 @@ class AgeCalculatorPage extends StatefulWidget {
 class _AgeCalculatorPageState extends State<AgeCalculatorPage> {
   DateTime _birth = _dateOnly(DateTime.now());
   DateTime _on = _dateOnly(DateTime.now());
+
+  @override
+  void initState() {
+    super.initState();
+    AppAnalytics.calculator('age');
+  }
 
   static DateTime _dateOnly(DateTime value) =>
       DateTime(value.year, value.month, value.day);
