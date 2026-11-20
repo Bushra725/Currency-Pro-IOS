@@ -166,10 +166,14 @@ class AdsService extends ChangeNotifier {
   /// keep the slots filled. Live units are always tried first.
   static bool _forceSample = false;
 
-  /// Live units often no-fill on Xcode / TestFlight. Google sample ads keep
-  /// app-open and interstitial working until the app is on the store.
-  static bool get _useSampleAds =>
-      _forceSample || !kReleaseMode || StoreEnvironment.isTester;
+  /// iOS always requests the live AdMob units from App Config first.
+  /// Google sample ads are only a no-fill fallback (`_forceSample`).
+  /// Android debug / tester builds still start on sample units so slots fill.
+  static bool get _useSampleAds {
+    if (_forceSample) return true;
+    if (!_android) return false;
+    return !kReleaseMode || StoreEnvironment.isTester;
+  }
 
   static bool get _android => defaultTargetPlatform == TargetPlatform.android;
 

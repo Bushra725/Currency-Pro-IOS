@@ -45,11 +45,7 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
   private let sampleUnitId = "ca-app-pub-3940256099942544/5577556313"
 
   private var unitId: String {
-    #if DEBUG
-    return sampleUnitId
-    #else
-    return usingSample ? sampleUnitId : liveUnitId
-    #endif
+    usingSample ? sampleUnitId : liveUnitId
   }
 
   func handleBecomeActive() {
@@ -92,13 +88,11 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
       self.loading = false
       if let error {
         NSLog("Native app open failed: %@", error.localizedDescription)
-        #if !DEBUG
         if !self.usingSample {
           self.usingSample = true
           DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.load() }
           return
         }
-        #endif
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { self.load() }
         return
       }

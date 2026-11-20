@@ -3,6 +3,27 @@ import 'package:currency_pro/core/remote/remote_config_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('iOS AdMob units match the App Store AdMob app', () {
+    expect(AppConfig.iosAdMobAppId,
+        'ca-app-pub-9297250663056879~5715532468');
+    expect(AppConfig.iosAppOpenAdUnitId,
+        'ca-app-pub-9297250663056879/5823343673');
+    expect(AppConfig.iosBannerAdUnitId,
+        'ca-app-pub-9297250663056879/2704345416');
+    expect(AppConfig.iosBannerAdUnitId2,
+        'ca-app-pub-9297250663056879/6459757598');
+    expect(AppConfig.iosInterstitialAdUnitId,
+        'ca-app-pub-9297250663056879/3151067978');
+    expect(AppConfig.iosInterstitialAdUnitId2,
+        'ca-app-pub-9297250663056879/9078182078');
+    expect(AppConfig.iosNativeAdUnitId,
+        'ca-app-pub-9297250663056879/6587750101');
+    expect(AppConfig.iosRewardedAdUnitId,
+        'ca-app-pub-9297250663056879/6452018735');
+    expect(AppConfig.iosRewardedInterstitialAdUnitId,
+        'ca-app-pub-9297250663056879/6065005925');
+  });
+
   test('iOS and Android both have every AdMob format', () {
     expect(AppConfig.androidAdMobAppId, startsWith('ca-app-pub-'));
     expect(AppConfig.iosAdMobAppId, startsWith('ca-app-pub-'));
