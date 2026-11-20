@@ -372,7 +372,13 @@ class AdsService extends ChangeNotifier {
     _enabled = true;
     if (_coldStartOffered) return;
     _coldStartOffered = true;
-    if (adsMuted || !appOpenAdsEnabled) return;
+    if (adsMuted || !appOpenAdsEnabled) {
+      debugPrint(
+        'iOS app open skipped muted=$adsMuted premium=$_premium '
+        'appOpenEnabled=$appOpenAdsEnabled',
+      );
+      return;
+    }
     if (!_android) {
       try {
         await _iosChannel.invokeMethod<void>('showAppOpen');
@@ -766,6 +772,20 @@ class AdsService extends ChangeNotifier {
   }
 
   Future<void> showAppOpenIfEligible() async {
+    if (!_android) {
+      if (adsMuted || !appOpenAdsEnabled) {
+        debugPrint(
+          'iOS app open resume skipped muted=$adsMuted premium=$_premium',
+        );
+        return;
+      }
+      try {
+        await _iosChannel.invokeMethod<void>('showAppOpen');
+      } catch (e) {
+        debugPrint('iOS app open resume failed: $e');
+      }
+      return;
+    }
     _pendingAppOpenShow = true;
     await _tryPresentAppOpen();
   }

@@ -6,11 +6,17 @@ import UIKit
 class SceneDelegate: FlutterSceneDelegate {
   override func sceneDidBecomeActive(_ scene: UIScene) {
     super.sceneDidBecomeActive(scene)
+    let sceneWindow: UIWindow?
     if let windowScene = scene as? UIWindowScene {
-      NativeAppOpenAd.shared.window =
-        windowScene.windows.first(where: { $0.isKeyWindow })
+      sceneWindow =
+        window
+        ?? windowScene.windows.first(where: { $0.rootViewController is FlutterViewController })
+        ?? windowScene.keyWindow
         ?? windowScene.windows.first
+    } else {
+      sceneWindow = window
     }
+    NativeAppOpenAd.shared.window = sceneWindow
     NativeAppOpenAd.shared.handleBecomeActive()
   }
 
@@ -22,9 +28,9 @@ class SceneDelegate: FlutterSceneDelegate {
 
 /// Loads and presents AdMob app-open ads from the scene window.
 ///
-/// Flutter's plugin calls `presentFromRootViewController:nil`, which fails
-/// under UIScene because there is no `keyWindow`. This presenter uses the
-/// scene's root view controller instead.
+/// Flutter's plugin calls `presentFromRootViewController:` with a nil
+/// keyWindow. Google's current iOS sample presents with `present(from: nil)`
+/// so the SDK picks the active UIScene itself.
 final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
   static let shared = NativeAppOpenAd()
 
@@ -84,7 +90,10 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
           muted ? 1 : 0, ad != nil ? 1 : 0, loading ? 1 : 0, showing ? 1 : 0)
     allowShow = true
     startIfNeeded()
-    if muted { return }
+    if muted {
+      NSLog("[AppOpen] skipped: muted (premium or ads disabled)")
+      return
+    }
     show()
   }
 
@@ -94,21 +103,27 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
     isReady = false
     let id = unitId
     NSLog("[AppOpen] loading %@", id)
-    AppOpenAd.load(withAdUnitID: id, request: Request()) { [weak self] ad, error in
+    Task { [weak self] in
       guard let self else { return }
-      self.loading = false
-      if let error {
-        NSLog("[AppOpen] failed: %@", error.localizedDescription)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { self.load() }
-        return
-      }
-      self.ad = ad
-      self.ad?.fullScreenContentDelegate = self
-      self.loadTime = Date()
-      self.isReady = true
-      NSLog("[AppOpen] loaded")
-      if self.allowShow && !self.muted {
-        self.show()
+      do {
+        let loaded = try await AppOpenAd.load(with: id, request: Request())
+        await MainActor.run {
+          self.loading = false
+          loaded.fullScreenContentDelegate = self
+          self.ad = loaded
+          self.loadTime = Date()
+          self.isReady = true
+          NSLog("[AppOpen] loaded")
+          if self.allowShow && !self.muted {
+            self.show()
+          }
+        }
+      } catch {
+        await MainActor.run {
+          self.loading = false
+          NSLog("[AppOpen] failed: %@", error.localizedDescription)
+          DispatchQueue.main.asyncAfter(deadline: .now() + 8) { self.load() }
+        }
       }
     }
   }
@@ -125,22 +140,38 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
       load()
       return
     }
-    guard let presenter = topViewController() else {
-      NSLog("[AppOpen] no view controller yet")
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self.show() }
-      return
-    }
     showing = true
-    NSLog("[AppOpen] presenting from %@", String(describing: type(of: presenter)))
-    ad.present(from: presenter)
+    let presenter = topViewController()
+    NSLog(
+      "[AppOpen] presenting from %@",
+      presenter.map { String(describing: type(of: $0)) } ?? "nil (SDK scene)"
+    )
+    // Google's UIScene sample presents from nil so AdMob finds the active scene.
+    ad.present(from: nil)
   }
 
   private func topViewController() -> UIViewController? {
-    var controller = window?.rootViewController
+    var controller = resolvedWindow()?.rootViewController
     while let presented = controller?.presentedViewController {
       controller = presented
     }
     return controller
+  }
+
+  private func resolvedWindow() -> UIWindow? {
+    if let window, window.rootViewController != nil { return window }
+    for scene in UIApplication.shared.connectedScenes {
+      guard let windowScene = scene as? UIWindowScene,
+            scene.activationState == .foregroundActive else { continue }
+      if let flutter = windowScene.windows.first(where: {
+        $0.rootViewController is FlutterViewController
+      }) {
+        return flutter
+      }
+      if let key = windowScene.keyWindow { return key }
+      if let first = windowScene.windows.first { return first }
+    }
+    return window
   }
 
   func adDidRecordImpression(_ ad: FullScreenPresentingAd) {
