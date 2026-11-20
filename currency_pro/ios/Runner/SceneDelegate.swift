@@ -4,19 +4,19 @@ import GoogleMobileAds
 import UIKit
 
 class SceneDelegate: FlutterSceneDelegate {
+  override func scene(
+    _ scene: UIScene,
+    willConnectTo session: UISceneSession,
+    options connectionOptions: UIScene.ConnectionOptions
+  ) {
+    super.scene(scene, willConnectTo: session, options: connectionOptions)
+    NativeAppOpenAd.shared.attach(scene)
+    NativeAppOpenAd.shared.startIfNeeded()
+  }
+
   override func sceneDidBecomeActive(_ scene: UIScene) {
     super.sceneDidBecomeActive(scene)
-    let sceneWindow: UIWindow?
-    if let windowScene = scene as? UIWindowScene {
-      sceneWindow =
-        window
-        ?? windowScene.windows.first(where: { $0.rootViewController is FlutterViewController })
-        ?? windowScene.keyWindow
-        ?? windowScene.windows.first
-    } else {
-      sceneWindow = window
-    }
-    NativeAppOpenAd.shared.window = sceneWindow
+    NativeAppOpenAd.shared.attach(scene)
     NativeAppOpenAd.shared.handleBecomeActive()
   }
 
@@ -26,22 +26,26 @@ class SceneDelegate: FlutterSceneDelegate {
   }
 }
 
-/// Loads and presents AdMob app-open ads from the scene window.
+/// Loads and presents AdMob app-open ads.
 ///
-/// Flutter's plugin calls `presentFromRootViewController:` with a nil
-/// keyWindow. Google's current iOS sample presents with `present(from: nil)`
-/// so the SDK picks the active UIScene itself.
+/// Flutter UIScene has no `keyWindow`, so `present(from: nil)` and the
+/// Flutter plugin both fail. This presenter uses a dedicated overlay window
+/// whose root view controller is always in the hierarchy.
 final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
   static let shared = NativeAppOpenAd()
 
   weak var window: UIWindow?
+  weak var scene: UIWindowScene?
   var muted = false
   private(set) var isReady = false
 
   private var ad: AppOpenAd?
+  private var hostWindow: UIWindow?
   private var loading = false
   private var showing = false
+  private var presenting = false
   private var started = false
+  private var sdkStarted = false
   private var allowShow = false
   private var lastBackground: Date?
   private var loadTime: Date?
@@ -49,20 +53,41 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
   private let liveUnitId = "ca-app-pub-9297250663056879/5823343673"
   private let sampleUnitId = "ca-app-pub-3940256099942544/5575463023"
 
+  /// Live units only on a real App Store install. Xcode, IPA, and TestFlight
+  /// either have no receipt or a sandbox receipt, and live units no-fill.
   private var unitId: String {
     #if DEBUG
     return sampleUnitId
     #else
-    // TestFlight and Xcode-installed builds have a sandbox receipt.
-    // Live units rarely fill before the app is on the App Store.
-    let sandbox = Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt"
-    return sandbox ? sampleUnitId : liveUnitId
+    if Bundle.main.appStoreReceiptURL?.lastPathComponent == "receipt" {
+      return liveUnitId
+    }
+    return sampleUnitId
     #endif
+  }
+
+  private var isProductionAppStore: Bool {
+    Bundle.main.appStoreReceiptURL?.lastPathComponent == "receipt"
+  }
+
+  /// Premium mutes ads for real App Store users. Debug / TestFlight / IPA
+  /// still show app-open so QA can verify the placement.
+  private var blocked: Bool {
+    muted && isProductionAppStore
+  }
+
+  func attach(_ scene: UIScene) {
+    guard let windowScene = scene as? UIWindowScene else { return }
+    self.scene = windowScene
+    window =
+      windowScene.windows.first(where: { $0.rootViewController is FlutterViewController })
+      ?? windowScene.keyWindow
+      ?? windowScene.windows.first
   }
 
   func handleBecomeActive() {
     startIfNeeded()
-    guard allowShow, !muted else { return }
+    guard allowShow, !blocked else { return }
     if let last = lastBackground, Date().timeIntervalSince(last) >= 2 {
       lastBackground = nil
       show()
@@ -78,58 +103,72 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
     started = true
     AdsTracking.request { status in
       NSLog("[AppOpen] ATT status %d, starting SDK", status)
-      MobileAds.shared.start { _ in
-        NSLog("[AppOpen] SDK started")
-        self.load()
-      }
+      self.startSdk()
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+      guard let self, !self.sdkStarted else { return }
+      NSLog("[AppOpen] ATT wait timed out, starting SDK")
+      self.startSdk()
+    }
+  }
+
+  private func startSdk() {
+    guard !sdkStarted else { return }
+    sdkStarted = true
+    MobileAds.shared.start { _ in
+      NSLog("[AppOpen] SDK started")
+      self.load()
     }
   }
 
   func enableAndShow() {
-    NSLog("[AppOpen] enableAndShow muted=%d hasAd=%d loading=%d showing=%d",
-          muted ? 1 : 0, ad != nil ? 1 : 0, loading ? 1 : 0, showing ? 1 : 0)
+    NSLog(
+      "[AppOpen] enableAndShow muted=%d blocked=%d hasAd=%d loading=%d showing=%d unit=%@",
+      muted ? 1 : 0,
+      blocked ? 1 : 0,
+      ad != nil ? 1 : 0,
+      loading ? 1 : 0,
+      showing ? 1 : 0,
+      unitId
+    )
     allowShow = true
     startIfNeeded()
-    if muted {
-      NSLog("[AppOpen] skipped: muted (premium or ads disabled)")
+    if blocked {
+      NSLog("[AppOpen] skipped: premium on App Store build")
       return
     }
     show()
   }
 
   func load() {
-    if muted || loading || ad != nil { return }
+    if blocked || loading || ad != nil { return }
     loading = true
     isReady = false
     let id = unitId
     NSLog("[AppOpen] loading %@", id)
-    Task { [weak self] in
+    Task { @MainActor [weak self] in
       guard let self else { return }
       do {
         let loaded = try await AppOpenAd.load(with: id, request: Request())
-        await MainActor.run {
-          self.loading = false
-          loaded.fullScreenContentDelegate = self
-          self.ad = loaded
-          self.loadTime = Date()
-          self.isReady = true
-          NSLog("[AppOpen] loaded")
-          if self.allowShow && !self.muted {
-            self.show()
-          }
+        self.loading = false
+        loaded.fullScreenContentDelegate = self
+        self.ad = loaded
+        self.loadTime = Date()
+        self.isReady = true
+        NSLog("[AppOpen] loaded")
+        if self.allowShow && !self.blocked {
+          self.show()
         }
       } catch {
-        await MainActor.run {
-          self.loading = false
-          NSLog("[AppOpen] failed: %@", error.localizedDescription)
-          DispatchQueue.main.asyncAfter(deadline: .now() + 8) { self.load() }
-        }
+        self.loading = false
+        NSLog("[AppOpen] failed: %@", error.localizedDescription)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { self.load() }
       }
     }
   }
 
   func show() {
-    if muted || showing { return }
+    if blocked || showing || presenting { return }
     guard let ad else {
       load()
       return
@@ -140,38 +179,50 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
       load()
       return
     }
+    guard let presenter = makePresenter() else {
+      NSLog("[AppOpen] no scene/window yet")
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self.show() }
+      return
+    }
+    presenting = true
+    NSLog("[AppOpen] presenting from overlay %@", String(describing: type(of: presenter)))
+    DispatchQueue.main.async {
+      ad.present(from: presenter)
+    }
+  }
+
+  private func makePresenter() -> UIViewController? {
+    let windowScene =
+      scene
+      ?? UIApplication.shared.connectedScenes
+        .compactMap { $0 as? UIWindowScene }
+        .first(where: { $0.activationState == .foregroundActive })
+    guard let windowScene else { return nil }
+
+    let overlay = UIWindow(windowScene: windowScene)
+    overlay.backgroundColor = .clear
+    overlay.windowLevel = UIWindow.Level.alert + 1
+    overlay.frame = windowScene.coordinateSpace.bounds
+    let host = UIViewController()
+    host.view.backgroundColor = .clear
+    overlay.rootViewController = host
+    overlay.makeKeyAndVisible()
+    hostWindow = overlay
+    return host
+  }
+
+  private func teardownHost() {
+    presenting = false
+    showing = false
+    hostWindow?.isHidden = true
+    hostWindow = nil
+    window?.makeKeyAndVisible()
+  }
+
+  func adWillPresentFullScreenContent(_ ad: FullScreenPresentingAd) {
+    presenting = false
     showing = true
-    let presenter = topViewController()
-    NSLog(
-      "[AppOpen] presenting from %@",
-      presenter.map { String(describing: type(of: $0)) } ?? "nil (SDK scene)"
-    )
-    // Google's UIScene sample presents from nil so AdMob finds the active scene.
-    ad.present(from: nil)
-  }
-
-  private func topViewController() -> UIViewController? {
-    var controller = resolvedWindow()?.rootViewController
-    while let presented = controller?.presentedViewController {
-      controller = presented
-    }
-    return controller
-  }
-
-  private func resolvedWindow() -> UIWindow? {
-    if let window, window.rootViewController != nil { return window }
-    for scene in UIApplication.shared.connectedScenes {
-      guard let windowScene = scene as? UIWindowScene,
-            scene.activationState == .foregroundActive else { continue }
-      if let flutter = windowScene.windows.first(where: {
-        $0.rootViewController is FlutterViewController
-      }) {
-        return flutter
-      }
-      if let key = windowScene.keyWindow { return key }
-      if let first = windowScene.windows.first { return first }
-    }
-    return window
+    NSLog("[AppOpen] will present")
   }
 
   func adDidRecordImpression(_ ad: FullScreenPresentingAd) {
@@ -179,7 +230,8 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
   }
 
   func adDidDismissFullScreenContent(_ ad: FullScreenPresentingAd) {
-    showing = false
+    NSLog("[AppOpen] dismissed")
+    teardownHost()
     self.ad = nil
     isReady = false
     load()
@@ -190,7 +242,7 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
     didFailToPresentFullScreenContentWithError error: Error
   ) {
     NSLog("[AppOpen] show failed: %@", error.localizedDescription)
-    showing = false
+    teardownHost()
     self.ad = nil
     isReady = false
     load()
