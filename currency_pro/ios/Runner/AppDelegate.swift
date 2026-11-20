@@ -4,27 +4,48 @@ import UIKit
 import google_mobile_ads
 
 enum AdsTracking {
+  private static var asked = false
+  private static var status: Int?
+  private static var waiters: [(Int) -> Void] = []
+
   static func request(_ completion: @escaping (Int) -> Void) {
     DispatchQueue.main.async {
-      askWhenActive(0, completion)
+      if let status {
+        completion(status)
+        return
+      }
+      waiters.append(completion)
+      guard !asked else { return }
+      asked = true
+      askWhenActive(0)
     }
   }
 
-  /// Apple swallows the ATT prompt unless `applicationState == .active`.
-  private static func askWhenActive(_ tries: Int, _ completion: @escaping (Int) -> Void) {
-    if UIApplication.shared.applicationState != .active && tries < 40 {
+  /// Apple swallows the ATT prompt unless the scene is already active.
+  private static func askWhenActive(_ tries: Int) {
+    let active = UIApplication.shared.connectedScenes.contains {
+      $0.activationState == .foregroundActive
+    }
+    if !active && tries < 40 {
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-        askWhenActive(tries + 1, completion)
+        askWhenActive(tries + 1)
       }
       return
     }
     if #available(iOS 14, *) {
-      ATTrackingManager.requestTrackingAuthorization { status in
-        completion(Int(status.rawValue))
+      ATTrackingManager.requestTrackingAuthorization { value in
+        finish(Int(value.rawValue))
       }
     } else {
-      completion(3)
+      finish(3)
     }
+  }
+
+  private static func finish(_ value: Int) {
+    status = value
+    let callbacks = waiters
+    waiters.removeAll()
+    callbacks.forEach { $0(value) }
   }
 }
 
@@ -79,12 +100,25 @@ enum AdsTracking {
       name: "com.theoccess.currencypro/ads",
       binaryMessenger: messenger
     ).setMethodCallHandler { call, result in
-      guard call.method == "requestTracking" else {
+      switch call.method {
+      case "requestTracking":
+        AdsTracking.request { status in
+          result(status)
+        }
+      case "prepareAppOpen":
+        NativeAppOpenAd.shared.startIfNeeded()
+        result(nil)
+      case "isAppOpenReady":
+        result(NativeAppOpenAd.shared.isReady)
+      case "showAppOpen":
+        NativeAppOpenAd.shared.enableAndShow()
+        result(nil)
+      case "setAdsMuted":
+        let muted = (call.arguments as? Bool) ?? false
+        NativeAppOpenAd.shared.muted = muted
+        result(nil)
+      default:
         result(FlutterMethodNotImplemented)
-        return
-      }
-      AdsTracking.request { status in
-        result(status)
       }
     }
   }

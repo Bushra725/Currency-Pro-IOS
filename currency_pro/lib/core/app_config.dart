@@ -8,9 +8,9 @@ class AppConfig {
   const AppConfig._();
 
   static const String appName = 'CurrencyPro';
-  static const String appVersion = '1.6.20';
+  static const String appVersion = '1.6.21';
   /// Play `versionCode` / iOS build number. Must match pubspec `+`.
-  static const int buildNumber = 190;
+  static const int buildNumber = 191;
   static const String supportEmail = 'app@theoccess.com';
   static const String githubRepo = 'https://github.com/theoccess/currency-pro';
   static const String privacyPolicyUrl =

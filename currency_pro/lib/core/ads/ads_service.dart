@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
@@ -83,6 +84,7 @@ class AdsService extends ChangeNotifier {
     } else {
       _reloadAfterUnmute();
     }
+    unawaited(_syncIosMuted());
     notifyListeners();
   }
 
@@ -170,6 +172,18 @@ class AdsService extends ChangeNotifier {
       _forceSample || !kReleaseMode || StoreEnvironment.isTester;
 
   static bool get _android => defaultTargetPlatform == TargetPlatform.android;
+
+  static const MethodChannel _iosChannel =
+      MethodChannel('com.theoccess.currencypro/ads');
+
+  Future<void> _syncIosMuted() async {
+    if (_android) return;
+    try {
+      await _iosChannel.invokeMethod<void>('setAdsMuted', adsMuted);
+    } catch (e) {
+      debugPrint('iOS ads mute sync failed: $e');
+    }
+  }
 
   static String get bannerAdUnitId {
     if (_useSampleAds) return AppConfig.testBannerAdUnitId;
@@ -292,6 +306,7 @@ class AdsService extends ChangeNotifier {
     }
     _sdkReady = true;
     notifyListeners();
+    unawaited(_syncIosMuted());
     unawaited(loadInterstitial());
     unawaited(loadAppOpen());
     final int? pending = _pendingBannerWidth;
@@ -308,6 +323,23 @@ class AdsService extends ChangeNotifier {
     if (_appOpen != null) return;
     if (!_sdkReady) {
       await initialize();
+    }
+    if (!_android) {
+      try {
+        await _iosChannel.invokeMethod<void>('prepareAppOpen');
+      } catch (e) {
+        debugPrint('iOS app open prepare failed: $e');
+      }
+      final DateTime iosDeadline = DateTime.now().add(timeout);
+      while (DateTime.now().isBefore(iosDeadline)) {
+        try {
+          final bool ready =
+              await _iosChannel.invokeMethod<bool>('isAppOpenReady') ?? false;
+          if (ready) return;
+        } catch (_) {}
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+      }
+      return;
     }
     unawaited(loadAppOpen());
     final DateTime deadline = DateTime.now().add(timeout);
@@ -337,6 +369,14 @@ class AdsService extends ChangeNotifier {
     if (_coldStartOffered) return;
     _coldStartOffered = true;
     if (adsMuted || !appOpenAdsEnabled) return;
+    if (!_android) {
+      try {
+        await _iosChannel.invokeMethod<void>('showAppOpen');
+      } catch (e) {
+        debugPrint('iOS app open show failed: $e');
+      }
+      return;
+    }
     _pendingAppOpenShow = true;
     if (_appOpen == null) {
       // Splash already waited for a load. Don't hold it another 12s.
@@ -362,6 +402,7 @@ class AdsService extends ChangeNotifier {
   }
 
   void _onNativeAppState(AppState state) {
+    if (!_android) return;
     if (state == AppState.background) {
       _seenAppBackground = true;
       markBackgrounded();
@@ -631,6 +672,14 @@ class AdsService extends ChangeNotifier {
 
   Future<void> loadAppOpen() async {
     if (!isSupported || adsMuted || !appOpenAdsEnabled) return;
+    if (!_android) {
+      try {
+        await _iosChannel.invokeMethod<void>('prepareAppOpen');
+      } catch (e) {
+        debugPrint('iOS app open load failed: $e');
+      }
+      return;
+    }
     if (!_sdkReady) return;
     if (_appOpen != null) return;
     if (_loadingAppOpen) return;
