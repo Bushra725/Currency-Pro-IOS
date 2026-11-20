@@ -47,7 +47,10 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
     #if DEBUG
     return sampleUnitId
     #else
-    return liveUnitId
+    // TestFlight and Xcode-installed builds have a sandbox receipt.
+    // Live units rarely fill before the app is on the App Store.
+    let sandbox = Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt"
+    return sandbox ? sampleUnitId : liveUnitId
     #endif
   }
 
@@ -67,14 +70,18 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
   func startIfNeeded() {
     guard !started else { return }
     started = true
-    AdsTracking.request { _ in
+    AdsTracking.request { status in
+      NSLog("[AppOpen] ATT status %d, starting SDK", status)
       MobileAds.shared.start { _ in
+        NSLog("[AppOpen] SDK started")
         self.load()
       }
     }
   }
 
   func enableAndShow() {
+    NSLog("[AppOpen] enableAndShow muted=%d hasAd=%d loading=%d showing=%d",
+          muted ? 1 : 0, ad != nil ? 1 : 0, loading ? 1 : 0, showing ? 1 : 0)
     allowShow = true
     startIfNeeded()
     if muted { return }
@@ -86,12 +93,12 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
     loading = true
     isReady = false
     let id = unitId
-    NSLog("Native app open loading %@", id)
+    NSLog("[AppOpen] loading %@", id)
     AppOpenAd.load(withAdUnitID: id, request: Request()) { [weak self] ad, error in
       guard let self else { return }
       self.loading = false
       if let error {
-        NSLog("Native app open failed: %@", error.localizedDescription)
+        NSLog("[AppOpen] failed: %@", error.localizedDescription)
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) { self.load() }
         return
       }
@@ -99,7 +106,7 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
       self.ad?.fullScreenContentDelegate = self
       self.loadTime = Date()
       self.isReady = true
-      NSLog("Native app open loaded")
+      NSLog("[AppOpen] loaded")
       if self.allowShow && !self.muted {
         self.show()
       }
@@ -119,11 +126,12 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
       return
     }
     guard let presenter = topViewController() else {
-      NSLog("Native app open: no view controller yet")
+      NSLog("[AppOpen] no view controller yet")
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self.show() }
       return
     }
     showing = true
+    NSLog("[AppOpen] presenting from %@", String(describing: type(of: presenter)))
     ad.present(from: presenter)
   }
 
@@ -136,7 +144,7 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
   }
 
   func adDidRecordImpression(_ ad: FullScreenPresentingAd) {
-    NSLog("Native app open showed")
+    NSLog("[AppOpen] showed")
   }
 
   func adDidDismissFullScreenContent(_ ad: FullScreenPresentingAd) {
@@ -150,7 +158,7 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
     _ ad: FullScreenPresentingAd,
     didFailToPresentFullScreenContentWithError error: Error
   ) {
-    NSLog("Native app open show failed: %@", error.localizedDescription)
+    NSLog("[AppOpen] show failed: %@", error.localizedDescription)
     showing = false
     self.ad = nil
     isReady = false
