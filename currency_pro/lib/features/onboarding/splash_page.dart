@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/ads/ads_service.dart';
-import '../../core/ads/ios_tracking.dart';
 import '../../core/analytics/app_analytics.dart';
 import '../../core/app_config.dart';
 import '../../core/theme/app_palette.dart';
@@ -87,24 +86,21 @@ class _SplashPageState extends State<SplashPage>
     });
   }
 
-  /// Keep splash up until the app-open ad is ready, then show the ad
-  /// before revealing the converter so there is no delay after splash.
+  /// Hold splash while ATT + AdMob start and the app-open ad loads.
+  /// The ad is shown on the frame after splash is dismissed — presenting
+  /// it over the splash UIViewController fails on iOS.
   Future<void> _finishWhenAdReady() async {
     if (!mounted) return;
     final AdsService ads = context.read<AdsService>();
-    unawaited(IosTracking.request());
-    unawaited(ads.initialize());
     final Duration adWait = defaultTargetPlatform == TargetPlatform.iOS
-        ? const Duration(seconds: 8)
+        ? const Duration(seconds: 10)
         : const Duration(seconds: 6);
     await Future.wait<void>(<Future<void>>[
       Future<void>.delayed(const Duration(milliseconds: 1850)),
-      ads.waitUntilAppOpenReady(adWait),
+      ads.initialize(),
     ]);
     if (!mounted) return;
-    try {
-      await ads.presentColdStartAppOpen();
-    } catch (_) {}
+    await ads.waitUntilAppOpenReady(adWait);
     if (mounted) widget.onFinished();
   }
 

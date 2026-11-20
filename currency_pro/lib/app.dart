@@ -271,9 +271,17 @@ class _CurrencyProAppState extends State<CurrencyProApp>
                       child: _showSplash
                           ? SplashPage(
                               onFinished: () {
-                                if (mounted) {
-                                  setState(() => _showSplash = false);
-                                }
+                                if (!mounted) return;
+                                setState(() => _showSplash = false);
+                                WidgetsBinding.instance
+                                    .addPostFrameCallback((_) {
+                                  if (!mounted) return;
+                                  unawaited(
+                                    context
+                                        .read<AdsService>()
+                                        .presentColdStartAppOpen(),
+                                  );
+                                });
                               },
                             )
                           : OnboardingPage(

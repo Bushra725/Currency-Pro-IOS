@@ -6,13 +6,24 @@ import google_mobile_ads
 enum AdsTracking {
   static func request(_ completion: @escaping (Int) -> Void) {
     DispatchQueue.main.async {
-      if #available(iOS 14, *) {
-        ATTrackingManager.requestTrackingAuthorization { status in
-          completion(Int(status.rawValue))
-        }
-      } else {
-        completion(3)
+      askWhenActive(0, completion)
+    }
+  }
+
+  /// Apple swallows the ATT prompt unless `applicationState == .active`.
+  private static func askWhenActive(_ tries: Int, _ completion: @escaping (Int) -> Void) {
+    if UIApplication.shared.applicationState != .active && tries < 40 {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+        askWhenActive(tries + 1, completion)
       }
+      return
+    }
+    if #available(iOS 14, *) {
+      ATTrackingManager.requestTrackingAuthorization { status in
+        completion(Int(status.rawValue))
+      }
+    } else {
+      completion(3)
     }
   }
 }

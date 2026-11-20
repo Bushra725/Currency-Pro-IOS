@@ -39,6 +39,7 @@ class AdsService extends ChangeNotifier {
   bool _loadingAppOpen = false;
   bool _showingFullscreen = false;
   bool _initialized = false;
+  Future<void>? _initFuture;
   bool _failed = false;
   bool _enabled = false;
   int _featureExits = 0;
@@ -257,23 +258,25 @@ class AdsService extends ChangeNotifier {
   }
 
   Future<void> initialize() async {
-    if (_initialized || !isSupported) return;
-    if (!adsMasterEnabled) return;
+    if (!isSupported || !adsMasterEnabled) return;
+    if (_sdkReady) return;
+    final Future<void>? inFlight = _initFuture;
+    if (inFlight != null) return inFlight;
+    final Future<void> started = _doInitialize();
+    _initFuture = started;
+    await started;
+  }
+
+  Future<void> _doInitialize() async {
     _initialized = true;
     try {
-      // Do not wait for ATT. Apple only shows the prompt on an active
-      // UI, and blocking here delayed iOS app-open past splash.
-      if (_android) {
-        await IosTracking.request();
-      } else {
-        unawaited(IosTracking.request());
-      }
+      // GADDelayAppMeasurementInit is true on iOS. AdMob will not fill
+      // app-open / interstitial until ATT has been answered.
+      await IosTracking.request();
       await _requestConsent();
       try {
         await ConsentInformation.instance.canRequestAds();
       } catch (_) {}
-      // Test-device IDs must be registered before SDK init, otherwise
-      // production units return Error 3 (no fill) on a sideloaded APK.
       await MobileAds.instance.updateRequestConfiguration(
         RequestConfiguration(
           testDeviceIds: AppConfig.adMobTestDeviceIds,
@@ -303,11 +306,10 @@ class AdsService extends ChangeNotifier {
   Future<void> waitUntilAppOpenReady(Duration timeout) async {
     if (!isSupported || adsMuted || !appOpenAdsEnabled) return;
     if (_appOpen != null) return;
-    if (!_initialized) {
-      unawaited(initialize());
-    } else {
-      unawaited(loadAppOpen());
+    if (!_sdkReady) {
+      await initialize();
     }
+    unawaited(loadAppOpen());
     final DateTime deadline = DateTime.now().add(timeout);
     while (DateTime.now().isBefore(deadline)) {
       if (_appOpen != null) return;
@@ -527,6 +529,7 @@ class AdsService extends ChangeNotifier {
     if (!isSupported || adsMuted || !interstitialAdsEnabled) {
       return;
     }
+    if (!_sdkReady) return;
     if (_loadingInterstitial || _interstitial != null) return;
     _loadingInterstitial = true;
 
@@ -628,6 +631,7 @@ class AdsService extends ChangeNotifier {
 
   Future<void> loadAppOpen() async {
     if (!isSupported || adsMuted || !appOpenAdsEnabled) return;
+    if (!_sdkReady) return;
     if (_appOpen != null) return;
     if (_loadingAppOpen) return;
     _loadingAppOpen = true;
@@ -735,6 +739,9 @@ class AdsService extends ChangeNotifier {
     _pendingAppOpenShow = false;
     _backgroundedAt = null;
     await _waitUntilUiActive();
+    if (!_android) {
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+    }
     await _presentAppOpen(ad);
     _appOpenShowLock = false;
   }
