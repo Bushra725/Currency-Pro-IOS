@@ -47,13 +47,15 @@ Future<void> main() async {
   await remoteConfig.load();
   final RatesRepository repository = RatesRepository(prefs: prefs);
   final AdsService ads = AdsService(prefs, remote: remoteConfig);
-  // Kick AdMob off before premium / haptics / notifications so the
-  // app-open ad is already loading while the splash is on screen.
-  unawaited(ads.initialize());
   final PremiumController premium = PremiumController(prefs);
   await premium.start();
   ads.setPremium(premium.isPremium);
   premium.addListener(() => ads.setPremium(premium.isPremium));
+  // Android can start AdMob here. iOS plugins are not registered until
+  // runApp, and ATT must be asked on an active screen — splash does both.
+  if (defaultTargetPlatform == TargetPlatform.android) {
+    unawaited(ads.initialize());
+  }
   try {
     await Haptics.warmup();
   } catch (e) {

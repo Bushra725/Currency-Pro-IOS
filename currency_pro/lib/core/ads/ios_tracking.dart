@@ -11,10 +11,15 @@ class IosTracking {
   static const MethodChannel _channel =
       MethodChannel('com.theoccess.currencypro/ads');
 
+  static bool _asked = false;
+
   static Future<void> request() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
+    if (_asked) return;
+    _asked = true;
     try {
-      await Future<void>.delayed(const Duration(milliseconds: 400));
+      // Apple ignores the prompt unless the app is already active.
+      await Future<void>.delayed(const Duration(milliseconds: 600));
       await _channel
           .invokeMethod<int>('requestTracking')
           .timeout(const Duration(seconds: 8));

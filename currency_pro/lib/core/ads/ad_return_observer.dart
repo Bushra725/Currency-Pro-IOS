@@ -29,7 +29,7 @@ class AdReturnObserver extends NavigatorObserver {
     if (previousRoute == null) return;
     if (route is! PageRoute) return;
     final String? name = route.settings.name;
-    if (name == null || name == '/') return;
+    if (name == '/') return;
     _trigger();
   }
 

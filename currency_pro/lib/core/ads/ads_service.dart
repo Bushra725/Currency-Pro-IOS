@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 import '../analytics/adjust_analytics.dart';
 import '../analytics/app_analytics.dart';
 import '../app_config.dart';
 import '../remote/remote_config_service.dart';
+import '../utils/store_environment.dart';
 import '../../data/services/prefs_service.dart';
 import 'ios_tracking.dart';
 
@@ -161,9 +163,10 @@ class AdsService extends ChangeNotifier {
   /// keep the slots filled. Live units are always tried first.
   static bool _forceSample = false;
 
-  /// Sideloaded debug builds rarely fill live units. Google sample ads keep
-  /// app-open and interstitial working on tester devices.
-  static bool get _useSampleAds => _forceSample || !kReleaseMode;
+  /// Live units often no-fill on Xcode / TestFlight. Google sample ads keep
+  /// app-open and interstitial working until the app is on the store.
+  static bool get _useSampleAds =>
+      _forceSample || !kReleaseMode || StoreEnvironment.isTester;
 
   static bool get _android => defaultTargetPlatform == TargetPlatform.android;
 
@@ -258,9 +261,13 @@ class AdsService extends ChangeNotifier {
     if (!adsMasterEnabled) return;
     _initialized = true;
     try {
-      // iOS 14+ rejects ads until ATT has been answered *while the app is
-      // active*. Measurement is delayed in Info.plist until this returns.
-      await IosTracking.request();
+      // Do not wait for ATT. Apple only shows the prompt on an active
+      // UI, and blocking here delayed iOS app-open past splash.
+      if (_android) {
+        await IosTracking.request();
+      } else {
+        unawaited(IosTracking.request());
+      }
       await _requestConsent();
       try {
         await ConsentInformation.instance.canRequestAds();
@@ -305,7 +312,7 @@ class AdsService extends ChangeNotifier {
     while (DateTime.now().isBefore(deadline)) {
       if (_appOpen != null) return;
       final Completer<AppOpenAd?>? ready = _appOpenReady;
-      if (ready != null) {
+      if (ready != null && !ready.isCompleted) {
         final Duration left = deadline.difference(DateTime.now());
         if (left.isNegative) return;
         try {
@@ -313,7 +320,8 @@ class AdsService extends ChangeNotifier {
         } on TimeoutException {
           return;
         }
-        return;
+        if (_appOpen != null) return;
+        continue;
       }
       await Future<void>.delayed(const Duration(milliseconds: 40));
     }
@@ -369,11 +377,19 @@ class AdsService extends ChangeNotifier {
   bool get _showBlocked => adsMuted || _showingFullscreen;
 
   Future<void> _requestConsent() async {
-    if (!kReleaseMode) {
-      // Google sample ads on a sideloaded APK do not need UMP. Waiting here
-      // delayed app-open past the first resume.
+    if (!kReleaseMode || StoreEnvironment.isTester) {
+      // Google sample ads on Xcode / TestFlight do not need UMP. Waiting
+      // here delayed iOS app-open past splash.
       return;
     }
+    if (!_android) {
+      unawaited(_requestConsentForm());
+      return;
+    }
+    await _requestConsentForm();
+  }
+
+  Future<void> _requestConsentForm() async {
     try {
       final Completer<void> done = Completer<void>();
       ConsentInformation.instance.requestConsentInfoUpdate(
@@ -718,20 +734,31 @@ class AdsService extends ChangeNotifier {
     }
     _pendingAppOpenShow = false;
     _backgroundedAt = null;
+    await _waitUntilUiActive();
     await _presentAppOpen(ad);
     _appOpenShowLock = false;
+  }
+
+  Future<void> _waitUntilUiActive() async {
+    if (_android) return;
+    for (int i = 0; i < 25; i++) {
+      final AppLifecycleState? state =
+          WidgetsBinding.instance.lifecycleState;
+      if (state == null || state == AppLifecycleState.resumed) return;
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+    }
   }
 
   Future<void> _presentAppOpen(AppOpenAd ad) async {
     if (_showingFullscreen) return;
     _showingFullscreen = true;
-    _lastAppOpenAt = DateTime.now();
-    _lastFullscreenAt = _lastAppOpenAt;
     _appOpen = null;
 
     ad.fullScreenContentCallback = FullScreenContentCallback<AppOpenAd>(
       onAdShowedFullScreenContent: (AppOpenAd ad) {
         debugPrint('App open showed');
+        _lastAppOpenAt = DateTime.now();
+        _lastFullscreenAt = _lastAppOpenAt;
         AppAnalytics.adImpression(format: 'app_open', adUnitId: ad.adUnitId);
       },
       onAdDismissedFullScreenContent: (AppOpenAd ad) {
@@ -743,6 +770,7 @@ class AdsService extends ChangeNotifier {
         debugPrint('App open show failed: $error');
         ad.dispose();
         _showingFullscreen = false;
+        _pendingAppOpenShow = true;
         loadAppOpen();
       },
     );
@@ -753,6 +781,7 @@ class AdsService extends ChangeNotifier {
       debugPrint('App open show threw: $e');
       ad.dispose();
       _showingFullscreen = false;
+      _pendingAppOpenShow = true;
       loadAppOpen();
     }
   }
@@ -840,12 +869,13 @@ class AdsService extends ChangeNotifier {
       return;
     }
 
+    await _waitUntilUiActive();
     _showingFullscreen = true;
-    _lastFullscreenAt = DateTime.now();
     _interstitial = null;
 
     ad.fullScreenContentCallback = FullScreenContentCallback<InterstitialAd>(
       onAdShowedFullScreenContent: (InterstitialAd ad) {
+        _lastFullscreenAt = DateTime.now();
         AppAnalytics.adImpression(
           format: 'interstitial',
           adUnitId: ad.adUnitId,
@@ -881,13 +911,14 @@ class AdsService extends ChangeNotifier {
       return;
     }
 
+    await _waitUntilUiActive();
     _showingFullscreen = true;
-    _lastFullscreenAt = DateTime.now();
     _rewardedInterstitial = null;
 
     ad.fullScreenContentCallback =
         FullScreenContentCallback<RewardedInterstitialAd>(
       onAdShowedFullScreenContent: (RewardedInterstitialAd ad) {
+        _lastFullscreenAt = DateTime.now();
         AppAnalytics.adImpression(
           format: 'rewarded_interstitial',
           adUnitId: ad.adUnitId,

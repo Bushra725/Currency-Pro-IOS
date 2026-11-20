@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/ads/ads_service.dart';
+import '../../core/ads/ios_tracking.dart';
 import '../../core/analytics/app_analytics.dart';
 import '../../core/app_config.dart';
 import '../../core/theme/app_palette.dart';
@@ -90,9 +92,14 @@ class _SplashPageState extends State<SplashPage>
   Future<void> _finishWhenAdReady() async {
     if (!mounted) return;
     final AdsService ads = context.read<AdsService>();
+    unawaited(IosTracking.request());
+    unawaited(ads.initialize());
+    final Duration adWait = defaultTargetPlatform == TargetPlatform.iOS
+        ? const Duration(seconds: 8)
+        : const Duration(seconds: 6);
     await Future.wait<void>(<Future<void>>[
       Future<void>.delayed(const Duration(milliseconds: 1850)),
-      ads.waitUntilAppOpenReady(const Duration(seconds: 6)),
+      ads.waitUntilAppOpenReady(adWait),
     ]);
     if (!mounted) return;
     try {
