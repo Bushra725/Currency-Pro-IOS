@@ -84,6 +84,16 @@
       <StoreKitConfigurationFileReference
          identifier = "../Runner/CurrencyPro.storekit">
       </StoreKitConfigurationFileReference>
+      <CommandLineArguments>
+         <CommandLineArgument
+            argument = "-FIRDebugEnabled"
+            isEnabled = "YES">
+         </CommandLineArgument>
+         <CommandLineArgument
+            argument = "-FIRAnalyticsDebugEnabled"
+            isEnabled = "YES">
+         </CommandLineArgument>
+      </CommandLineArguments>
       <BuildableProductRunnable>
          runnableDebuggingMode = "0">
          <BuildableReference

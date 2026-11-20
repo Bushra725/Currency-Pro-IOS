@@ -179,16 +179,46 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
       load()
       return
     }
-    guard let presenter = makePresenter() else {
-      NSLog("[AppOpen] no scene/window yet")
+    guard let presenter = topViewController() else {
+      NSLog("[AppOpen] no view controller yet, retrying")
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self.show() }
       return
     }
-    presenting = true
-    NSLog("[AppOpen] presenting from overlay %@", String(describing: type(of: presenter)))
-    DispatchQueue.main.async {
-      ad.present(from: presenter)
+    if presenter.isBeingDismissed || presenter.isBeingPresented {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self.show() }
+      return
     }
+    showing = true
+    NSLog("[AppOpen] presenting from %@", String(describing: type(of: presenter)))
+    ad.present(from: presenter)
+    // Safety: if the SDK never calls back, don't block future shows forever.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+      if self.showing && self.ad === ad && !self.isReady { return }
+      if self.showing && self.ad === ad {
+        NSLog("[AppOpen] no present callback after 5s, resetting")
+        self.showing = false
+      }
+    }
+  }
+
+  private func topViewController() -> UIViewController? {
+    var controller = window?.rootViewController
+    if controller == nil {
+      let windowScene =
+        scene
+        ?? UIApplication.shared.connectedScenes
+          .compactMap { $0 as? UIWindowScene }
+          .first(where: { $0.activationState == .foregroundActive })
+      controller =
+        windowScene?.windows.first(where: { $0.rootViewController is FlutterViewController })?
+        .rootViewController
+        ?? windowScene?.keyWindow?.rootViewController
+        ?? windowScene?.windows.first?.rootViewController
+    }
+    while let presented = controller?.presentedViewController {
+      controller = presented
+    }
+    return controller
   }
 
   private func makePresenter() -> UIViewController? {
