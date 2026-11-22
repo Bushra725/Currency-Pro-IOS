@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../analytics/app_analytics.dart';
 import '../theme/app_palette.dart';
 
 /// One choice inside an [AppDropdown].
@@ -41,6 +42,7 @@ class AppDropdown<T> extends StatefulWidget {
     this.background,
     this.maxMenuHeight = 320,
     this.expand = false,
+    this.analyticsId,
   });
 
   final T value;
@@ -55,6 +57,9 @@ class AppDropdown<T> extends StatefulWidget {
   /// When true the button fills its parent's width instead of hugging the
   /// label. Useful inside a sized container such as a form row.
   final bool expand;
+
+  /// Optional `button_tap` id. Defaults to `dropdown_select`.
+  final String? analyticsId;
 
   @override
   State<AppDropdown<T>> createState() => _AppDropdownState<T>();
@@ -107,6 +112,7 @@ class _AppDropdownState<T> extends State<AppDropdown<T>> {
 
     final T? picked = await showMenu<T>(
       context: context,
+      routeSettings: const RouteSettings(name: 'dropdown_menu'),
       position: position,
       color: p.surfaceHigh,
       elevation: 8,
@@ -155,7 +161,13 @@ class _AppDropdownState<T> extends State<AppDropdown<T>> {
     if (!mounted) return;
     setState(() => _open = false);
     // A null result means the menu was dismissed — leave the value alone.
-    if (picked != null && picked != widget.value) widget.onChanged(picked);
+    if (picked != null && picked != widget.value) {
+      AppAnalytics.tap(
+        widget.analyticsId ?? 'dropdown_select',
+        <String, Object>{'value': '$picked'},
+      );
+      widget.onChanged(picked);
+    }
   }
 
   /// Closed-button width of the longest face, so picking "g" does not

@@ -15,6 +15,7 @@ enum PremiumNotice {
   nothing,
   failed,
   storeUnavailable,
+  productNotFound,
   cancelPreviousInStore,
 }
 
@@ -38,6 +39,14 @@ class PremiumController extends ChangeNotifier {
   Map<String, String> prices = <String, String>{};
   DateTime? testerLifetimeEndsAt;
   Timer? _testerExpiry;
+  Timer? _pendingTimeout;
+  bool catalogFromStore = false;
+
+  /// What the real store reported (null in tests with a fake store).
+  StoreDiagnostics? get diagnostics {
+    final PremiumBilling billing = _billing;
+    return billing is StorePremiumBilling ? billing.diagnostics : null;
+  }
 
   bool get isLifetime =>
       activeProductId == AppConfig.premiumLifetimeId && isPremium;
@@ -52,21 +61,31 @@ class PremiumController extends ChangeNotifier {
     return minutes < 0 ? 0 : minutes + 1;
   }
 
-  Future<void> start() async {
+  Future<void> start({bool queryStore = true}) async {
     await StoreEnvironment.resolve();
     isPremium = _prefs.getBool(PrefsService.kPremium) ?? false;
     activeProductId = _prefs.getString(PrefsService.kPremiumProductId);
     _readTesterExpiry();
     notifyListeners();
     await expireTesterLifetimeIfNeeded();
-    await reloadCatalog();
+    if (queryStore) {
+      await reloadCatalog();
+      unawaited(refreshFromStore());
+    }
     notifyListeners();
-    unawaited(refreshFromStore());
+  }
+
+  /// Loads Play / App Store products after [runApp], when the billing
+  /// plugin has an Activity.
+  Future<void> connectStore() async {
+    await reloadCatalog();
+    await refreshFromStore();
   }
 
   Future<void> reloadCatalog() async {
     try {
       final Map<String, String> store = await _billing.loadPrices();
+      catalogFromStore = store.isNotEmpty;
       prices = <String, String>{
         ...AppConfig.premiumFallbackPrices,
         ...store,
@@ -75,6 +94,7 @@ class PremiumController extends ChangeNotifier {
           prices[AppConfig.premiumYearlyId] ??
           prices[AppConfig.premiumMonthlyId];
     } catch (_) {
+      catalogFromStore = false;
       prices = Map<String, String>.from(AppConfig.premiumFallbackPrices);
       storePrice = prices[AppConfig.premiumLifetimeId];
     }
@@ -115,17 +135,30 @@ class PremiumController extends ChangeNotifier {
     final bool started;
     try {
       started = await _billing.buy(sku);
-    } catch (_) {
+    } catch (e) {
       busy = false;
       notice = PremiumNotice.failed;
+      AppAnalytics.purchaseFailed(productId: sku, reason: 'exception');
       notifyListeners();
       return;
     }
-    if (!started && !isPremium) {
-      busy = false;
-      notice = PremiumNotice.storeUnavailable;
-      notifyListeners();
+    if (started) {
+      AppAnalytics.purchaseStarted(productId: sku);
+      return;
     }
+    // The store sheet never opened, so nothing will arrive on the purchase
+    // stream. Always release the buttons, also when upgrading an existing
+    // plan (previously `busy` stayed true forever in that case).
+    busy = false;
+    final String reason = diagnostics?.lastBuyFailure ?? 'store_unavailable';
+    notice = switch (reason) {
+      'product_not_found' => PremiumNotice.productNotFound,
+      'billing_unavailable' => PremiumNotice.storeUnavailable,
+      'store_unavailable' => PremiumNotice.storeUnavailable,
+      _ => PremiumNotice.failed,
+    };
+    AppAnalytics.purchaseFailed(productId: sku, reason: reason);
+    notifyListeners();
   }
 
   Future<void> restore() async {
@@ -153,6 +186,10 @@ class PremiumController extends ChangeNotifier {
   }
 
   void _onUpdate(PremiumUpdate update) {
+    if (update.kind != PremiumUpdateKind.pending) {
+      _pendingTimeout?.cancel();
+      _pendingTimeout = null;
+    }
     switch (update.kind) {
       case PremiumUpdateKind.purchased:
         unawaited(_grant(
@@ -186,11 +223,27 @@ class PremiumController extends ChangeNotifier {
         busy = false;
       case PremiumUpdateKind.pending:
         busy = true;
+        // Slow payment methods (cash, carrier billing) can stay pending for
+        // a long time. Don't keep the buttons locked while we wait.
+        _pendingTimeout?.cancel();
+        _pendingTimeout = Timer(const Duration(seconds: 60), () {
+          if (!busy) return;
+          busy = false;
+          notifyListeners();
+        });
       case PremiumUpdateKind.failed:
         busy = false;
         notice = PremiumNotice.failed;
+        AppAnalytics.purchaseFailed(
+          productId: update.productId,
+          reason: diagnostics?.lastError ?? 'store_error',
+        );
       case PremiumUpdateKind.canceled:
         busy = false;
+        AppAnalytics.purchaseFailed(
+          productId: update.productId,
+          reason: 'user_canceled',
+        );
     }
     notifyListeners();
   }
@@ -283,6 +336,7 @@ class PremiumController extends ChangeNotifier {
   @override
   void dispose() {
     _testerExpiry?.cancel();
+    _pendingTimeout?.cancel();
     _subscription.cancel();
     _billing.dispose();
     super.dispose();

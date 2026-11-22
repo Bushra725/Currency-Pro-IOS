@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/l10n/l10n.dart';
+import '../../core/analytics/app_analytics.dart';
+import '../../core/analytics/screen_tracker.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/formatting.dart';
 import '../../core/widgets/app_drawer.dart';
@@ -47,6 +49,7 @@ class _WorldClockPageState extends State<WorldClockPage> {
 
     return Scaffold(
       drawer: const AppDrawer(current: Routes.clock),
+      onDrawerChanged: ScreenTracker.onDrawerChanged,
       appBar: RateAppBar(
         title: l10n.worldClock,
         showUpdated: false,
@@ -57,7 +60,10 @@ class _WorldClockPageState extends State<WorldClockPage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
             child: FilledButton.icon(
-              onPressed: _addCity,
+              onPressed: () {
+                AppAnalytics.tap('clock_add');
+                _addCity();
+              },
               icon: const Icon(Icons.add, size: 18),
               label: Text(l10n.addEditClocks),
               style: FilledButton.styleFrom(
@@ -136,7 +142,10 @@ class _WorldClockPageState extends State<WorldClockPage> {
                                   IconButton(
                                     icon: Icon(Icons.delete_outline,
                                         size: 18, color: p.textSecondary),
-                                    onPressed: () => clocks.remove(c.id),
+                                    onPressed: () {
+                                      AppAnalytics.tap('clock_remove');
+                                      clocks.remove(c.id);
+                                    },
                                   ),
                                   Icon(Icons.drag_handle,
                                       size: 18, color: p.textSecondary),
@@ -162,6 +171,7 @@ class _WorldClockPageState extends State<WorldClockPage> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      routeSettings: const RouteSettings(name: 'clock_picker'),
       builder: (BuildContext sheetContext) => StatefulBuilder(
         builder: (BuildContext context, StateSetter setSheet) {
           final AppPalette p = context.palette;
@@ -213,7 +223,10 @@ class _WorldClockPageState extends State<WorldClockPage> {
                         ),
                       ),
                       enabled: !added,
-                      onTap: () => Navigator.of(sheetContext).pop(c),
+                      onTap: () {
+                        AppAnalytics.tap('pick_city');
+                        Navigator.of(sheetContext).pop(c);
+                      },
                     );
                   },
                 ),

@@ -82,12 +82,16 @@ class _ScientificCalculatorPageState extends State<ScientificCalculatorPage> {
           IconButton(
             tooltip: l10n.history,
             icon: const Icon(Icons.history, size: 20),
-            onPressed: _showHistory,
+            onPressed: AppAnalytics.tapped(
+              'scientific_history',
+              _showHistory,
+            ),
           ),
           IconButton(
             tooltip: l10n.copyResult,
             icon: const Icon(Icons.copy, size: 19),
             onPressed: () async {
+              AppAnalytics.tap('scientific_copy');
               final String text =
                   _result.isNotEmpty ? _result : _expression;
               if (text.isEmpty) return;
@@ -403,6 +407,8 @@ class _ScientificCalculatorPageState extends State<ScientificCalculatorPage> {
         ),
       );
 
+  static final RegExp _digitKey = RegExp(r'^[0-9.]$');
+
   Widget _key(
     AppPalette p,
     String label,
@@ -423,7 +429,16 @@ class _ScientificCalculatorPageState extends State<ScientificCalculatorPage> {
                   : (small ? p.keyFaceAlt : p.keyFace)),
           borderRadius: BorderRadius.circular(10),
           child: InkWell(
-            onTap: onTap,
+            onTap: () {
+              // Digits are not logged: too many events, no insight.
+              if (!_digitKey.hasMatch(label)) {
+                AppAnalytics.tap(
+                  'scientific_key',
+                  <String, Object>{'key': label},
+                );
+              }
+              onTap();
+            },
             borderRadius: BorderRadius.circular(10),
             child: Center(
               child: Text(
@@ -445,6 +460,7 @@ class _ScientificCalculatorPageState extends State<ScientificCalculatorPage> {
   void _showHistory() {
     showModalBottomSheet<void>(
       context: context,
+      routeSettings: const RouteSettings(name: 'scientific_history'),
       builder: (BuildContext context) {
         final AppPalette p = context.palette;
         if (_history.isEmpty) {
@@ -471,6 +487,7 @@ class _ScientificCalculatorPageState extends State<ScientificCalculatorPage> {
               style: TextStyle(fontSize: 13, color: p.textPrimary),
             ),
             onTap: () {
+              AppAnalytics.tap('scientific_history_item');
               final String entry = _history[index];
               final int eq = entry.lastIndexOf(' = ');
               setState(() {

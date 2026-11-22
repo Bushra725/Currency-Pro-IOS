@@ -63,6 +63,47 @@ class Routes {
   static const String language = '/language';
   static const String about = '/about';
 
+  static const Map<String, String> _analyticsNames = <String, String>{
+    home: 'converter',
+    multi: 'multi_currency',
+    charts: 'trend_chart',
+    assets: 'metals',
+    rateList: 'rate_list',
+    simulation: 'simulation',
+    adjustment: 'rate_adjustment',
+    alerts: 'rate_alerts',
+    travel: 'travel_budget',
+    clock: 'world_clock',
+    tip: 'tip_calculator',
+    profile: 'currency_profile',
+    calculators: 'calculators',
+    scientific: 'scientific',
+    age: 'age',
+    dateDiff: 'date_diff',
+    discount: 'discount',
+    bmi: 'bmi',
+    loan: 'loan',
+    percentage: 'percentage',
+    converters: 'converters',
+    height: 'height',
+    numberBase: 'number_base',
+    premium: 'premium',
+    settings: 'settings',
+    theme: 'theme',
+    language: 'language',
+    about: 'about',
+  };
+
+  static String analyticsName(String? routeName) {
+    if (routeName == home || routeName == '/') return 'converter';
+    if (routeName == null || routeName.isEmpty) return 'unknown';
+    final String? mapped = _analyticsNames[routeName];
+    if (mapped != null) return mapped;
+    final String stripped =
+        routeName.startsWith('/') ? routeName.substring(1) : routeName;
+    return stripped.replaceAll('-', '_');
+  }
+
   static Widget _screen(String name, Widget child) =>
       AnalyticsPage(name: name, child: child);
 

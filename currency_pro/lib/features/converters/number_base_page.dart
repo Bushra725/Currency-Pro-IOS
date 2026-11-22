@@ -69,7 +69,10 @@ class _NumberBasePageState extends State<NumberBasePage> {
                         AppDropdownEntry<int>(value: 10, label: l10n.decimalBase),
                         AppDropdownEntry<int>(value: 16, label: l10n.hexBase),
                       ],
-                      onChanged: (int v) => setState(() => _inputBase = v),
+                      onChanged: (int v) {
+                        AppAnalytics.tap('number_base_input_base', <String, Object>{'value': '$v'});
+                        setState(() => _inputBase = v);
+                      },
                     ),
                   ],
                 ),
@@ -134,6 +137,7 @@ class _NumberBasePageState extends State<NumberBasePage> {
                   divisions: 34,
                   onChanged: (double v) =>
                       setState(() => _customBase = v.round()),
+                  onChangeEnd: (double value) => AppAnalytics.slid('number_base_custom_base', value),
                 ),
               ],
             ),

@@ -67,6 +67,12 @@
     </application>
 
     <queries>
+        <!-- Android 11+ hides the Play Store unless it is declared. Billing
+             then reports "not ready" and the paywall shows a store error. -->
+        <package android:name="com.android.vending" />
+        <intent>
+            <action android:name="com.android.vending.billing.InAppBillingService.BIND" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT" />
             <data android:mimeType="text/plain" />

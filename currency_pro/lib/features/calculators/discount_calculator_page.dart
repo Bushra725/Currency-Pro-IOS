@@ -90,6 +90,7 @@ class _DiscountCalculatorPageState extends State<DiscountCalculatorPage> {
                 const SizedBox(width: 8),
                 InkWell(
                   onTap: () async {
+                    AppAnalytics.tap('discount_pick_currency');
                     final Currency? picked =
                         await CurrencyPicker.show(context);
                     if (picked != null) {
@@ -255,6 +256,7 @@ class _DiscountCalculatorPageState extends State<DiscountCalculatorPage> {
             max: max,
             divisions: (max * 2).round(),
             onChanged: onChanged,
+            onChangeEnd: (double value) => AppAnalytics.slid('discount_percent_slider', value),
           ),
           if (presets != null)
             Wrap(
@@ -265,7 +267,10 @@ class _DiscountCalculatorPageState extends State<DiscountCalculatorPage> {
                         label: Text('${v % 1 == 0 ? v.toInt() : v}%'),
                         selected: value == v,
                         showCheckmark: false,
-                        onSelected: (_) => onChanged(v),
+                        onSelected: (_) {
+                          AppAnalytics.tap('discount_preset', <String, Object>{'value': '$v'});
+                          onChanged(v);
+                        },
                         labelStyle: TextStyle(
                           fontSize: 11,
                           color:

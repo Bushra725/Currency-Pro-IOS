@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/ads/native_ad_card.dart';
 import '../../core/analytics/app_analytics.dart';
+import '../../core/analytics/screen_tracker.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/formatting.dart';
@@ -73,6 +74,7 @@ class _RateListPageState extends State<RateListPage> {
 
     return Scaffold(
       drawer: const AppDrawer(current: Routes.rateList),
+      onDrawerChanged: ScreenTracker.onDrawerChanged,
       appBar: RateAppBar(
         title: l10n.rateList,
         actions: <Widget>[
@@ -83,8 +85,10 @@ class _RateListPageState extends State<RateListPage> {
               size: 20,
               color: _favoritesOnly ? p.primary : null,
             ),
-            onPressed: () =>
-                setState(() => _favoritesOnly = !_favoritesOnly),
+            onPressed: () {
+              AppAnalytics.tap('rate_list_favorites_only');
+              setState(() => _favoritesOnly = !_favoritesOnly);
+            },
           ),
         ],
       ),
@@ -103,6 +107,7 @@ class _RateListPageState extends State<RateListPage> {
                     key: const Key('rate-list-base'),
                     borderRadius: BorderRadius.circular(12),
                     onTap: () async {
+                      AppAnalytics.tap('rate_list_pick_base');
                       final Currency? picked = await CurrencyPicker.show(
                         context,
                         title: L10n.read(context).baseCurrency,
@@ -161,7 +166,10 @@ class _RateListPageState extends State<RateListPage> {
                     ),
                     const SizedBox(width: 8),
                     FilledButton(
-                      onPressed: _apply,
+                      onPressed: AppAnalytics.tapped(
+                        'rate_list_apply',
+                        _apply,
+                      ),
                       child: Text(l10n.apply),
                     ),
                   ],
@@ -235,10 +243,13 @@ class _RateListPageState extends State<RateListPage> {
                           borderRadius: BorderRadius.circular(14),
                           clipBehavior: Clip.antiAlias,
                           child: InkWell(
-                            onTap: () => settings.setPair(
+                            onTap: () {
+                              AppAnalytics.tap('rate_list_select_pair', <String, Object>{'currency': c.code});
+                              settings.setPair(
                               from: base.code,
                               to: c.code,
-                            ),
+                            );
+                            },
                             child: Padding(
                               padding:
                                   const EdgeInsets.fromLTRB(12, 9, 4, 9),
@@ -292,8 +303,10 @@ class _RateListPageState extends State<RateListPage> {
                                       size: 19,
                                       color: fav ? p.primary : p.textSecondary,
                                     ),
-                                    onPressed: () =>
-                                        settings.toggleFavorite(c.code),
+                                    onPressed: () {
+                                      AppAnalytics.tap('rate_list_favorite', <String, Object>{'currency': c.code});
+                                      settings.toggleFavorite(c.code);
+                                    },
                                   ),
                                 ],
                               ),

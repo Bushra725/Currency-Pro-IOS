@@ -151,6 +151,7 @@ Future<ExpenseDraft?> showExpenseSheet(
 }) {
   return showModalBottomSheet<ExpenseDraft>(
     context: context,
+    routeSettings: const RouteSettings(name: 'expense_sheet'),
     isScrollControlled: true,
     useSafeArea: true,
     builder: (_) => ExpenseSheet(currency: currency, existing: existing),

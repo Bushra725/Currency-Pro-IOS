@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/analytics/app_analytics.dart';
+import '../../core/analytics/screen_tracker.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/formatting.dart';
@@ -67,6 +69,7 @@ class _RateAdjustmentPageState extends State<RateAdjustmentPage> {
 
     return Scaffold(
       drawer: const AppDrawer(current: Routes.adjustment),
+      onDrawerChanged: ScreenTracker.onDrawerChanged,
       appBar: RateAppBar(title: l10n.adjustment),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 28),
@@ -142,6 +145,12 @@ class _RateAdjustmentPageState extends State<RateAdjustmentPage> {
                   max: 10,
                   divisions: 200,
                   onChanged: (double v) => settings.setBankFeePercent(v),
+                  onChangeEnd: (double v) {
+                    AppAnalytics.tap(
+                      'apply_spread',
+                      <String, Object>{'value': v},
+                    );
+                  },
                 ),
                 Text(
                   l10n.bankSpreadHint,
@@ -273,6 +282,10 @@ class _RateAdjustmentPageState extends State<RateAdjustmentPage> {
       return Expanded(
         child: InkWell(
           onTap: () async {
+            AppAnalytics.tap(
+              'pick_currency',
+              <String, Object>{'currency': code},
+            );
             final Currency? picked = await CurrencyPicker.show(context);
             if (picked == null) return;
             setState(() {

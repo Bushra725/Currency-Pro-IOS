@@ -95,6 +95,7 @@ class _LoanCalculatorPageState extends State<LoanCalculatorPage> {
                     const SizedBox(width: 8),
                     InkWell(
                       onTap: () async {
+                        AppAnalytics.tap('loan_pick_currency');
                         final Currency? picked =
                             await CurrencyPicker.show(context);
                         if (picked != null) {
@@ -137,6 +138,7 @@ class _LoanCalculatorPageState extends State<LoanCalculatorPage> {
                   max: 36,
                   divisions: 360,
                   onChanged: (double v) => setState(() => _ratePercent = v),
+                  onChangeEnd: (double value) => AppAnalytics.slid('loan_rate_slider', value),
                 ),
                 Row(
                   children: <Widget>[
@@ -161,6 +163,7 @@ class _LoanCalculatorPageState extends State<LoanCalculatorPage> {
                   divisions: 118,
                   onChanged: (double v) =>
                       setState(() => _months = v.round()),
+                  onChangeEnd: (double value) => AppAnalytics.slid('loan_months_slider', value),
                 ),
                 Wrap(
                   spacing: 6,
@@ -169,8 +172,10 @@ class _LoanCalculatorPageState extends State<LoanCalculatorPage> {
                             label: Text(l10n.termYearsChip('${m ~/ 12}')),
                             selected: _months == m,
                             showCheckmark: false,
-                            onSelected: (_) =>
-                                setState(() => _months = m),
+                            onSelected: (_) {
+                              AppAnalytics.tap('loan_term_preset', <String, Object>{'months': '$m'});
+                              setState(() => _months = m);
+                            },
                             labelStyle: TextStyle(
                               fontSize: 11,
                               color: _months == m

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../analytics/app_analytics.dart';
 import '../theme/app_palette.dart';
 import '../l10n/l10n.dart';
 
@@ -86,6 +87,22 @@ class CalcKeypad extends StatelessWidget {
   final String? multiLabel;
   final bool showUtilityRow;
 
+  static String _operatorTapId(String symbol) {
+    switch (symbol) {
+      case '÷':
+        return 'keypad_divide';
+      case '×':
+        return 'keypad_multiply';
+      case '−':
+      case '-':
+        return 'keypad_minus';
+      case '+':
+        return 'keypad_plus';
+      default:
+        return 'keypad_operator';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppPalette p = context.palette;
@@ -122,7 +139,10 @@ class CalcKeypad extends StatelessWidget {
     Widget op(String symbol) => _KeyButton(
           color: p.keyFaceAlt,
           shadow: shadow,
-          onTap: () => onOperator(symbol),
+          onTap: () {
+            AppAnalytics.tap(_operatorTapId(symbol));
+            onOperator(symbol);
+          },
           child: Text(
             symbol,
             style: TextStyle(
@@ -136,7 +156,10 @@ class CalcKeypad extends StatelessWidget {
     Widget clrKey() => _KeyButton(
           color: p.keyFaceAlt,
           shadow: shadow,
-          onTap: onClear,
+          onTap: () {
+            AppAnalytics.tap('keypad_clear');
+            onClear();
+          },
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
@@ -150,8 +173,14 @@ class CalcKeypad extends StatelessWidget {
     Widget delKey() => _KeyButton(
           color: p.keyFaceAlt,
           shadow: shadow,
-          onTap: onDelete,
-          onLongPress: onClear,
+          onTap: () {
+            AppAnalytics.tap('keypad_delete');
+            onDelete();
+          },
+          onLongPress: () {
+            AppAnalytics.tap('keypad_clear');
+            onClear();
+          },
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
@@ -171,7 +200,10 @@ class CalcKeypad extends StatelessWidget {
                 _KeyButton(
                   color: p.keyFaceAlt,
                   shadow: shadow,
-                  onTap: onCopy ?? () {},
+                  onTap: () {
+                    AppAnalytics.tap('keypad_copy');
+                    onCopy?.call();
+                  },
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: <Widget>[
@@ -185,7 +217,10 @@ class CalcKeypad extends StatelessWidget {
                 _KeyButton(
                   color: p.keyFaceAlt,
                   shadow: shadow,
-                  onTap: onSend ?? () {},
+                  onTap: () {
+                    AppAnalytics.tap('keypad_send');
+                    onSend?.call();
+                  },
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: <Widget>[
@@ -246,7 +281,15 @@ class CalcKeypad extends StatelessWidget {
               _KeyButton(
                 color: p.primaryWash,
                 shadow: shadow,
-                onTap: onMulti ?? onPercent ?? () {},
+                onTap: () {
+                  if (onMulti != null) {
+                    AppAnalytics.tap('keypad_multi');
+                    onMulti!();
+                  } else if (onPercent != null) {
+                    AppAnalytics.tap('keypad_percent');
+                    onPercent!();
+                  }
+                },
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 3),
                   child: onMulti != null
@@ -283,13 +326,19 @@ class CalcKeypad extends StatelessWidget {
               _KeyButton(
                 color: p.keyFace,
                 shadow: shadow,
-                onTap: onSign,
+                onTap: () {
+                  AppAnalytics.tap('keypad_sign');
+                  onSign();
+                },
                 child: Text('±', style: digitStyle()),
               ),
               _KeyButton(
                 color: p.keyFace,
                 shadow: shadow,
-                onTap: onDecimal,
+                onTap: () {
+                  AppAnalytics.tap('keypad_decimal');
+                  onDecimal();
+                },
                 child: Text('.', style: digitStyle()),
               ),
               _KeyButton(
@@ -301,7 +350,10 @@ class CalcKeypad extends StatelessWidget {
                     offset: const Offset(0, 5),
                   ),
                 ],
-                onTap: onEquals,
+                onTap: () {
+                  AppAnalytics.tap('keypad_equals');
+                  onEquals();
+                },
                 child: const Text(
                   '=',
                   style: TextStyle(
@@ -362,7 +414,10 @@ class _ActionPill extends StatelessWidget {
       borderRadius: BorderRadius.circular(14),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: action.onTap,
+        onTap: () {
+          AppAnalytics.tap('quick_${action.id}');
+          action.onTap();
+        },
         child: Padding(
           padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
           child: Column(
@@ -404,12 +459,14 @@ class _ActionPill extends StatelessWidget {
 
 class QuickAction {
   const QuickAction({
+    required this.id,
     required this.icon,
     required this.label,
     required this.onTap,
     this.color,
   });
 
+  final String id;
   final IconData icon;
   final String label;
   final VoidCallback onTap;
@@ -438,7 +495,10 @@ class AmountClearButton extends StatelessWidget {
       padding: EdgeInsets.zero,
       constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
       icon: Icon(Icons.cancel_rounded, size: 20, color: p.down),
-      onPressed: onClear,
+      onPressed: () {
+        AppAnalytics.tap('keypad_clear');
+        onClear();
+      },
     );
   }
 }

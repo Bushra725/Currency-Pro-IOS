@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -48,7 +49,7 @@ Future<void> main() async {
   final RatesRepository repository = RatesRepository(prefs: prefs);
   final AdsService ads = AdsService(prefs, remote: remoteConfig);
   final PremiumController premium = PremiumController(prefs);
-  await premium.start();
+  await premium.start(queryStore: false);
   ads.setPremium(premium.isPremium);
   premium.addListener(() => ads.setPremium(premium.isPremium));
   // Android can start AdMob here. iOS plugins are not registered until
@@ -67,6 +68,9 @@ Future<void> main() async {
     debugPrint('Notifications init failed: $e');
   }
 
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(premium.connectStore());
+  });
   runApp(
     MultiProvider(
       providers: [

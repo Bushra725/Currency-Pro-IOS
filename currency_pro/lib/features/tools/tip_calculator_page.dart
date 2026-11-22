@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/analytics/app_analytics.dart';
+import '../../core/analytics/screen_tracker.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/formatting.dart';
@@ -66,6 +67,7 @@ class _TipCalculatorPageState extends State<TipCalculatorPage> {
 
     return Scaffold(
       drawer: const AppDrawer(current: Routes.tip),
+      onDrawerChanged: ScreenTracker.onDrawerChanged,
       appBar: RateAppBar(title: l10n.tipCalculator),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 28),
@@ -95,6 +97,7 @@ class _TipCalculatorPageState extends State<TipCalculatorPage> {
                     const SizedBox(width: 8),
                     InkWell(
                       onTap: () async {
+                        AppAnalytics.tap('tip_pick_currency');
                         final Currency? picked = await CurrencyPicker.show(
                           context,
                           title: L10n.read(context).billCurrency,
@@ -141,6 +144,7 @@ class _TipCalculatorPageState extends State<TipCalculatorPage> {
                   max: 30,
                   divisions: 60,
                   onChanged: (double v) => settings.setTipPercent(v),
+                  onChangeEnd: (double value) => AppAnalytics.slid('tip_percent_slider', value),
                 ),
                 Wrap(
                   spacing: 8,
@@ -149,7 +153,10 @@ class _TipCalculatorPageState extends State<TipCalculatorPage> {
                             label: Text('${v % 1 == 0 ? v.toInt() : v}%'),
                             selected: tipPct == v,
                             showCheckmark: false,
-                            onSelected: (_) => settings.setTipPercent(v),
+                            onSelected: (_) {
+                              AppAnalytics.tap('tip_preset', <String, Object>{'value': '$v'});
+                              settings.setTipPercent(v);
+                            },
                             labelStyle: TextStyle(
                               fontSize: 11.5,
                               color: tipPct == v
@@ -166,9 +173,12 @@ class _TipCalculatorPageState extends State<TipCalculatorPage> {
                     const Spacer(),
                     IconButton(
                       icon: const Icon(Icons.remove_circle_outline, size: 22),
-                      onPressed: _people > 1
+                      onPressed: AppAnalytics.tapped(
+                        'tip_people_minus',
+                        _people > 1
                           ? () => setState(() => _people--)
                           : null,
+                      ),
                     ),
                     Text(
                       '$_people',
@@ -180,7 +190,10 @@ class _TipCalculatorPageState extends State<TipCalculatorPage> {
                     ),
                     IconButton(
                       icon: const Icon(Icons.add_circle_outline, size: 22),
-                      onPressed: () => setState(() => _people++),
+                      onPressed: () {
+                        AppAnalytics.tap('tip_people_plus');
+                        setState(() => _people++);
+                      },
                     ),
                   ],
                 ),
@@ -188,7 +201,10 @@ class _TipCalculatorPageState extends State<TipCalculatorPage> {
                   contentPadding: EdgeInsets.zero,
                   dense: true,
                   value: _roundUp,
-                  onChanged: (bool v) => setState(() => _roundUp = v),
+                  onChanged: (bool v) {
+                    AppAnalytics.tap('tip_round_up', <String, Object>{'value': '$v'});
+                    setState(() => _roundUp = v);
+                  },
                   title: Text(
                     l10n.roundTotalUp,
                     style: TextStyle(fontSize: 13, color: p.textPrimary),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/analytics/app_analytics.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/theme/theme_catalog.dart';
@@ -43,7 +44,16 @@ class _ThemePageState extends State<ThemePage> {
                 final bool selected = theme.id == _selected;
 
                 return SectionCard(
-                  onTap: () => setState(() => _selected = theme.id),
+                  onTap: () {
+                    AppAnalytics.tap(
+                      'theme_select',
+                      <String, Object>{
+                        'theme': theme.id,
+                        'theme_name': '${theme.city} ${theme.name}',
+                      },
+                    );
+                    setState(() => _selected = theme.id);
+                  },
                   padding: const EdgeInsets.symmetric(
                       horizontal: 12, vertical: 10),
                   borderColor:
@@ -53,8 +63,16 @@ class _ThemePageState extends State<ThemePage> {
                       Radio<String>(
                         value: theme.id,
                         groupValue: _selected,
-                        onChanged: (String? v) =>
-                            setState(() => _selected = v ?? _selected),
+                        onChanged: (String? v) {
+                          AppAnalytics.tap(
+                            'theme_select',
+                            <String, Object>{
+                              'theme': v ?? _selected,
+                              'theme_name': '${theme.city} ${theme.name}',
+                            },
+                          );
+                          setState(() => _selected = v ?? _selected);
+                        },
                       ),
                       Expanded(
                         child: Column(
@@ -95,7 +113,10 @@ class _ThemePageState extends State<ThemePage> {
                 children: <Widget>[
                   Expanded(
                     child: OutlinedButton(
-                      onPressed: () => Navigator.of(context).pop(),
+                      onPressed: () {
+                        AppAnalytics.tap('theme_cancel');
+                        Navigator.of(context).pop();
+                      },
                       child: Text(l10n.cancel),
                     ),
                   ),
@@ -103,6 +124,7 @@ class _ThemePageState extends State<ThemePage> {
                   Expanded(
                     child: FilledButton(
                       onPressed: () async {
+                        AppAnalytics.tap('theme_apply');
                         await context
                             .read<SettingsProvider>()
                             .setTheme(_selected);

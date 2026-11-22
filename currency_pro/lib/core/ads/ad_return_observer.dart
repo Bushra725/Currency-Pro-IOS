@@ -13,14 +13,14 @@ class AdReturnObserver extends NavigatorObserver {
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
     if (route is PageRoute && route.settings.name != '/') {
-      _trigger();
+      _trigger(route);
     }
   }
 
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
     if (route is PageRoute && route.settings.name != '/') {
-      _trigger();
+      _trigger(route);
     }
   }
 
@@ -30,10 +30,10 @@ class AdReturnObserver extends NavigatorObserver {
     if (route is! PageRoute) return;
     final String? name = route.settings.name;
     if (name == '/') return;
-    _trigger();
+    _trigger(route);
   }
 
-  void _trigger() {
+  void _trigger(Route<dynamic> route) {
     final DateTime now = DateTime.now();
     final DateTime? last = _lastTriggerAt;
     if (last != null &&
@@ -41,8 +41,27 @@ class AdReturnObserver extends NavigatorObserver {
       return;
     }
     _lastTriggerAt = now;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    void fire() {
       _ads.showAfterReturningFromFeature();
-    });
+    }
+
+    if (route is ModalRoute<dynamic>) {
+      final Animation<double>? animation = route.animation;
+      if (animation != null &&
+          animation.status != AnimationStatus.completed &&
+          animation.status != AnimationStatus.dismissed) {
+        late final void Function(AnimationStatus) listener;
+        listener = (AnimationStatus status) {
+          if (status == AnimationStatus.completed ||
+              status == AnimationStatus.dismissed) {
+            animation.removeStatusListener(listener);
+            fire();
+          }
+        };
+        animation.addStatusListener(listener);
+        return;
+      }
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => fire());
   }
 }

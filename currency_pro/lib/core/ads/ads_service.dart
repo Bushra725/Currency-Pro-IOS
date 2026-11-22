@@ -47,11 +47,36 @@ class AdsService extends ChangeNotifier {
   int _interstitialRetries = 0;
   int _appOpenRetries = 0;
   DateTime? _lastFullscreenAt;
+  DateTime? _lastInterstitialAt;
   DateTime? _lastAppOpenAt;
   DateTime? _adsFreeUntil;
   DateTime? _backgroundedAt;
   bool _coldStartOffered = false;
   bool _pendingAppOpenShow = false;
+  bool _pendingInterstitialShow = false;
+  DateTime? _pendingInterstitialAt;
+
+  /// A queued interstitial may only appear right after the screen change
+  /// that asked for it. Showing it later, in the middle of a screen, is an
+  /// "unexpected interstitial" under AdMob policy.
+  static const Duration _pendingInterstitialWindow = Duration(seconds: 4);
+
+  void _queueInterstitial() {
+    _pendingInterstitialShow = true;
+    _pendingInterstitialAt = DateTime.now();
+  }
+
+  bool get _pendingInterstitialFresh {
+    if (!_pendingInterstitialShow) return false;
+    final DateTime? at = _pendingInterstitialAt;
+    if (at == null ||
+        DateTime.now().difference(at) > _pendingInterstitialWindow) {
+      _pendingInterstitialShow = false;
+      return false;
+    }
+    return true;
+  }
+  bool _interstitialShowLock = false;
   bool _seenAppBackground = false;
   bool _appOpenShowLock = false;
   Completer<AppOpenAd?>? _appOpenReady;
@@ -553,6 +578,11 @@ class AdsService extends ChangeNotifier {
     // builds often return 1/3 on live units until the app is on the store.
     if (_forceSample) return false;
     if (error.code > 3) return false;
+    // Live App Store / Play users must never be switched to Google test
+    // ads (no revenue, and against AdMob policy). The sample fallback is
+    // only for Xcode / TestFlight / debug builds, where live units rarely
+    // fill before the app is published.
+    final bool devBuild = !kReleaseMode || StoreEnvironment.isTester;
     if (!_android && label == 'Banner' && !_iosBannerSecondary) {
       debugPrint('iOS Banner 1 no-fill; loading Banner 2');
       _iosBannerSecondary = true;
@@ -560,6 +590,10 @@ class AdsService extends ChangeNotifier {
         loadBanner(width: _lastBannerWidth);
       });
       return true;
+    }
+    if (!devBuild) {
+      debugPrint('$label no-fill (code ${error.code}); retrying live unit');
+      return false;
     }
     debugPrint('$label no-fill on live units; loading Google sample ads');
     retryWithSampleAds();
@@ -590,6 +624,7 @@ class AdsService extends ChangeNotifier {
 
     final String unitId = interstitialAdUnitId;
     if (!_android) _iosInterstitialSlot++;
+    debugPrint('[Inter] loading $unitId');
     try {
       await InterstitialAd.load(
         adUnitId: unitId,
@@ -601,9 +636,13 @@ class AdsService extends ChangeNotifier {
             _loadingInterstitial = false;
             _interstitialRetries = 0;
             notifyListeners();
+            debugPrint('[Inter] loaded ${ad.adUnitId}');
+            if (_pendingInterstitialFresh && _enabled && !adsMuted) {
+              unawaited(_showInterstitial());
+            }
           },
           onAdFailedToLoad: (LoadAdError error) {
-            debugPrint('Interstitial failed: $error');
+            debugPrint('[Inter] load failed: $error');
             _interstitial = null;
             _loadingInterstitial = false;
             if (_handleNoFill(error, 'Interstitial')) return;
@@ -614,7 +653,7 @@ class AdsService extends ChangeNotifier {
         ),
       );
     } catch (e) {
-      debugPrint('Interstitial load threw: $e');
+      debugPrint('[Inter] load threw: $e');
       _loadingInterstitial = false;
       _interstitialRetries++;
       if (_interstitialRetries <= 5) {
@@ -752,9 +791,28 @@ class AdsService extends ChangeNotifier {
 
   /// Full-screen ad after leaving a calculator / converter / tool.
   Future<void> showAfterReturningFromFeature() async {
-    if (!_enabled || adsMuted || _showingFullscreen) return;
-    if (!interstitialAdsEnabled) return;
-    if (!_canShowFullscreen(_remote.interstitialGap)) {
+    debugPrint('[Inter] screen change -> interstitial requested');
+    if (!_enabled || adsMuted) {
+      debugPrint(
+        '[Inter] skipped enabled=$_enabled muted=$adsMuted '
+        'premium=$_premium',
+      );
+      return;
+    }
+    if (_showingFullscreen) {
+      _queueInterstitial();
+      debugPrint('[Inter] queued: another fullscreen ad is up');
+      return;
+    }
+    if (!interstitialAdsEnabled) {
+      debugPrint('[Inter] skipped: remote flag off');
+      return;
+    }
+    if (!_canShowFullscreen(
+      _remote.interstitialGap,
+      last: _lastInterstitialAt,
+    )) {
+      debugPrint('[Inter] skipped: less than the minimum gap since the last one');
       unawaited(loadInterstitial());
       unawaited(loadRewardedInterstitial());
       return;
@@ -818,13 +876,17 @@ class AdsService extends ChangeNotifier {
   }
 
   Future<void> _waitUntilUiActive() async {
-    if (_android) return;
     for (int i = 0; i < 25; i++) {
       final AppLifecycleState? state =
           WidgetsBinding.instance.lifecycleState;
       if (state == null || state == AppLifecycleState.resumed) return;
       await Future<void>.delayed(const Duration(milliseconds: 80));
     }
+  }
+
+  void _flushPendingInterstitial() {
+    if (!_pendingInterstitialFresh || _showingFullscreen || adsMuted) return;
+    unawaited(_showInterstitial());
   }
 
   Future<void> _presentAppOpen(AppOpenAd ad) async {
@@ -843,6 +905,7 @@ class AdsService extends ChangeNotifier {
         ad.dispose();
         _showingFullscreen = false;
         loadAppOpen();
+        _flushPendingInterstitial();
       },
       onAdFailedToShowFullScreenContent: (AppOpenAd ad, AdError error) {
         debugPrint('App open show failed: $error');
@@ -850,6 +913,7 @@ class AdsService extends ChangeNotifier {
         _showingFullscreen = false;
         _pendingAppOpenShow = true;
         loadAppOpen();
+        _flushPendingInterstitial();
       },
     );
 
@@ -941,44 +1005,83 @@ class AdsService extends ChangeNotifier {
   }
 
   Future<void> _showInterstitial() async {
-    final InterstitialAd? ad = await _waitForInterstitial();
-    if (ad == null) {
-      unawaited(loadInterstitial());
+    if (_interstitialShowLock || _showingFullscreen) {
+      _queueInterstitial();
       return;
     }
-
-    await _waitUntilUiActive();
-    _showingFullscreen = true;
-    _interstitial = null;
-
-    ad.fullScreenContentCallback = FullScreenContentCallback<InterstitialAd>(
-      onAdShowedFullScreenContent: (InterstitialAd ad) {
-        _lastFullscreenAt = DateTime.now();
-        AppAnalytics.adImpression(
-          format: 'interstitial',
-          adUnitId: ad.adUnitId,
-        );
-      },
-      onAdDismissedFullScreenContent: (InterstitialAd ad) {
-        ad.dispose();
-        _showingFullscreen = false;
-        loadInterstitial();
-      },
-      onAdFailedToShowFullScreenContent: (InterstitialAd ad, AdError error) {
-        debugPrint('Interstitial show failed: $error');
-        ad.dispose();
-        _showingFullscreen = false;
-        loadInterstitial();
-      },
-    );
-
+    _interstitialShowLock = true;
+    _queueInterstitial();
     try {
-      await ad.show();
-    } catch (e) {
-      debugPrint('Interstitial show threw: $e');
-      ad.dispose();
-      _showingFullscreen = false;
-      loadInterstitial();
+      final InterstitialAd? ad = await _waitForInterstitial();
+      if (ad == null) {
+        debugPrint('[Inter] not loaded yet; shows only if it loads within 4s');
+        unawaited(loadInterstitial());
+        return;
+      }
+
+      await _waitUntilUiActive();
+      await Future<void>.delayed(
+        Duration(milliseconds: _android ? 450 : 200),
+      );
+      if (adsMuted || _showingFullscreen) {
+        debugPrint(
+          '[Inter] aborted muted=$adsMuted showing=$_showingFullscreen',
+        );
+        return;
+      }
+      _showingFullscreen = true;
+      _interstitial = null;
+      bool presented = false;
+      bool closed = false;
+
+      ad.fullScreenContentCallback = FullScreenContentCallback<InterstitialAd>(
+        onAdShowedFullScreenContent: (InterstitialAd ad) {
+          presented = true;
+          debugPrint('[Inter] showed');
+          _pendingInterstitialShow = false;
+          _lastFullscreenAt = DateTime.now();
+          _lastInterstitialAt = _lastFullscreenAt;
+          AppAnalytics.adImpression(
+            format: 'interstitial',
+            adUnitId: ad.adUnitId,
+          );
+        },
+        onAdDismissedFullScreenContent: (InterstitialAd ad) {
+          closed = true;
+          debugPrint('[Inter] dismissed');
+          ad.dispose();
+          _showingFullscreen = false;
+          loadInterstitial();
+        },
+        onAdFailedToShowFullScreenContent: (InterstitialAd ad, AdError error) {
+          debugPrint('[Inter] show failed: $error');
+          ad.dispose();
+          _showingFullscreen = false;
+          _pendingInterstitialShow = false;
+          loadInterstitial();
+        },
+      );
+
+      debugPrint('[Inter] show() called');
+      // If the SDK never reports back (seen on iOS when it cannot find a
+      // view controller to present from), don't leave _showingFullscreen
+      // stuck: that would block every later full-screen ad.
+      Future<void>.delayed(const Duration(seconds: 5), () {
+        if (presented || closed || !_showingFullscreen) return;
+        debugPrint('[Inter] no show callback after 5s; resetting');
+        _showingFullscreen = false;
+      });
+      try {
+        await ad.show();
+      } catch (e) {
+        debugPrint('[Inter] show threw: $e');
+        ad.dispose();
+        _showingFullscreen = false;
+        _pendingInterstitialShow = false;
+        loadInterstitial();
+      }
+    } finally {
+      _interstitialShowLock = false;
     }
   }
 
@@ -992,10 +1095,13 @@ class AdsService extends ChangeNotifier {
     await _waitUntilUiActive();
     _showingFullscreen = true;
     _rewardedInterstitial = null;
+    bool presented = false;
 
     ad.fullScreenContentCallback =
         FullScreenContentCallback<RewardedInterstitialAd>(
       onAdShowedFullScreenContent: (RewardedInterstitialAd ad) {
+        presented = true;
+        debugPrint('[Inter] rewarded interstitial showed');
         _lastFullscreenAt = DateTime.now();
         AppAnalytics.adImpression(
           format: 'rewarded_interstitial',
@@ -1016,6 +1122,11 @@ class AdsService extends ChangeNotifier {
       },
     );
 
+    Future<void>.delayed(const Duration(seconds: 5), () {
+      if (presented || !_showingFullscreen) return;
+      debugPrint('[Inter] rewarded interstitial: no callback; resetting');
+      _showingFullscreen = false;
+    });
     try {
       await ad.show(
         onUserEarnedReward: (AdWithoutView ad, RewardItem reward) {},

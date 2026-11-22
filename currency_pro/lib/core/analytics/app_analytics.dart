@@ -36,6 +36,10 @@ class AppAnalytics {
   static const String rateListApplied = 'rate_list_applied';
   static const String favoriteToggled = 'favorite_toggled';
   static const String remoteConfigLoaded = 'remote_config_loaded';
+  static const String screenChange = 'screen_change';
+  static const String userTap = 'user_tap';
+  static const String purchaseStartedEvent = 'purchase_started';
+  static const String purchaseFailedEvent = 'purchase_failed';
 
   static FirebaseAnalytics? _analytics;
   static FirebaseCrashlytics? _crashlytics;
@@ -70,7 +74,18 @@ class AppAnalytics {
     }
   }
 
+  static String? _lastScreen;
+  static DateTime? _lastScreenAt;
+
   static void screen(String name) {
+    final DateTime now = DateTime.now();
+    if (_lastScreen == name &&
+        _lastScreenAt != null &&
+        now.difference(_lastScreenAt!) < const Duration(milliseconds: 400)) {
+      return;
+    }
+    _lastScreen = name;
+    _lastScreenAt = now;
     log(screenOpened, <String, Object>{'screen_name': name});
     final FirebaseAnalytics? analytics = _analytics;
     if (analytics == null) return;
@@ -78,6 +93,72 @@ class AppAnalytics {
       analytics.logScreenView(screenName: name, screenClass: name);
     } catch (e) {
       debugPrint('Analytics screen_view failed: $e');
+    }
+  }
+
+  /// The screen the user is looking at right now. Kept up to date by
+  /// [ScreenTracker] (routes, dialogs, sheets, drawer, splash, onboarding)
+  /// and attached to every `user_tap` event.
+  static String currentScreen = 'app_start';
+
+  /// Logs a `user_tap` event: which [button] was pressed and on which
+  /// screen. [button] is a fixed English snake_case id, never a translated
+  /// label, so reports read the same in every language.
+  static void tap(String button, [Map<String, Object>? extra]) {
+    log(userTap, <String, Object>{
+      'button': button,
+      'screen': currentScreen,
+      ...?extra,
+    });
+  }
+
+  /// Wraps a tap callback so the tap is logged first. Returns null when
+  /// [callback] is null, so disabled buttons stay disabled.
+  static VoidCallback? tapped(
+    String button,
+    VoidCallback? callback, [
+    Map<String, Object>? extra,
+  ]) {
+    if (callback == null) return null;
+    return () {
+      tap(button, extra);
+      callback();
+    };
+  }
+
+  /// Wraps an `onChanged` / `onSelected` callback (switch, chip, menu,
+  /// dropdown) so the new value is logged with the tap. Returns null when
+  /// [callback] is null, so disabled controls stay disabled.
+  static ValueChanged<T>? changed<T>(String button, ValueChanged<T>? callback) {
+    if (callback == null) return null;
+    return (T value) {
+      tap(button, <String, Object>{'value': _valueText(value)});
+      callback(value);
+    };
+  }
+
+  /// Logs the final value of a slider once the user lets go.
+  static void slid(String button, double value) {
+    tap(button, <String, Object>{'value': _valueText(value)});
+  }
+
+  static String _valueText(Object? value) {
+    if (value == null) return 'none';
+    if (value is double) {
+      return value == value.roundToDouble()
+          ? value.toStringAsFixed(0)
+          : value.toStringAsFixed(2);
+    }
+    if (value is Enum) return value.name;
+    return _clip(value.toString());
+  }
+
+  static void setProfile({String? theme, String? language}) {
+    if (theme != null && theme.isNotEmpty) {
+      _userProperty('selected_theme', theme);
+    }
+    if (language != null && language.isNotEmpty) {
+      _userProperty('selected_language', language);
     }
   }
 
@@ -164,6 +245,23 @@ class AppAnalytics {
     });
   }
 
+  /// The store's purchase sheet opened for [productId].
+  static void purchaseStarted({required String productId}) {
+    log(purchaseStartedEvent, <String, Object>{'product_id': productId});
+  }
+
+  /// A purchase did not complete. [reason] is a short code such as
+  /// `product_not_found`, `billing_unavailable` or `user_canceled`.
+  static void purchaseFailed({
+    required String productId,
+    required String reason,
+  }) {
+    log(purchaseFailedEvent, <String, Object>{
+      'product_id': productId.isEmpty ? 'unknown' : productId,
+      'reason': _clip(reason),
+    });
+  }
+
   static void restored({String? productId}) {
     log(purchaseRestored, <String, Object>{
       if (productId != null && productId.isNotEmpty) 'product_id': productId,
@@ -205,12 +303,22 @@ class AppAnalytics {
     }
   }
 
-  static void theme(String id) {
-    log(themeChanged, <String, Object>{'theme': id});
+  static void theme(String id, {String? name}) {
+    log(themeChanged, <String, Object>{
+      'theme': id,
+      if (name != null && name.isNotEmpty) 'theme_name': name,
+    });
+    _userProperty('selected_theme', name ?? id);
   }
 
-  static void language(String code) {
-    log(languageChanged, <String, Object>{'language': code});
+  static void language(String code, {String? name, String? englishName}) {
+    log(languageChanged, <String, Object>{
+      'language': code,
+      if (name != null && name.isNotEmpty) 'language_name': name,
+      if (englishName != null && englishName.isNotEmpty)
+        'language_english': englishName,
+    });
+    _userProperty('selected_language', name ?? code);
   }
 
   static void setting(String key, String value) {
@@ -314,6 +422,16 @@ class AppAnalytics {
       analytics.logEvent(name: name, parameters: parameters);
     } catch (e) {
       debugPrint('Analytics $name failed: $e');
+    }
+  }
+
+  static void _userProperty(String name, String value) {
+    final FirebaseAnalytics? analytics = _analytics;
+    if (analytics == null) return;
+    try {
+      analytics.setUserProperty(name: name, value: value);
+    } catch (e) {
+      debugPrint('Analytics user property $name failed: $e');
     }
   }
 

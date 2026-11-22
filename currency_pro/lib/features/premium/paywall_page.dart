@@ -1,15 +1,19 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/analytics/app_analytics.dart';
+import '../../core/analytics/screen_tracker.dart';
 import '../../core/app_config.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/links.dart';
+import '../../core/utils/store_environment.dart';
 import '../../core/widgets/app_drawer.dart';
 import '../../core/widgets/screen_title.dart';
 import '../../core/widgets/section_card.dart';
 import '../../routes.dart';
+import '../../state/premium_billing.dart';
 import '../../state/premium_controller.dart';
 
 /// Paid-content screen: store purchase, unlocks, and restore.
@@ -45,7 +49,21 @@ class _PaywallPageState extends State<PaywallPage> {
 
     return Scaffold(
       drawer: const AppDrawer(current: Routes.premium),
-      appBar: AppBar(title: ScreenTitle(l10n.premiumTitle.toUpperCase())),
+      onDrawerChanged: ScreenTracker.onDrawerChanged,
+      appBar: AppBar(
+        // Long-press the title to see what the store returned. Works in
+        // release builds too, so Internal testing / TestFlight testers can
+        // check it without a cable.
+        title: GestureDetector(
+          key: const Key('premium-diagnostics'),
+          behavior: HitTestBehavior.opaque,
+          onLongPress: () {
+            AppAnalytics.tap('premium_diagnostics');
+            _showDiagnostics(context, premium);
+          },
+          child: ScreenTitle(l10n.premiumTitle.toUpperCase()),
+        ),
+      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 28),
         children: <Widget>[
@@ -98,7 +116,7 @@ class _PaywallPageState extends State<PaywallPage> {
           ),
           const SizedBox(height: 16),
           Text(
-            l10n.premiumSandbox,
+            _storeHint(l10n, premium),
             style: TextStyle(
               fontSize: 12,
               height: 1.35,
@@ -113,7 +131,13 @@ class _PaywallPageState extends State<PaywallPage> {
               price: premium.prices[AppConfig.premiumMonthlyId],
               busy: premium.busy,
               filled: false,
-              onPressed: () => premium.buy(AppConfig.premiumMonthlyId),
+              onPressed: () {
+                AppAnalytics.tap(
+                  'paywall_buy',
+                  <String, Object>{'product_id': AppConfig.premiumMonthlyId},
+                );
+                premium.buy(AppConfig.premiumMonthlyId);
+              },
             ),
             const SizedBox(height: 8),
             _PlanButton(
@@ -122,7 +146,13 @@ class _PaywallPageState extends State<PaywallPage> {
               price: premium.prices[AppConfig.premiumYearlyId],
               busy: premium.busy,
               filled: false,
-              onPressed: () => premium.buy(AppConfig.premiumYearlyId),
+              onPressed: () {
+                AppAnalytics.tap(
+                  'paywall_buy',
+                  <String, Object>{'product_id': AppConfig.premiumYearlyId},
+                );
+                premium.buy(AppConfig.premiumYearlyId);
+              },
             ),
             const SizedBox(height: 8),
             _PlanButton(
@@ -131,7 +161,13 @@ class _PaywallPageState extends State<PaywallPage> {
               price: premium.prices[AppConfig.premiumLifetimeId],
               busy: premium.busy,
               filled: true,
-              onPressed: () => premium.buy(AppConfig.premiumLifetimeId),
+              onPressed: () {
+                AppAnalytics.tap(
+                  'paywall_buy',
+                  <String, Object>{'product_id': AppConfig.premiumLifetimeId},
+                );
+                premium.buy(AppConfig.premiumLifetimeId);
+              },
             ),
           ] else if (premium.isLifetime) ...<Widget>[
             const SizedBox(height: 14),
@@ -157,16 +193,22 @@ class _PaywallPageState extends State<PaywallPage> {
             const SizedBox(height: 14),
             OutlinedButton(
               key: const Key('premium-manage'),
-              onPressed: () => openSubscriptionManagement(
-                sku: premium.activeProductId,
-              ),
+              onPressed: () {
+                AppAnalytics.tap('paywall_manage_subscription');
+                openSubscriptionManagement(sku: premium.activeProductId);
+              },
               child: Text(l10n.premiumManageStore),
             ),
           ],
           const SizedBox(height: 4),
           TextButton(
             key: const Key('premium-restore'),
-            onPressed: premium.busy ? null : premium.restore,
+            onPressed: premium.busy
+                ? null
+                : () {
+                    AppAnalytics.tap('paywall_restore');
+                    premium.restore();
+                  },
             child: Text(l10n.premiumRestore),
           ),
           if (premium.notice != null) ...<Widget>[
@@ -179,6 +221,81 @@ class _PaywallPageState extends State<PaywallPage> {
         ],
       ),
     );
+  }
+
+  Future<void> _showDiagnostics(
+    BuildContext context,
+    PremiumController premium,
+  ) {
+    return showModalBottomSheet<void>(
+      context: context,
+      routeSettings: const RouteSettings(name: 'premium_diagnostics'),
+      showDragHandle: true,
+      builder: (BuildContext sheetContext) {
+        return StatefulBuilder(
+          builder: (BuildContext sheetContext, StateSetter setSheet) {
+            final StoreDiagnostics? d = premium.diagnostics;
+            String setText(Set<String>? ids) =>
+                ids == null || ids.isEmpty ? '-' : ids.join(', ');
+            final List<String> lines = <String>[
+              'Platform: ${defaultTargetPlatform.name}',
+              'Tester build: ${StoreEnvironment.isTester}',
+              'Store available: ${d?.available ?? 'not checked'}',
+              'Found: ${setText(d?.found)}',
+              'Missing: ${setText(d?.missing)}',
+              'Last buy failure: ${d?.lastBuyFailure ?? '-'}',
+              'Last store error: ${d?.lastError ?? '-'}',
+              'Checked: ${d?.checkedAt?.toLocal().toString() ?? '-'}',
+              'Prices from store: ${premium.catalogFromStore}',
+            ];
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    const Text(
+                      'Store diagnostics',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    for (final String line in lines)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: SelectableText(
+                          line,
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ),
+                    const SizedBox(height: 8),
+                    FilledButton(
+                      onPressed: () async {
+                        AppAnalytics.tap('premium_diagnostics_retry');
+                        await premium.reloadCatalog();
+                        setSheet(() {});
+                      },
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  String _storeHint(L10n l10n, PremiumController premium) {
+    final bool android =
+        Theme.of(context).platform == TargetPlatform.android;
+    if (!android) return l10n.premiumSandbox;
+    if (premium.catalogFromStore) return l10n.premiumPlayBilling;
+    return l10n.premiumSandbox;
   }
 
   String _planLabel(L10n l10n, String? productId) {
@@ -198,6 +315,8 @@ class _PaywallPageState extends State<PaywallPage> {
         return l10n.premiumFailed;
       case PremiumNotice.storeUnavailable:
         return l10n.premiumStoreUnavailable;
+      case PremiumNotice.productNotFound:
+        return l10n.premiumProductNotFound;
       case PremiumNotice.cancelPreviousInStore:
         return l10n.premiumCancelPreviousInStore;
     }

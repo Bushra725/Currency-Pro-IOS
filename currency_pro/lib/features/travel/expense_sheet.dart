@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/analytics/app_analytics.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/formatting.dart';
@@ -55,11 +56,13 @@ class _ExpenseSheetState extends State<ExpenseSheet> {
   }
 
   Future<void> _pickDate() async {
+    AppAnalytics.tap('pick_date');
     final DateTime? picked = await showDatePicker(
       context: context,
       initialDate: _date,
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
+      routeSettings: const RouteSettings(name: 'date_picker'),
     );
     if (picked == null) return;
     setState(() {
@@ -117,7 +120,10 @@ class _ExpenseSheetState extends State<ExpenseSheet> {
                   borderRadius: BorderRadius.circular(12),
                   child: InkWell(
                     key: const Key('expense-date'),
-                    onTap: _pickDate,
+                    onTap: AppAnalytics.tapped(
+                      'expense_pick_date',
+                      _pickDate,
+                    ),
                     borderRadius: BorderRadius.circular(12),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
@@ -169,7 +175,13 @@ class _ExpenseSheetState extends State<ExpenseSheet> {
                       label: Text(_chipLabel(l10n, c)),
                       selected: selected,
                       showCheckmark: false,
-                      onSelected: (_) => setState(() => _category = c),
+                      onSelected: (_) {
+                        AppAnalytics.tap(
+                          'expense_category',
+                          <String, Object>{'value': c.name},
+                        );
+                        setState(() => _category = c);
+                      },
                       labelStyle: TextStyle(
                         fontSize: 11.5,
                         color: selected ? p.onPrimary : p.textPrimary,
@@ -192,6 +204,7 @@ class _ExpenseSheetState extends State<ExpenseSheet> {
                 const SizedBox(height: 16),
                 FilledButton(
                   onPressed: () {
+                    AppAnalytics.tap('expense_save');
                     final double? value = Fmt.parse(_amount.text);
                     if (value == null) return;
                     Navigator.of(context).pop(

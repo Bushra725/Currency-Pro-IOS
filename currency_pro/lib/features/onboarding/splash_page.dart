@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/ads/ads_service.dart';
-import '../../core/analytics/app_analytics.dart';
+import '../../core/analytics/screen_tracker.dart';
 import '../../core/app_config.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/widgets/brand_logo.dart';
@@ -80,7 +80,7 @@ class _SplashPageState extends State<SplashPage>
     );
 
     _controller.forward();
-    AppAnalytics.screen('splash');
+    ScreenTracker.setManual('splash');
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_finishWhenAdReady());
     });

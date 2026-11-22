@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/analytics/app_analytics.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/formatting.dart';
@@ -48,14 +49,24 @@ class TripDetailPage extends StatelessWidget {
           IconButton(
             tooltip: l10n.exportCsv,
             icon: const Icon(Icons.ios_share, size: 20),
-            onPressed: () => shareTripCsv(context, trip),
+            onPressed: () {
+              AppAnalytics.tap('trip_share_csv');
+              shareTripCsv(context, trip);
+            },
           ),
           PopupMenuButton<String>(
             icon: Icon(Icons.more_vert, size: 20, color: p.textSecondary),
             onSelected: (String value) {
               if (value == 'done') {
+                AppAnalytics.tap(
+                  'trip_complete',
+                  <String, Object>{
+                    'value': trip.completed ? 'ongoing' : 'completed',
+                  },
+                );
                 trips.toggleCompleted(trip.id);
               } else if (value == 'delete') {
+                AppAnalytics.tap('trip_delete');
                 trips.remove(trip.id);
               } else if (value == 'export') {
                 shareTripCsv(context, trip);
@@ -100,7 +111,10 @@ class TripDetailPage extends StatelessWidget {
           const SizedBox(height: 12),
           _SummaryCard(trip: trip, totals: totals),
           const SizedBox(height: 10),
-          TripExportButton(onPressed: () => shareTripCsv(context, trip)),
+          TripExportButton(onPressed: () {
+            AppAnalytics.tap('trip_export');
+            shareTripCsv(context, trip);
+          }),
           const SizedBox(height: 10),
           ClipRRect(
             borderRadius: BorderRadius.circular(6),
@@ -213,7 +227,10 @@ class _ExpensesSection extends StatelessWidget {
           const SizedBox(height: 10),
           FilledButton.icon(
             key: const Key('add-expense'),
-            onPressed: () => addTripExpense(context, trip),
+            onPressed: () {
+              AppAnalytics.tap('trip_add_expense');
+              addTripExpense(context, trip);
+            },
             icon: const Icon(Icons.add, size: 18),
             label: Text(l10n.addExpense),
             style: FilledButton.styleFrom(
@@ -295,16 +312,20 @@ class _ExpenseTile extends StatelessWidget {
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             icon: const Icon(Icons.edit_outlined, size: 18),
-            onPressed: () => editTripExpense(context, trip, expense),
+            onPressed: () {
+              AppAnalytics.tap('trip_edit_expense');
+              editTripExpense(context, trip, expense);
+            },
           ),
           IconButton(
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             icon: const Icon(Icons.delete_outline, size: 18),
-            onPressed: () => context
-                .read<TripsProvider>()
-                .removeExpense(trip.id, expense.id),
+            onPressed: () {
+              AppAnalytics.tap('expense_delete');
+              context.read<TripsProvider>().removeExpense(trip.id, expense.id);
+            },
           ),
         ],
       ),

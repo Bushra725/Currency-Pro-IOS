@@ -81,6 +81,7 @@ class _UnitConverterPageState extends State<UnitConverterPage> {
             tooltip: l10n.swapUnits,
             icon: const Icon(Icons.swap_vert, size: 20),
             onPressed: () {
+              AppAnalytics.tap('unit_swap');
               _feedback();
               setState(() {
                 final Unit old = _from;
@@ -149,7 +150,10 @@ class _UnitConverterPageState extends State<UnitConverterPage> {
                   ),
                 ),
                 TextButton.icon(
-                  onPressed: _copy,
+                  onPressed: AppAnalytics.tapped(
+                    'unit_copy',
+                    _copy,
+                  ),
                   icon: const Icon(Icons.copy, size: 14),
                   label: Text(l10n.copy, style: const TextStyle(fontSize: 11)),
                 ),
@@ -265,8 +269,10 @@ class _UnitConverterPageState extends State<UnitConverterPage> {
                   ),
                 )
                 .toList(growable: false),
-            onChanged: (String symbol) =>
-                onUnitChanged(widget.category.unitBySymbol(symbol)),
+            onChanged: (String symbol) {
+              AppAnalytics.tap('unit_select', <String, Object>{'value': '$symbol'});
+              onUnitChanged(widget.category.unitBySymbol(symbol));
+            },
           ),
         ),
         Expanded(

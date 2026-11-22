@@ -5,6 +5,7 @@ import '../core/theme/app_palette.dart';
 import '../core/theme/theme_catalog.dart';
 import '../core/utils/formatting.dart';
 import '../core/analytics/app_analytics.dart';
+import '../core/l10n/l10n.dart';
 import '../data/services/prefs_service.dart';
 
 /// Every user preference in one place, persisted to shared preferences.
@@ -129,6 +130,12 @@ class SettingsProvider extends ChangeNotifier {
     _bankFeePercent =
         _prefs.getDouble(PrefsService.kBankFeePercent) ?? _bankFeePercent;
     _tipPercent = _prefs.getDouble(PrefsService.kTipPercent) ?? _tipPercent;
+    final AppPalette loaded = ThemeCatalog.byId(_themeId);
+    final LocaleOption locale = AppLocales.optionFor(_localeCode);
+    AppAnalytics.setProfile(
+      theme: '${loaded.city} ${loaded.name}',
+      language: locale.isSystem ? locale.englishName : locale.nativeName,
+    );
   }
 
   // -- setters ------------------------------------------------------------
@@ -138,14 +145,23 @@ class SettingsProvider extends ChangeNotifier {
     await _prefs.setString(PrefsService.kThemeId, id);
     await _prefs.setBool(PrefsService.kDefaultThemeV2, true);
     await _prefs.setBool(PrefsService.kDefaultThemeV3, true);
-    AppAnalytics.theme(id);
+    final AppPalette chosen = ThemeCatalog.byId(id);
+    AppAnalytics.theme(
+      id,
+      name: '${chosen.city} ${chosen.name}',
+    );
   }
 
   Future<void> setLocaleCode(String code) async {
     _localeCode = code;
     notifyListeners();
     await _prefs.setString(PrefsService.kLocaleCode, code);
-    AppAnalytics.language(code);
+    final LocaleOption option = AppLocales.optionFor(code);
+    AppAnalytics.language(
+      code,
+      name: option.isSystem ? option.englishName : option.nativeName,
+      englishName: option.englishName,
+    );
   }
 
   Future<void> setDecimals(int value) async {

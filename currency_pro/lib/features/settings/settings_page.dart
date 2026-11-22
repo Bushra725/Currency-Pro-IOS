@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/ads/ads_service.dart';
+import '../../core/analytics/screen_tracker.dart';
 import '../../core/app_config.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/notifications/notification_permission.dart';
@@ -20,6 +21,7 @@ import '../../state/premium_controller.dart';
 import '../../state/rates_provider.dart';
 import '../../state/settings_provider.dart';
 import '../currency/currency_picker.dart';
+import '../../core/analytics/app_analytics.dart';
 
 /// Number formatting, feedback, data source and reset.
 class SettingsPage extends StatelessWidget {
@@ -35,6 +37,7 @@ class SettingsPage extends StatelessWidget {
 
     return Scaffold(
       drawer: const AppDrawer(current: Routes.settings),
+      onDrawerChanged: ScreenTracker.onDrawerChanged,
       appBar: AppBar(title: ScreenTitle(l10n.appSettings.toUpperCase())),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(12, 4, 12, 28),
@@ -56,7 +59,10 @@ class SettingsPage extends StatelessWidget {
                         : l10n.noDataYet,
                     style: const TextStyle(fontSize: 11.5),
                   ),
-                  onTap: () => _refreshRates(context),
+                  onTap: () {
+                    AppAnalytics.tap('settings_refresh_rates');
+                    _refreshRates(context);
+                  },
                   trailing: rates.isLoading
                       ? const SizedBox(
                           width: 22,
@@ -64,7 +70,10 @@ class SettingsPage extends StatelessWidget {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : FilledButton(
-                          onPressed: () => _refreshRates(context),
+                          onPressed: () {
+                            AppAnalytics.tap('settings_refresh_rates_button');
+                            _refreshRates(context);
+                          },
                           child: Text(l10n.update),
                         ),
                 ),
@@ -77,6 +86,7 @@ class SettingsPage extends StatelessWidget {
                     style: const TextStyle(fontSize: 11.5),
                   ),
                   onTap: () async {
+                    AppAnalytics.tap('settings_base_currency');
                     final Currency? picked =
                         await CurrencyPicker.show(context,
                             title: l10n.baseCurrency);
@@ -95,6 +105,7 @@ class SettingsPage extends StatelessWidget {
                   ),
                   value: settings.autoRefresh,
                   onChanged: (bool v) {
+                    AppAnalytics.tap('settings_auto_refresh', <String, Object>{'value': '$v'});
                     settings.setAutoRefresh(v);
                     if (v) {
                       rates.startAutoRefresh();
@@ -127,7 +138,10 @@ class SettingsPage extends StatelessWidget {
                         label: '${i + 4}',
                       ),
                     ),
-                    onChanged: settings.setDecimals,
+                    onChanged: (int value) {
+                      AppAnalytics.tap('settings_decimals', <String, Object>{'value': '$value'});
+                      settings.setDecimals(value);
+                    },
                   ),
                 ),
                 Divider(height: 1, color: p.outline.withOpacity(0.5)),
@@ -140,9 +154,11 @@ class SettingsPage extends StatelessWidget {
                     style: const TextStyle(fontSize: 11.5),
                   ),
                   onTap: () async {
+                    AppAnalytics.tap('settings_rounding_open');
                     final RoundingMode? picked =
                         await showModalBottomSheet<RoundingMode>(
                       context: context,
+                      routeSettings: const RouteSettings(name: 'rounding_sheet'),
                       builder: (BuildContext sheetContext) {
                         final L10n sheetL10n = L10n.read(sheetContext);
                         return SafeArea(
@@ -157,8 +173,10 @@ class SettingsPage extends StatelessWidget {
                                           ? Icon(Icons.check,
                                               color: p.primary)
                                           : null,
-                                      onTap: () =>
-                                          Navigator.of(sheetContext).pop(m),
+                                      onTap: () {
+                                        AppAnalytics.tap('settings_rounding_select', <String, Object>{'value': m.name});
+                                        Navigator.of(sheetContext).pop(m);
+                                      },
                                     ))
                                 .toList(),
                           ),
@@ -178,7 +196,10 @@ class SettingsPage extends StatelessWidget {
                     style: const TextStyle(fontSize: 11.5),
                   ),
                   value: settings.grouping,
-                  onChanged: settings.setGrouping,
+                  onChanged: (bool value) {
+                    AppAnalytics.tap('settings_grouping', <String, Object>{'value': '$value'});
+                    settings.setGrouping(value);
+                  },
                 ),
               ],
             ),
@@ -193,6 +214,7 @@ class SettingsPage extends StatelessWidget {
                   title: Text(l10n.vibrateOnKey),
                   value: settings.vibrate,
                   onChanged: (bool v) {
+                    AppAnalytics.tap('settings_vibrate', <String, Object>{'value': '$v'});
                     settings.setVibrate(v);
                     if (v) Haptics.tap(vibrate: true, sound: false);
                   },
@@ -203,6 +225,7 @@ class SettingsPage extends StatelessWidget {
                   title: Text(l10n.typingSound),
                   value: settings.keySound,
                   onChanged: (bool v) {
+                    AppAnalytics.tap('settings_key_sound', <String, Object>{'value': '$v'});
                     settings.setKeySound(v);
                     if (v) Haptics.tap(vibrate: false, sound: true);
                   },
@@ -223,6 +246,7 @@ class SettingsPage extends StatelessWidget {
               ),
               value: settings.notificationsEnabled,
               onChanged: (bool v) async {
+                AppAnalytics.tap('settings_notifications', <String, Object>{'value': '$v'});
                 if (v) {
                   final bool granted =
                       await NotificationPermission.request();
@@ -249,8 +273,10 @@ class SettingsPage extends StatelessWidget {
                     style: const TextStyle(fontSize: 11.5),
                   ),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () =>
-                      Navigator.of(context).pushNamed(Routes.language),
+                  onTap: () {
+                    AppAnalytics.tap('settings_open_language');
+                    Navigator.of(context).pushNamed(Routes.language);
+                  },
                 ),
                 Divider(height: 1, color: p.outline.withOpacity(0.5)),
                 ListTile(
@@ -261,7 +287,10 @@ class SettingsPage extends StatelessWidget {
                     style: const TextStyle(fontSize: 11.5),
                   ),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).pushNamed(Routes.theme),
+                  onTap: () {
+                    AppAnalytics.tap('settings_open_theme');
+                    Navigator.of(context).pushNamed(Routes.theme);
+                  },
                 ),
               ],
             ),
@@ -284,6 +313,7 @@ class SettingsPage extends StatelessWidget {
                   max: 30,
                   divisions: 60,
                   onChanged: settings.setTipPercent,
+                  onChangeEnd: (double value) => AppAnalytics.slid('settings_tip_percent', value),
                 ),
                 Divider(height: 1, color: p.outline.withOpacity(0.5)),
                 ListTile(
@@ -300,6 +330,7 @@ class SettingsPage extends StatelessWidget {
                   max: 10,
                   divisions: 200,
                   onChanged: settings.setBankFeePercent,
+                  onChangeEnd: (double value) => AppAnalytics.slid('settings_bank_fee', value),
                 ),
               ],
             ),
@@ -320,6 +351,7 @@ class SettingsPage extends StatelessWidget {
               ),
               trailing: Icon(Icons.chevron_right, color: p.textSecondary),
               onTap: () {
+                AppAnalytics.tap('settings_open_premium');
                 Navigator.of(context).pushNamedAndRemoveUntil(
                   Routes.premium,
                   (Route<dynamic> r) => r.isFirst,
@@ -349,7 +381,9 @@ class SettingsPage extends StatelessWidget {
                   trailing: left > Duration.zero
                       ? Icon(Icons.check_circle, color: p.up)
                       : const Icon(Icons.play_circle_outline),
-                  onTap: left > Duration.zero
+                  onTap: AppAnalytics.tapped(
+                    'settings_watch_ad_remove_ads',
+                    left > Duration.zero
                       ? null
                       : () async {
                           final bool earned = await ads.watchToHideAds();
@@ -364,6 +398,7 @@ class SettingsPage extends StatelessWidget {
                             ),
                           );
                         },
+                  ),
                 );
               },
             ),
@@ -381,7 +416,10 @@ class SettingsPage extends StatelessWidget {
                     style: const TextStyle(fontSize: 11.5),
                   ),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).pushNamed(Routes.about),
+                  onTap: () {
+                    AppAnalytics.tap('settings_open_about');
+                    Navigator.of(context).pushNamed(Routes.about);
+                  },
                 ),
                 Divider(height: 1, color: p.outline.withOpacity(0.5)),
                 ListTile(
@@ -392,7 +430,9 @@ class SettingsPage extends StatelessWidget {
                     style: const TextStyle(fontSize: 11.5),
                   ),
                   trailing: const Icon(Icons.open_in_new, size: 18),
-                  onTap: () { openPrivacyPolicy(); },
+                  onTap: () {
+                    AppAnalytics.tap('settings_privacy_policy');
+                    openPrivacyPolicy(); },
                 ),
                 Divider(height: 1, color: p.outline.withOpacity(0.5)),
                 ListTile(
@@ -406,20 +446,26 @@ class SettingsPage extends StatelessWidget {
                     style: const TextStyle(fontSize: 11.5),
                   ),
                   onTap: () async {
+                    AppAnalytics.tap('settings_reset_all');
                     final bool? confirm = await showDialog<bool>(
                       context: context,
+                      routeSettings: const RouteSettings(name: 'reset_confirm'),
                       builder: (BuildContext context) => AlertDialog(
                         title: Text(l10n.resetEverything),
                         content: Text(l10n.resetEverythingBody),
                         actions: <Widget>[
                           TextButton(
-                            onPressed: () =>
-                                Navigator.of(context).pop(false),
+                            onPressed: () {
+                              AppAnalytics.tap('settings_reset_cancel');
+                              Navigator.of(context).pop(false);
+                            },
                             child: Text(l10n.cancel),
                           ),
                           FilledButton(
-                            onPressed: () =>
-                                Navigator.of(context).pop(true),
+                            onPressed: () {
+                              AppAnalytics.tap('settings_reset_confirm');
+                              Navigator.of(context).pop(true);
+                            },
                             child: Text(l10n.reset),
                           ),
                         ],

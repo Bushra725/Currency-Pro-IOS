@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/analytics/screen_tracker.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/widgets/app_drawer.dart';
@@ -13,6 +14,7 @@ import '../../routes.dart';
 import '../../state/rates_provider.dart';
 import '../../state/settings_provider.dart';
 import 'currency_picker.dart';
+import '../../core/analytics/app_analytics.dart';
 
 /// Reference card for a single currency: ISO data, symbol, subunit and its
 /// current value against the user's base currency.
@@ -49,6 +51,7 @@ class _CurrencyProfilePageState extends State<CurrencyProfilePage> {
 
     return Scaffold(
       drawer: const AppDrawer(current: Routes.profile),
+      onDrawerChanged: ScreenTracker.onDrawerChanged,
       appBar: RateAppBar(title: l10n.currencyProfile),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 28),
@@ -59,6 +62,7 @@ class _CurrencyProfilePageState extends State<CurrencyProfilePage> {
                 Expanded(
                   child: InkWell(
                     onTap: () async {
+                      AppAnalytics.tap('profile_pick_currency');
                       final Currency? picked =
                           await CurrencyPicker.show(context);
                       if (picked != null) setState(() => _code = picked.code);
@@ -87,17 +91,23 @@ class _CurrencyProfilePageState extends State<CurrencyProfilePage> {
                 ),
                 IconButton(
                   icon: const Icon(Icons.keyboard_arrow_up, size: 20),
-                  onPressed: index <= 0
+                  onPressed: AppAnalytics.tapped(
+                    'profile_previous',
+                    index <= 0
                       ? null
                       : () => setState(
                           () => _code = CurrencyLookup.fiat[index - 1].code),
+                  ),
                 ),
                 IconButton(
                   icon: const Icon(Icons.keyboard_arrow_down, size: 20),
-                  onPressed: index < 0 || index >= CurrencyLookup.fiat.length - 1
+                  onPressed: AppAnalytics.tapped(
+                    'profile_next',
+                    index < 0 || index >= CurrencyLookup.fiat.length - 1
                       ? null
                       : () => setState(
                           () => _code = CurrencyLookup.fiat[index + 1].code),
+                  ),
                 ),
               ],
             ),

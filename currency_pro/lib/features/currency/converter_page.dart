@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/analytics/app_analytics.dart';
+import '../../core/analytics/screen_tracker.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/utils/expression_parser.dart';
@@ -208,18 +209,24 @@ class _ConverterPageState extends State<ConverterPage> {
 
     return Scaffold(
       drawer: const AppDrawer(current: Routes.home),
+      onDrawerChanged: ScreenTracker.onDrawerChanged,
       appBar: RateAppBar(
         title: l10n.realTimeCurrency,
         actions: <Widget>[
           IconButton(
             tooltip: l10n.multiCurrency,
             icon: const Icon(Icons.grid_view_rounded, size: 20),
-            onPressed: () => Navigator.of(context).pushNamed(Routes.multi),
+            onPressed: () {
+              AppAnalytics.tap('open_multi_currency');
+              Navigator.of(context).pushNamed(Routes.multi);
+            },
           ),
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert, size: 20),
-            onSelected: (String value) =>
-                Navigator.of(context).pushNamed(value),
+            onSelected: (String value) {
+              AppAnalytics.tap('converter_menu', <String, Object>{'value': '$value'});
+              Navigator.of(context).pushNamed(value);
+            },
             itemBuilder: (_) => <PopupMenuEntry<String>>[
               PopupMenuItem<String>(
                 value: Routes.rateList,
@@ -257,28 +264,42 @@ class _ConverterPageState extends State<ConverterPage> {
           QuickActionBar(
             actions: <QuickAction>[
               QuickAction(
+                id: 'exchange_update',
                 icon: Icons.update,
                 label: l10n.exchangeUpdate,
                 color: const Color(0xFF2F80ED),
-                onTap: () => rates.refresh(),
+                onTap: () {
+                  AppAnalytics.tap('quick_refresh');
+                  rates.refresh();
+                },
               ),
               QuickAction(
+                id: 'exchange_chart',
                 icon: Icons.bar_chart,
                 label: l10n.exchangeChart,
                 color: const Color(0xFF9B51E0),
-                onTap: () => Navigator.of(context).pushNamed(Routes.charts),
+                onTap: () {
+                  AppAnalytics.tap('quick_chart');
+                  Navigator.of(context).pushNamed(Routes.charts);
+                },
               ),
               QuickAction(
+                id: 'favorites',
                 icon: Icons.star_border,
                 label: l10n.favorites,
                 color: const Color(0xFFF2C94C),
-                onTap: _openFavorites,
+                onTap: () {
+                  AppAnalytics.tap('quick_favorites');
+                  _openFavorites();
+                },
               ),
               QuickAction(
+                id: 'currency_switch',
                 icon: Icons.swap_vert,
                 label: l10n.currencySwitch,
                 color: const Color(0xFF27AE60),
                 onTap: () {
+                  AppAnalytics.tap('quick_swap');
                   _feedback();
                   settings.swapPair();
                 },
@@ -381,11 +402,17 @@ class _ConverterPageState extends State<ConverterPage> {
             text: topText,
             active: _editingTop,
             pickerKey: const Key('converter-from'),
-            onTapAmount: () => setState(() {
+            onTapAmount: () {
+              AppAnalytics.tap('converter_amount_top');
+              setState(() {
               _editingTop = true;
               _input = '0';
-            }),
-            onTapCurrency: () => _pick(top: true),
+            });
+            },
+            onTapCurrency: () {
+              AppAnalytics.tap('converter_currency_top');
+              _pick(top: true);
+            },
             onClear: _editingTop ? _clear : null,
           ),
           const SizedBox(height: 8),
@@ -395,11 +422,17 @@ class _ConverterPageState extends State<ConverterPage> {
             text: bottomText,
             active: !_editingTop,
             pickerKey: const Key('converter-to'),
-            onTapAmount: () => setState(() {
+            onTapAmount: () {
+              AppAnalytics.tap('converter_amount_bottom');
+              setState(() {
               _editingTop = false;
               _input = '0';
-            }),
-            onTapCurrency: () => _pick(top: false),
+            });
+            },
+            onTapCurrency: () {
+              AppAnalytics.tap('converter_currency_bottom');
+              _pick(top: false);
+            },
             onClear: !_editingTop ? _clear : null,
           ),
         ],

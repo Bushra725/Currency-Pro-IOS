@@ -30,8 +30,10 @@ class _DateDifferencePageState extends State<DateDifferencePage> {
   }
 
   Future<void> _pick(void Function(DateTime) apply, DateTime initial) async {
+    AppAnalytics.tap('date_diff_pick_date');
     final DateTime? picked = await showDatePicker(
       context: context,
+      routeSettings: const RouteSettings(name: 'date_picker'),
       initialDate: initial,
       firstDate: DateTime(1900),
       lastDate: DateTime(2200),
@@ -83,7 +85,10 @@ class _DateDifferencePageState extends State<DateDifferencePage> {
                   contentPadding: EdgeInsets.zero,
                   dense: true,
                   value: _includeEndDay,
-                  onChanged: (bool v) => setState(() => _includeEndDay = v),
+                  onChanged: (bool v) {
+                    AppAnalytics.tap('date_diff_include_end_day', <String, Object>{'value': '$v'});
+                    setState(() => _includeEndDay = v);
+                  },
                   title: Text(
                     l10n.includeEndDay,
                     style: TextStyle(fontSize: 13, color: p.textPrimary),
@@ -138,7 +143,10 @@ class _DateDifferencePageState extends State<DateDifferencePage> {
                     FieldLabel(l10n.daysLabel, width: 120),
                     IconButton(
                       icon: const Icon(Icons.remove_circle_outline, size: 22),
-                      onPressed: () => setState(() => _addDays--),
+                      onPressed: () {
+                        AppAnalytics.tap('date_diff_days_minus');
+                        setState(() => _addDays--);
+                      },
                     ),
                     Expanded(
                       child: Text(
@@ -153,7 +161,10 @@ class _DateDifferencePageState extends State<DateDifferencePage> {
                     ),
                     IconButton(
                       icon: const Icon(Icons.add_circle_outline, size: 22),
-                      onPressed: () => setState(() => _addDays++),
+                      onPressed: () {
+                        AppAnalytics.tap('date_diff_days_plus');
+                        setState(() => _addDays++);
+                      },
                     ),
                   ],
                 ),
@@ -164,6 +175,7 @@ class _DateDifferencePageState extends State<DateDifferencePage> {
                   divisions: 146,
                   onChanged: (double v) =>
                       setState(() => _addDays = v.round()),
+                  onChangeEnd: (double value) => AppAnalytics.slid('date_diff_days_slider', value),
                 ),
                 const SizedBox(height: 4),
                 Container(

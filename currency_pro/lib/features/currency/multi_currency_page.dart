@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/analytics/app_analytics.dart';
+import '../../core/analytics/screen_tracker.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/widgets/app_dropdown.dart';
@@ -114,6 +115,7 @@ class _MultiCurrencyPageState extends State<MultiCurrencyPage> {
 
     return Scaffold(
       drawer: const AppDrawer(current: Routes.multi),
+      onDrawerChanged: ScreenTracker.onDrawerChanged,
       appBar: RateAppBar(
         title: l10n.multiCurrency,
         actions: <Widget>[
@@ -134,6 +136,7 @@ class _MultiCurrencyPageState extends State<MultiCurrencyPage> {
                   )
                   .toList(growable: false),
               onChanged: (int value) {
+                AppAnalytics.tap('multi_count', <String, Object>{'value': '$value'});
                 settings.setMultiCount(value);
                 setState(() => _activeIndex = 0);
               },
@@ -167,10 +170,13 @@ class _MultiCurrencyPageState extends State<MultiCurrencyPage> {
                       : (value == null
                           ? '—'
                           : settings.formatConversion(value)),
-                  onTapAmount: () => setState(() {
+                  onTapAmount: () {
+                    AppAnalytics.tap('multi_amount');
+                    setState(() {
                     _activeIndex = index;
                     _input = '1';
-                  }),
+                  });
+                  },
                   onClear: active
                       ? () {
                           _feedback();
@@ -178,6 +184,7 @@ class _MultiCurrencyPageState extends State<MultiCurrencyPage> {
                         }
                       : null,
                   onTapCurrency: () async {
+                    AppAnalytics.tap('multi_currency');
                     final Currency? picked = await CurrencyPicker.show(
                       context,
                       title: L10n.read(context).replaceCurrency(c.code),

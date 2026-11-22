@@ -331,6 +331,7 @@ void main() {
               actions: <QuickAction>[
                 for (final String label in labels)
                   QuickAction(
+                    id: label.toLowerCase().replaceAll(' ', '_'),
                     icon: Icons.circle,
                     label: label,
                     onTap: () {},

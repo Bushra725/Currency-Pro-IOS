@@ -1,3 +1,6 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -65,6 +68,13 @@ class AppLocales {
       if (o.code == code) return o.nativeName;
     }
     return code;
+  }
+
+  static LocaleOption optionFor(String code) {
+    for (final LocaleOption option in options) {
+      if (option.code == code) return option;
+    }
+    return options.first;
   }
 
   static Locale resolve(String localeCode, List<Locale> deviceLocales) {
@@ -340,13 +350,20 @@ class L10n {
   String get premiumCancelPreviousInStore => t('premiumCancelPreviousInStore');
   String get exportWatermark => t('exportWatermark');
   String get premiumRestore => t('premiumRestore');
-  String get premiumSandbox => t('premiumSandbox');
+  static bool get _android => !kIsWeb && Platform.isAndroid;
+
+  String get premiumSandbox =>
+      _android ? t('premiumSandboxAndroid') : t('premiumSandbox');
+  String get premiumPlayBilling => t('premiumPlayBilling');
   String get premiumActive => t('premiumActive');
   String get premiumUnlocked => t('premiumUnlocked');
   String get premiumRestored => t('premiumRestored');
   String get premiumNothing => t('premiumNothing');
   String get premiumFailed => t('premiumFailed');
-  String get premiumStoreUnavailable => t('premiumStoreUnavailable');
+  String get premiumProductNotFound => t('premiumProductNotFound');
+  String get premiumStoreUnavailable => _android
+      ? t('premiumStoreUnavailableAndroid')
+      : t('premiumStoreUnavailable');
   String get amountLabel => t('amountLabel');
   String get saveExpense => t('saveExpense');
   String tripExpenses(String name) => t('tripExpenses').replaceAll('{name}', name);
@@ -753,6 +770,12 @@ const Map<String, String> _en = <String, String>{
   'premiumRestore': 'Restore Purchases',
   'premiumSandbox':
       'Use a sandbox account. App Store sandbox and Google Play license testers are not charged.',
+  'premiumSandboxAndroid':
+      'Purchases go through Google Play. Add this Gmail as a license tester and install CurrencyPro from Internal testing. A sideloaded debug APK cannot complete a purchase.',
+  'premiumPlayBilling':
+      'Billed through Google Play. License testers are not charged.',
+  'premiumStoreUnavailableAndroid':
+      'Google Play Billing is not ready on this install. Open CurrencyPro from Play Internal testing (not a sideloaded APK), stay signed in with a license tester Gmail, and try again.',
   'premiumActive': 'Premium is active',
   'premiumUnlocked': 'Buying unlocked these on this account',
   'premiumRestored': 'Purchases restored',
@@ -761,6 +784,8 @@ const Map<String, String> _en = <String, String>{
       'The purchase could not be completed. Check the store account and try again.',
   'premiumStoreUnavailable':
       'The store is not ready yet. Sign in with a sandbox account and try again.',
+  'premiumProductNotFound':
+      "This plan isn't available in the store yet. Make sure the product is Active in Google Play Console / App Store Connect, then try again in a few hours.",
   'resetAll': 'Reset all settings',
   'resetAllSub': 'Clears favourites, alerts, trips and preferences',
   'resetEverything': 'Reset everything?',
@@ -1223,6 +1248,12 @@ const Map<String, String> _es = <String, String>{
   'premiumRestore': 'Restaurar compras',
   'premiumSandbox':
       'Usa una cuenta sandbox. Las cuentas sandbox de App Store y los testers de Google Play no se cobran.',
+  'premiumSandboxAndroid':
+      'Purchases go through Google Play. Add this Gmail as a license tester and install CurrencyPro from Internal testing. A sideloaded debug APK cannot complete a purchase.',
+  'premiumPlayBilling':
+      'Billed through Google Play. License testers are not charged.',
+  'premiumStoreUnavailableAndroid':
+      'Google Play Billing could not start. Install the Internal testing build from Play, sign in with a license tester Gmail, and try again. Debug sideloads are not billed.',
   'premiumActive': 'Premium está activo',
   'premiumUnlocked': 'La compra desbloqueó esto en esta cuenta',
   'premiumRestored': 'Compras restauradas',
@@ -1231,6 +1262,8 @@ const Map<String, String> _es = <String, String>{
       'No se pudo completar la compra. Revisa la cuenta de la tienda e inténtalo de nuevo.',
   'premiumStoreUnavailable':
       'La tienda aún no está lista. Entra con una cuenta sandbox e inténtalo de nuevo.',
+  'premiumProductNotFound':
+      "This plan isn't available in the store yet. Make sure the product is Active in Google Play Console / App Store Connect, then try again in a few hours.",
   'notNow': 'AHORA NO',
   'allowNotifications': 'PERMITIR NOTIFICACIONES',
   'update': 'ACTUALIZAR',
@@ -1741,6 +1774,12 @@ const Map<String, String> _fr = <String, String>{
   'premiumRestore': 'Restaurer les achats',
   'premiumSandbox':
       'Utilisez un compte sandbox. Les comptes sandbox App Store et les testeurs Google Play ne sont pas débités.',
+  'premiumSandboxAndroid':
+      'Purchases go through Google Play. Add this Gmail as a license tester and install CurrencyPro from Internal testing. A sideloaded debug APK cannot complete a purchase.',
+  'premiumPlayBilling':
+      'Billed through Google Play. License testers are not charged.',
+  'premiumStoreUnavailableAndroid':
+      'Google Play Billing could not start. Install the Internal testing build from Play, sign in with a license tester Gmail, and try again. Debug sideloads are not billed.',
   'premiumActive': 'Premium est actif',
   'premiumUnlocked': 'L\'achat a débloqué ceci sur ce compte',
   'premiumRestored': 'Achats restaurés',
@@ -1749,6 +1788,8 @@ const Map<String, String> _fr = <String, String>{
       'L\'achat n\'a pas abouti. Vérifiez le compte de la boutique et réessayez.',
   'premiumStoreUnavailable':
       'La boutique n\'est pas prête. Connectez-vous avec un compte sandbox et réessayez.',
+  'premiumProductNotFound':
+      "This plan isn't available in the store yet. Make sure the product is Active in Google Play Console / App Store Connect, then try again in a few hours.",
   'notNow': 'PAS MAINTENANT',
   'allowNotifications': 'AUTORISER LES NOTIFICATIONS',
   'update': 'MAJ',
@@ -2259,6 +2300,12 @@ const Map<String, String> _de = <String, String>{
   'premiumRestore': 'Käufe wiederherstellen',
   'premiumSandbox':
       'Nutze ein Sandbox-Konto. App-Store-Sandbox und Google-Play-Testkonten werden nicht belastet.',
+  'premiumSandboxAndroid':
+      'Purchases go through Google Play. Add this Gmail as a license tester and install CurrencyPro from Internal testing. A sideloaded debug APK cannot complete a purchase.',
+  'premiumPlayBilling':
+      'Billed through Google Play. License testers are not charged.',
+  'premiumStoreUnavailableAndroid':
+      'Google Play Billing could not start. Install the Internal testing build from Play, sign in with a license tester Gmail, and try again. Debug sideloads are not billed.',
   'premiumActive': 'Premium ist aktiv',
   'premiumUnlocked': 'Der Kauf hat dies für dieses Konto freigeschaltet',
   'premiumRestored': 'Käufe wiederhergestellt',
@@ -2267,6 +2314,8 @@ const Map<String, String> _de = <String, String>{
       'Der Kauf ist fehlgeschlagen. Prüfe das Shop-Konto und versuche es erneut.',
   'premiumStoreUnavailable':
       'Der Shop ist noch nicht bereit. Melde dich mit einem Sandbox-Konto an und versuche es erneut.',
+  'premiumProductNotFound':
+      "This plan isn't available in the store yet. Make sure the product is Active in Google Play Console / App Store Connect, then try again in a few hours.",
   'notNow': 'NICHT JETZT',
   'allowNotifications': 'MITTEILUNGEN ERLAUBEN',
   'update': 'AKTUAL.',
@@ -2776,6 +2825,12 @@ const Map<String, String> _ar = <String, String>{
   'premiumRestore': 'استعادة المشتريات',
   'premiumSandbox':
       'استخدم حساب sandbox. حسابات App Store التجريبية ومختبرو Google Play لا يُحاسبون.',
+  'premiumSandboxAndroid':
+      'Purchases go through Google Play. Add this Gmail as a license tester and install CurrencyPro from Internal testing. A sideloaded debug APK cannot complete a purchase.',
+  'premiumPlayBilling':
+      'Billed through Google Play. License testers are not charged.',
+  'premiumStoreUnavailableAndroid':
+      'Google Play Billing could not start. Install the Internal testing build from Play, sign in with a license tester Gmail, and try again. Debug sideloads are not billed.',
   'premiumActive': 'بريميوم مفعّل',
   'premiumUnlocked': 'فتح الشراء هذا على هذا الحساب',
   'premiumRestored': 'تمت استعادة المشتريات',
@@ -2784,6 +2839,8 @@ const Map<String, String> _ar = <String, String>{
       'تعذر إتمام الشراء. تحقق من حساب المتجر وحاول مرة أخرى.',
   'premiumStoreUnavailable':
       'المتجر غير جاهز بعد. سجّل الدخول بحساب sandbox وحاول مرة أخرى.',
+  'premiumProductNotFound':
+      "This plan isn't available in the store yet. Make sure the product is Active in Google Play Console / App Store Connect, then try again in a few hours.",
   'notNow': 'ليس الآن',
   'allowNotifications': 'السماح بالإشعارات',
   'update': 'تحديث',
@@ -3292,6 +3349,12 @@ const Map<String, String> _ur = <String, String>{
   'premiumRestore': 'خریداری بحال کریں',
   'premiumSandbox':
       'سینڈ باکس اکاؤنٹ استعمال کریں۔ App Store سینڈ باکس اور Google Play ٹیسٹرز سے رقم نہیں کٹتی۔',
+  'premiumSandboxAndroid':
+      'Purchases go through Google Play. Add this Gmail as a license tester and install CurrencyPro from Internal testing. A sideloaded debug APK cannot complete a purchase.',
+  'premiumPlayBilling':
+      'Billed through Google Play. License testers are not charged.',
+  'premiumStoreUnavailableAndroid':
+      'Google Play Billing could not start. Install the Internal testing build from Play, sign in with a license tester Gmail, and try again. Debug sideloads are not billed.',
   'premiumActive': 'پریمیم فعال ہے',
   'premiumUnlocked': 'خریداری نے اس اکاؤنٹ پر یہ کھول دیا',
   'premiumRestored': 'خریداری بحال ہو گئی',
@@ -3300,6 +3363,8 @@ const Map<String, String> _ur = <String, String>{
       'خریداری مکمل نہیں ہو سکی۔ اسٹور اکاؤنٹ چیک کریں اور دوبارہ کوشش کریں۔',
   'premiumStoreUnavailable':
       'اسٹور ابھی تیار نہیں۔ سینڈ باکس اکاؤنٹ سے سائن ان کریں اور دوبارہ کوشش کریں۔',
+  'premiumProductNotFound':
+      "This plan isn't available in the store yet. Make sure the product is Active in Google Play Console / App Store Connect, then try again in a few hours.",
   'notNow': 'ابھی نہیں',
   'allowNotifications': 'اطلاعات کی اجازت',
   'update': 'اپ ڈیٹ',
@@ -3808,6 +3873,12 @@ const Map<String, String> _hi = <String, String>{
   'premiumRestore': 'खरीदारी पुनर्स्थापित करें',
   'premiumSandbox':
       'सैंडबॉक्स खाता इस्तेमाल करें। App Store सैंडबॉक्स और Google Play परीक्षकों से शुल्क नहीं लिया जाता।',
+  'premiumSandboxAndroid':
+      'Purchases go through Google Play. Add this Gmail as a license tester and install CurrencyPro from Internal testing. A sideloaded debug APK cannot complete a purchase.',
+  'premiumPlayBilling':
+      'Billed through Google Play. License testers are not charged.',
+  'premiumStoreUnavailableAndroid':
+      'Google Play Billing could not start. Install the Internal testing build from Play, sign in with a license tester Gmail, and try again. Debug sideloads are not billed.',
   'premiumActive': 'प्रीमियम सक्रिय है',
   'premiumUnlocked': 'खरीदारी ने इस खाते पर ये अनलॉक किया',
   'premiumRestored': 'खरीदारी पुनर्स्थापित हुई',
@@ -3816,6 +3887,8 @@ const Map<String, String> _hi = <String, String>{
       'खरीदारी पूरी नहीं हो सकी। स्टोर खाता जाँचें और फिर कोशिश करें।',
   'premiumStoreUnavailable':
       'स्टोर अभी तैयार नहीं है। सैंडबॉक्स खाते से साइन इन करें और फिर कोशिश करें।',
+  'premiumProductNotFound':
+      "This plan isn't available in the store yet. Make sure the product is Active in Google Play Console / App Store Connect, then try again in a few hours.",
   'notNow': 'अभी नहीं',
   'allowNotifications': 'सूचनाएँ अनुमति दें',
   'update': 'अपडेट',
@@ -4324,12 +4397,20 @@ const Map<String, String> _zh = <String, String>{
   'premiumRestore': '恢复购买',
   'premiumSandbox':
       '请使用沙盒账号。App Store 沙盒和 Google Play 许可测试账号不会扣费。',
+  'premiumSandboxAndroid':
+      'Purchases go through Google Play. Add this Gmail as a license tester and install CurrencyPro from Internal testing. A sideloaded debug APK cannot complete a purchase.',
+  'premiumPlayBilling':
+      'Billed through Google Play. License testers are not charged.',
+  'premiumStoreUnavailableAndroid':
+      'Google Play Billing could not start. Install the Internal testing build from Play, sign in with a license tester Gmail, and try again. Debug sideloads are not billed.',
   'premiumActive': '高级版已开通',
   'premiumUnlocked': '购买已在此账号解锁以下内容',
   'premiumRestored': '已恢复购买',
   'premiumNothing': '此账号没有找到以往的购买',
   'premiumFailed': '购买未能完成。请检查商店账号后重试。',
   'premiumStoreUnavailable': '商店尚未就绪。请用沙盒账号登录后重试。',
+  'premiumProductNotFound':
+      "This plan isn't available in the store yet. Make sure the product is Active in Google Play Console / App Store Connect, then try again in a few hours.",
   'notNow': '暂不',
   'allowNotifications': '允许通知',
   'update': '更新',
@@ -4832,6 +4913,12 @@ const Map<String, String> _pt = <String, String>{
   'premiumRestore': 'Restaurar compras',
   'premiumSandbox':
       'Use uma conta sandbox. Contas sandbox da App Store e testadores do Google Play não são cobrados.',
+  'premiumSandboxAndroid':
+      'Purchases go through Google Play. Add this Gmail as a license tester and install CurrencyPro from Internal testing. A sideloaded debug APK cannot complete a purchase.',
+  'premiumPlayBilling':
+      'Billed through Google Play. License testers are not charged.',
+  'premiumStoreUnavailableAndroid':
+      'Google Play Billing could not start. Install the Internal testing build from Play, sign in with a license tester Gmail, and try again. Debug sideloads are not billed.',
   'premiumActive': 'O Premium está ativo',
   'premiumUnlocked': 'A compra desbloqueou isto nesta conta',
   'premiumRestored': 'Compras restauradas',
@@ -4840,6 +4927,8 @@ const Map<String, String> _pt = <String, String>{
       'A compra não foi concluída. Verifique a conta da loja e tente novamente.',
   'premiumStoreUnavailable':
       'A loja ainda não está pronta. Entre com uma conta sandbox e tente novamente.',
+  'premiumProductNotFound':
+      "This plan isn't available in the store yet. Make sure the product is Active in Google Play Console / App Store Connect, then try again in a few hours.",
   'notNow': 'AGORA NÃO',
   'allowNotifications': 'PERMITIR NOTIFICAÇÕES',
   'update': 'ATUALIZAR',
@@ -5350,6 +5439,12 @@ const Map<String, String> _tr = <String, String>{
   'premiumRestore': 'Satın almaları geri yükle',
   'premiumSandbox':
       'Sandbox hesabı kullanın. App Store sandbox ve Google Play test hesaplarından ücret alınmaz.',
+  'premiumSandboxAndroid':
+      'Purchases go through Google Play. Add this Gmail as a license tester and install CurrencyPro from Internal testing. A sideloaded debug APK cannot complete a purchase.',
+  'premiumPlayBilling':
+      'Billed through Google Play. License testers are not charged.',
+  'premiumStoreUnavailableAndroid':
+      'Google Play Billing could not start. Install the Internal testing build from Play, sign in with a license tester Gmail, and try again. Debug sideloads are not billed.',
   'premiumActive': 'Premium etkin',
   'premiumUnlocked': 'Satın alma bu hesapta bunları açtı',
   'premiumRestored': 'Satın almalar geri yüklendi',
@@ -5358,6 +5453,8 @@ const Map<String, String> _tr = <String, String>{
       'Satın alma tamamlanamadı. Mağaza hesabını kontrol edip yeniden deneyin.',
   'premiumStoreUnavailable':
       'Mağaza henüz hazır değil. Sandbox hesabıyla giriş yapıp yeniden deneyin.',
+  'premiumProductNotFound':
+      "This plan isn't available in the store yet. Make sure the product is Active in Google Play Console / App Store Connect, then try again in a few hours.",
   'notNow': 'ŞİMDİ DEĞİL',
   'allowNotifications': 'BİLDİRİMLERE İZİN VER',
   'update': 'GÜNCELLE',
@@ -5866,6 +5963,12 @@ const Map<String, String> _id = <String, String>{
   'premiumRestore': 'Pulihkan pembelian',
   'premiumSandbox':
       'Gunakan akun sandbox. Akun sandbox App Store dan penguji Google Play tidak ditagih.',
+  'premiumSandboxAndroid':
+      'Purchases go through Google Play. Add this Gmail as a license tester and install CurrencyPro from Internal testing. A sideloaded debug APK cannot complete a purchase.',
+  'premiumPlayBilling':
+      'Billed through Google Play. License testers are not charged.',
+  'premiumStoreUnavailableAndroid':
+      'Google Play Billing could not start. Install the Internal testing build from Play, sign in with a license tester Gmail, and try again. Debug sideloads are not billed.',
   'premiumActive': 'Premium aktif',
   'premiumUnlocked': 'Pembelian membuka ini di akun ini',
   'premiumRestored': 'Pembelian dipulihkan',
@@ -5874,6 +5977,8 @@ const Map<String, String> _id = <String, String>{
       'Pembelian tidak selesai. Periksa akun toko dan coba lagi.',
   'premiumStoreUnavailable':
       'Toko belum siap. Masuk dengan akun sandbox dan coba lagi.',
+  'premiumProductNotFound':
+      "This plan isn't available in the store yet. Make sure the product is Active in Google Play Console / App Store Connect, then try again in a few hours.",
   'notNow': 'NANTI',
   'allowNotifications': 'IZINKAN NOTIFIKASI',
   'update': 'PERBARUI',
@@ -6383,6 +6488,12 @@ const Map<String, String> _it = <String, String>{
   'premiumRestore': 'Ripristina acquisti',
   'premiumSandbox':
       'Usa un account sandbox. Gli account sandbox dell\'App Store e i tester di Google Play non vengono addebitati.',
+  'premiumSandboxAndroid':
+      'Purchases go through Google Play. Add this Gmail as a license tester and install CurrencyPro from Internal testing. A sideloaded debug APK cannot complete a purchase.',
+  'premiumPlayBilling':
+      'Billed through Google Play. License testers are not charged.',
+  'premiumStoreUnavailableAndroid':
+      'Google Play Billing could not start. Install the Internal testing build from Play, sign in with a license tester Gmail, and try again. Debug sideloads are not billed.',
   'premiumActive': 'Premium è attivo',
   'premiumUnlocked': 'L\'acquisto ha sbloccato questo su questo account',
   'premiumRestored': 'Acquisti ripristinati',
@@ -6391,6 +6502,8 @@ const Map<String, String> _it = <String, String>{
       'L\'acquisto non è riuscito. Controlla l\'account dello store e riprova.',
   'premiumStoreUnavailable':
       'Lo store non è ancora pronto. Accedi con un account sandbox e riprova.',
+  'premiumProductNotFound':
+      "This plan isn't available in the store yet. Make sure the product is Active in Google Play Console / App Store Connect, then try again in a few hours.",
   'notNow': 'NON ORA',
   'allowNotifications': 'CONSENTI NOTIFICHE',
   'update': 'AGGIORNA',
@@ -6901,6 +7014,12 @@ const Map<String, String> _ru = <String, String>{
   'premiumRestore': 'Восстановить покупки',
   'premiumSandbox':
       'Используйте песочницу. Песочница App Store и тестовые аккаунты Google Play не списывают деньги.',
+  'premiumSandboxAndroid':
+      'Purchases go through Google Play. Add this Gmail as a license tester and install CurrencyPro from Internal testing. A sideloaded debug APK cannot complete a purchase.',
+  'premiumPlayBilling':
+      'Billed through Google Play. License testers are not charged.',
+  'premiumStoreUnavailableAndroid':
+      'Google Play Billing could not start. Install the Internal testing build from Play, sign in with a license tester Gmail, and try again. Debug sideloads are not billed.',
   'premiumActive': 'Premium включён',
   'premiumUnlocked': 'Покупка открыла это на этом аккаунте',
   'premiumRestored': 'Покупки восстановлены',
@@ -6909,6 +7028,8 @@ const Map<String, String> _ru = <String, String>{
       'Покупка не завершилась. Проверьте аккаунт магазина и попробуйте снова.',
   'premiumStoreUnavailable':
       'Магазин ещё не готов. Войдите с аккаунтом песочницы и попробуйте снова.',
+  'premiumProductNotFound':
+      "This plan isn't available in the store yet. Make sure the product is Active in Google Play Console / App Store Connect, then try again in a few hours.",
   'notNow': 'НЕ СЕЙЧАС',
   'allowNotifications': 'РАЗРЕШИТЬ УВЕДОМЛЕНИЯ',
   'update': 'ОБНОВИТЬ',
@@ -7419,6 +7540,12 @@ const Map<String, String> _ja = <String, String>{
   'premiumRestore': '購入を復元',
   'premiumSandbox':
       'サンドボックスアカウントを使ってください。App Store のサンドボックスと Google Play のライセンステスターは請求されません。',
+  'premiumSandboxAndroid':
+      'Purchases go through Google Play. Add this Gmail as a license tester and install CurrencyPro from Internal testing. A sideloaded debug APK cannot complete a purchase.',
+  'premiumPlayBilling':
+      'Billed through Google Play. License testers are not charged.',
+  'premiumStoreUnavailableAndroid':
+      'Google Play Billing could not start. Install the Internal testing build from Play, sign in with a license tester Gmail, and try again. Debug sideloads are not billed.',
   'premiumActive': 'プレミアムは有効です',
   'premiumUnlocked': '購入でこのアカウントに次が解除されました',
   'premiumRestored': '購入を復元しました',
@@ -7427,6 +7554,8 @@ const Map<String, String> _ja = <String, String>{
       '購入を完了できませんでした。ストアのアカウントを確認して、もう一度お試しください。',
   'premiumStoreUnavailable':
       'ストアの準備ができていません。サンドボックスアカウントでログインして、もう一度お試しください。',
+  'premiumProductNotFound':
+      "This plan isn't available in the store yet. Make sure the product is Active in Google Play Console / App Store Connect, then try again in a few hours.",
   'notNow': '後で',
   'allowNotifications': '通知を許可',
   'update': '更新',

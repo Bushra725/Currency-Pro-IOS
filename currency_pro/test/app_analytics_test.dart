@@ -31,5 +31,7 @@ void main() {
     expect(AppAnalytics.rateListApplied, 'rate_list_applied');
     expect(AppAnalytics.favoriteToggled, 'favorite_toggled');
     expect(AppAnalytics.remoteConfigLoaded, 'remote_config_loaded');
+    expect(AppAnalytics.screenChange, 'screen_change');
+    expect(AppAnalytics.userTap, 'user_tap');
   });
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/analytics/app_analytics.dart';
+import '../../core/analytics/screen_tracker.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/notifications/notification_permission.dart';
 import '../../core/theme/app_palette.dart';
@@ -33,7 +34,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
   @override
   void initState() {
     super.initState();
-    AppAnalytics.screen('onboarding');
+    ScreenTracker.setManual('onboarding_1');
   }
 
   @override
@@ -93,13 +94,19 @@ class _OnboardingPageState extends State<OnboardingPage> {
             _TopBar(
               palette: p,
               showSkip: !isNotify,
-              onSkip: _skipToEnd,
+              onSkip: () {
+                AppAnalytics.tap('onboarding_skip');
+                _skipToEnd();
+              },
               skipLabel: l10n.skip,
             ),
             Expanded(
               child: PageView(
                 controller: _pages,
-                onPageChanged: (int i) => setState(() => _index = i),
+                onPageChanged: (int i) {
+                  setState(() => _index = i);
+                  ScreenTracker.setManual('onboarding_${i + 1}');
+                },
                 children: <Widget>[
                   _Slide(
                     palette: p,
@@ -138,15 +145,21 @@ class _OnboardingPageState extends State<OnboardingPage> {
                           palette: p,
                           busy: _busy,
                           label: l10n.allowNotifications,
-                          onPressed: _busy
+                          onPressed: AppAnalytics.tapped(
+                            'onboarding_allow_notifications',
+                            _busy
                               ? null
                               : () => _finish(requestPermission: true),
+                          ),
                         ),
                         const SizedBox(height: 4),
                         TextButton(
-                          onPressed: _busy
+                          onPressed: AppAnalytics.tapped(
+                            'onboarding_not_now',
+                            _busy
                               ? null
                               : () => _finish(requestPermission: false),
+                          ),
                           style: TextButton.styleFrom(
                             foregroundColor: p.textSecondary,
                             minimumSize: const Size(double.infinity, 44),
@@ -159,7 +172,10 @@ class _OnboardingPageState extends State<OnboardingPage> {
                       palette: p,
                       busy: false,
                       label: l10n.continueBtn,
-                      onPressed: _next,
+                      onPressed: AppAnalytics.tapped(
+                        'onboarding_continue',
+                        _next,
+                      ),
                     ),
             ),
           ],

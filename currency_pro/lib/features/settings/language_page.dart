@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/analytics/app_analytics.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/widgets/screen_title.dart';
@@ -28,14 +29,37 @@ class LanguagePage extends StatelessWidget {
           final LocaleOption option = AppLocales.options[index];
           final bool isSelected = option.code == selected;
           return SectionCard(
-            onTap: () => settings.setLocaleCode(option.code),
+            onTap: () {
+              AppAnalytics.tap(
+                'language_select',
+                <String, Object>{
+                  'language': option.code,
+                  'language_name': option.isSystem
+                      ? option.englishName
+                      : option.nativeName,
+                  'language_english': option.englishName,
+                },
+              );
+              settings.setLocaleCode(option.code);
+            },
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             borderColor: isSelected ? p.primary : p.outline,
             child: RadioListTile<String>(
               value: option.code,
               groupValue: selected,
               onChanged: (String? v) {
-                if (v != null) settings.setLocaleCode(v);
+                if (v == null) return;
+                AppAnalytics.tap(
+                  'language_select',
+                  <String, Object>{
+                    'language': v,
+                    'language_name': option.isSystem
+                        ? option.englishName
+                        : option.nativeName,
+                    'language_english': option.englishName,
+                  },
+                );
+                settings.setLocaleCode(v);
               },
               title: Text(
                 option.isSystem ? l10n.systemDefault : option.nativeName,

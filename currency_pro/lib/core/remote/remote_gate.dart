@@ -6,6 +6,7 @@ import '../app_config.dart';
 import '../theme/app_palette.dart';
 import '../utils/links.dart';
 import 'remote_config_service.dart';
+import '../analytics/app_analytics.dart';
 
 /// Blocks the app when Remote Config asks for maintenance or a store update.
 class RemoteGate extends StatelessWidget {
@@ -54,11 +55,14 @@ class RemoteGate extends StatelessWidget {
               const Spacer(),
               if (update)
                 FilledButton(
-                  onPressed: () => openUrl(
+                  onPressed: () {
+                    AppAnalytics.tap('force_update_open_store');
+                    openUrl(
                     defaultTargetPlatform == TargetPlatform.iOS
                         ? AppConfig.iosStoreUrl
                         : AppConfig.androidStoreUrl,
-                  ),
+                  );
+                  },
                   child: const Text('Update'),
                 ),
             ],

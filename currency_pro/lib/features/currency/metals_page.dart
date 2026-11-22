@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/analytics/app_analytics.dart';
+import '../../core/analytics/screen_tracker.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/formatting.dart';
@@ -215,6 +217,7 @@ class _MetalsPageState extends State<MetalsPage>
 
     return Scaffold(
       drawer: const AppDrawer(current: Routes.assets),
+      onDrawerChanged: ScreenTracker.onDrawerChanged,
       appBar: RateAppBar(title: l10n.metalCrypto),
       body: Column(
         children: <Widget>[
@@ -227,6 +230,13 @@ class _MetalsPageState extends State<MetalsPage>
             ),
             child: TabBar(
               controller: _tabs,
+              onTap: (int index) {
+                const List<String> names = <String>['price', 'cross', 'assets'];
+                AppAnalytics.tap(
+                  'metal_tab',
+                  <String, Object>{'tab': names[index]},
+                );
+              },
               labelColor: p.onPrimary,
               unselectedLabelColor: p.textSecondary,
               dividerColor: Colors.transparent,
@@ -274,9 +284,15 @@ class _MetalsPageState extends State<MetalsPage>
       child: InkWell(
         key: key,
         borderRadius: BorderRadius.circular(12),
-        onTap: () => _pickPreferredCurrency(
-          title: label ?? L10n.read(context).baseCurrency,
-        ),
+        onTap: () {
+          AppAnalytics.tap(
+            'pick_currency',
+            <String, Object>{'currency': base.code},
+          );
+          _pickPreferredCurrency(
+            title: label ?? L10n.read(context).baseCurrency,
+          );
+        },
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(
@@ -320,7 +336,10 @@ class _MetalsPageState extends State<MetalsPage>
   Widget _addCurrencyButton(Key key, VoidCallback onPressed) {
     return FilledButton.tonalIcon(
       key: key,
-      onPressed: onPressed,
+      onPressed: () {
+        AppAnalytics.tap('add_currency');
+        onPressed();
+      },
       icon: const Icon(Icons.add, size: 18),
       label: Text(L10n.of(context).addCurrency),
       style: FilledButton.styleFrom(
@@ -356,7 +375,11 @@ class _MetalsPageState extends State<MetalsPage>
                         key: const Key('price-metal-unit'),
                         value: _unit,
                         entries: _unitEntries,
-                        onChanged: _setAllMetalUnits,
+                        analyticsId: 'unit_select',
+                        onChanged: (String value) {
+                          AppAnalytics.tap('metals_unit_all', <String, Object>{'value': '$value'});
+                          _setAllMetalUnits(value);
+                        },
                       ),
                     ),
                   ),
@@ -464,7 +487,13 @@ class _MetalsPageState extends State<MetalsPage>
                             minHeight: 28,
                           ),
                           icon: Icon(Icons.close, size: 16, color: p.textSecondary),
-                          onPressed: onRemove,
+                          onPressed: () {
+                            AppAnalytics.tap(
+                              'remove_currency',
+                              <String, Object>{'currency': code},
+                            );
+                            onRemove();
+                          },
                         ),
                     ],
                   ),
@@ -585,7 +614,13 @@ class _MetalsPageState extends State<MetalsPage>
           child: InkWell(
             key: const Key('cross-base'),
             borderRadius: BorderRadius.circular(12),
-            onTap: _pickCrossBase,
+            onTap: () {
+              AppAnalytics.tap(
+                'pick_currency',
+                <String, Object>{'currency': _crossBase},
+              );
+              _pickCrossBase();
+            },
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               child: Row(
@@ -685,7 +720,13 @@ class _MetalsPageState extends State<MetalsPage>
                       if (_extraCross.contains(row))
                         GestureDetector(
                           key: ValueKey<String>('cross-remove-$row'),
-                          onTap: () => _removeCrossCurrency(row),
+                          onTap: () {
+                            AppAnalytics.tap(
+                              'remove_currency',
+                              <String, Object>{'currency': row},
+                            );
+                            _removeCrossCurrency(row);
+                          },
                           child: Icon(Icons.close, size: 14, color: p.textSecondary),
                         ),
                     ],
@@ -890,8 +931,11 @@ class _MetalsPageState extends State<MetalsPage>
                             key: ValueKey<String>('asset-unit-$code'),
                             value: _unitFor(code),
                             entries: _unitEntries,
-                            onChanged: (String next) =>
-                                _setMetalUnit(code, next),
+                            analyticsId: 'unit_select',
+                            onChanged: (String next) {
+                              AppAnalytics.tap('metals_unit', <String, Object>{'value': '$next', 'metal': code});
+                              _setMetalUnit(code, next);
+                            },
                           ),
                         ),
                       ),
@@ -987,6 +1031,10 @@ class _MetalsPageState extends State<MetalsPage>
                       icon: Icon(Icons.delete_outline,
                           size: 18, color: p.textSecondary),
                       onPressed: () {
+                        AppAnalytics.tap(
+                          'remove_holding',
+                          <String, Object>{'currency': entry.key},
+                        );
                         setState(() => _holdings.remove(entry.key));
                         _saveHoldings();
                       },
@@ -998,7 +1046,10 @@ class _MetalsPageState extends State<MetalsPage>
           }),
         const SizedBox(height: 8),
         FilledButton.tonalIcon(
-          onPressed: _addHolding,
+          onPressed: () {
+            AppAnalytics.tap('add_holding');
+            _addHolding();
+          },
           icon: const Icon(Icons.add, size: 18),
           label: Text(l10n.addHolding),
           style: FilledButton.styleFrom(
@@ -1030,6 +1081,7 @@ class _MetalsPageState extends State<MetalsPage>
 
     final double? qty = await showDialog<double>(
       context: context,
+      routeSettings: const RouteSettings(name: 'metal_quantity'),
       builder: (BuildContext dialogContext) {
         final L10n dialogL10n = L10n.read(dialogContext);
         return AlertDialog(
@@ -1044,12 +1096,21 @@ class _MetalsPageState extends State<MetalsPage>
           ),
           actions: <Widget>[
             TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
+              onPressed: () {
+                AppAnalytics.tap('cancel');
+                Navigator.of(dialogContext).pop();
+              },
               child: Text(dialogL10n.cancel),
             ),
             FilledButton(
-              onPressed: () =>
-                  Navigator.of(dialogContext).pop(Fmt.parse(controller.text)),
+              onPressed: () {
+                final double? parsed = Fmt.parse(controller.text);
+                AppAnalytics.tap(
+                  'metal_quantity',
+                  <String, Object>{if (parsed != null) 'value': parsed},
+                );
+                Navigator.of(dialogContext).pop(parsed);
+              },
               child: Text(dialogL10n.save),
             ),
           ],

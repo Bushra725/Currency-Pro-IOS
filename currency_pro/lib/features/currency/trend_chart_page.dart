@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/analytics/app_analytics.dart';
+import '../../core/analytics/screen_tracker.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/formatting.dart';
@@ -147,6 +148,7 @@ class _TrendChartPageState extends State<TrendChartPage> {
 
     return Scaffold(
       drawer: const AppDrawer(current: Routes.charts),
+      onDrawerChanged: ScreenTracker.onDrawerChanged,
       appBar: RateAppBar(
         title: l10n.trendCharts,
         actions: <Widget>[
@@ -269,7 +271,10 @@ class _TrendChartPageState extends State<TrendChartPage> {
                             ),
                             const SizedBox(height: 14),
                             FilledButton.icon(
-                              onPressed: _load,
+                              onPressed: AppAnalytics.tapped(
+                                'chart_retry',
+                                _load,
+                              ),
                               icon: const Icon(Icons.refresh_rounded, size: 17),
                               label: Text(l10n.retry),
                               style: FilledButton.styleFrom(
@@ -303,7 +308,10 @@ class _TrendChartPageState extends State<TrendChartPage> {
   Widget _pairButton(AppPalette p, String code, {required bool isFrom}) {
     final Currency c = CurrencyLookup.of(code);
     return InkWell(
-      onTap: () => _pick(isFrom: isFrom),
+      onTap: () {
+        AppAnalytics.tap('chart_pick_currency', <String, Object>{'side': isFrom ? 'from' : 'to'});
+        _pick(isFrom: isFrom);
+      },
       borderRadius: BorderRadius.circular(12),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -355,6 +363,7 @@ class _TrendChartPageState extends State<TrendChartPage> {
           return Expanded(
             child: GestureDetector(
               onTap: () {
+                AppAnalytics.tap('chart_range', <String, Object>{'range': r.label});
                 setState(() => _range = r);
                 _load();
               },

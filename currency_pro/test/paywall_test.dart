@@ -128,7 +128,10 @@ void main() {
     expect(find.text(r'Monthly · US$0.99'), findsOneWidget);
     expect(find.text(r'Yearly · US$9.99'), findsOneWidget);
     expect(find.text(r'Lifetime · US$4.99'), findsOneWidget);
-    expect(find.textContaining('sandbox account'), findsOneWidget);
+    expect(
+      find.textContaining('Google Play'),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byKey(const Key('premium-buy')));
     await tester.pump();

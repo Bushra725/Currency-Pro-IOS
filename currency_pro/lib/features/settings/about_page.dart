@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/app_config.dart';
+import '../../core/analytics/app_analytics.dart';
+import '../../core/analytics/screen_tracker.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/formatting.dart';
@@ -34,6 +36,7 @@ class AboutPage extends StatelessWidget {
 
     return Scaffold(
       drawer: const AppDrawer(current: Routes.about),
+      onDrawerChanged: ScreenTracker.onDrawerChanged,
       appBar: AppBar(title: ScreenTitle(l10n.aboutApp)),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 28),
@@ -118,7 +121,10 @@ class AboutPage extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           SectionCard(
-            onTap: () => _sendFeedback(context),
+            onTap: () {
+              AppAnalytics.tap('about_feedback');
+              _sendFeedback(context);
+            },
             child: Row(
               children: <Widget>[
                 Icon(Icons.mail_outline, size: 18, color: p.primary),
@@ -156,7 +162,10 @@ class AboutPage extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           SectionCard(
-            onTap: () { openPrivacyPolicy(); },
+            onTap: () {
+              AppAnalytics.tap('open_privacy');
+              openPrivacyPolicy();
+            },
             child: Row(
               children: <Widget>[
                 Icon(Icons.privacy_tip_outlined, size: 18, color: p.primary),

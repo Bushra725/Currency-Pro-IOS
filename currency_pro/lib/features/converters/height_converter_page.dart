@@ -91,6 +91,7 @@ class _HeightConverterPageState extends State<HeightConverterPage> {
                             tooltip: l10n.clearTooltip,
                             icon: const Icon(Icons.cancel_rounded, size: 18),
                             onPressed: () {
+                              AppAnalytics.tap('height_clear_feet');
                               _feet.text = '0';
                               _fromImperial();
                             },
@@ -112,6 +113,7 @@ class _HeightConverterPageState extends State<HeightConverterPage> {
                             tooltip: l10n.clearTooltip,
                             icon: const Icon(Icons.cancel_rounded, size: 18),
                             onPressed: () {
+                              AppAnalytics.tap('height_clear_inches');
                               _inches.text = '0';
                               _fromImperial();
                             },
@@ -143,6 +145,7 @@ class _HeightConverterPageState extends State<HeightConverterPage> {
                       tooltip: l10n.clearTooltip,
                       icon: const Icon(Icons.cancel_rounded, size: 18),
                       onPressed: () {
+                        AppAnalytics.tap('height_clear_cm');
                         _cm.text = '0';
                         _fromMetric();
                       },

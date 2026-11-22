@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/l10n/l10n.dart';
+import '../../core/analytics/app_analytics.dart';
+import '../../core/analytics/screen_tracker.dart';
 import '../../core/notifications/alert_notifications.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/formatting.dart';
@@ -62,13 +64,17 @@ class _RateAlertPageState extends State<RateAlertPage> {
 
     return Scaffold(
       drawer: const AppDrawer(current: Routes.alerts),
+      onDrawerChanged: ScreenTracker.onDrawerChanged,
       appBar: RateAppBar(
         title: l10n.rateAlert,
         actions: <Widget>[
           IconButton(
             tooltip: l10n.checkNow,
             icon: const Icon(Icons.done_all, size: 20),
-            onPressed: _evaluate,
+            onPressed: () {
+              AppAnalytics.tap('alert_check');
+              _evaluate();
+            },
           ),
         ],
       ),
@@ -78,7 +84,10 @@ class _RateAlertPageState extends State<RateAlertPage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
             child: FilledButton.icon(
-              onPressed: _createAlert,
+              onPressed: () {
+                AppAnalytics.tap('alert_add');
+                _createAlert();
+              },
               icon: const Icon(Icons.add_alert_outlined, size: 18),
               label: Text(l10n.addNewAlert),
               style: FilledButton.styleFrom(
@@ -220,7 +229,10 @@ class _RateAlertPageState extends State<RateAlertPage> {
                 IconButton(
                   icon: Icon(Icons.delete_outline,
                       size: 18, color: p.textSecondary),
-                  onPressed: () => alerts.remove(a.id),
+                  onPressed: () {
+                    AppAnalytics.tap('alert_delete');
+                    alerts.remove(a.id);
+                  },
                 ),
               ],
             ),
@@ -332,6 +344,7 @@ class _RateAlertPageState extends State<RateAlertPage> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      routeSettings: const RouteSettings(name: 'alert_create'),
       builder: (BuildContext sheetContext) {
         return StatefulBuilder(
           builder: (BuildContext context, StateSetter setSheet) {
@@ -365,6 +378,7 @@ class _RateAlertPageState extends State<RateAlertPage> {
                       Expanded(
                         child: OutlinedButton(
                           onPressed: () async {
+                            AppAnalytics.tap('pick_currency');
                             final Currency? picked =
                                 await CurrencyPicker.show(context);
                             if (picked != null) {
@@ -384,6 +398,7 @@ class _RateAlertPageState extends State<RateAlertPage> {
                       Expanded(
                         child: OutlinedButton(
                           onPressed: () async {
+                            AppAnalytics.tap('pick_currency');
                             final Currency? picked =
                                 await CurrencyPicker.show(context);
                             if (picked != null) {
@@ -433,12 +448,18 @@ class _RateAlertPageState extends State<RateAlertPage> {
                       return ChoiceChip(
                         label: Text('${Fmt.smart(value, grouping: false)}%'),
                         selected: selected,
-                        onSelected: (_) => setSheet(() {
-                          percent = value;
-                          percentField.text =
-                              Fmt.smart(value, grouping: false);
-                          writeTarget();
-                        }),
+                        onSelected: (_) {
+                          AppAnalytics.tap(
+                            'alert_percent',
+                            <String, Object>{'value': value},
+                          );
+                          setSheet(() {
+                            percent = value;
+                            percentField.text =
+                                Fmt.smart(value, grouping: false);
+                            writeTarget();
+                          });
+                        },
                       );
                     }).toList(),
                   ),
@@ -477,10 +498,16 @@ class _RateAlertPageState extends State<RateAlertPage> {
                       return ChoiceChip(
                         label: Text(label),
                         selected: direction == value,
-                        onSelected: (_) => setSheet(() {
-                          direction = value;
-                          writeTarget();
-                        }),
+                        onSelected: (_) {
+                          AppAnalytics.tap(
+                            'alert_direction',
+                            <String, Object>{'value': value.name},
+                          );
+                          setSheet(() {
+                            direction = value;
+                            writeTarget();
+                          });
+                        },
                       );
                     }).toList(),
                   ),
@@ -496,7 +523,10 @@ class _RateAlertPageState extends State<RateAlertPage> {
                   ),
                   const SizedBox(height: 16),
                   FilledButton(
-                    onPressed: () => Navigator.of(sheetContext).pop(true),
+                    onPressed: () {
+                      AppAnalytics.tap('alert_save');
+                      Navigator.of(sheetContext).pop(true);
+                    },
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(double.infinity, 48),
                     ),

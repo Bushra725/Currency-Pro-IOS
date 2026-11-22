@@ -29,8 +29,10 @@ class _AgeCalculatorPageState extends State<AgeCalculatorPage> {
       DateTime(value.year, value.month, value.day);
 
   Future<void> _pick({required bool birth}) async {
+    AppAnalytics.tap(birth ? 'age_pick_birth_date' : 'age_pick_on_date');
     final DateTime? picked = await showDatePicker(
       context: context,
+      routeSettings: const RouteSettings(name: 'date_picker'),
       initialDate: birth ? _birth : _on,
       firstDate: DateTime(1900),
       lastDate: DateTime(2200),

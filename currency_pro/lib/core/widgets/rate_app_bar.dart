@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../state/rates_provider.dart';
+import '../analytics/app_analytics.dart';
 import '../l10n/l10n.dart';
 import '../theme/app_palette.dart';
 import '../utils/formatting.dart';
@@ -58,7 +59,10 @@ class RateAppBar extends StatelessWidget implements PreferredSizeWidget {
                   Padding(
                     padding: const EdgeInsets.only(top: 3),
                     child: InkWell(
-                      onTap: () => rates.refresh(force: true),
+                      onTap: () {
+                        AppAnalytics.tap('refresh_rates');
+                        rates.refresh(force: true);
+                      },
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
@@ -113,7 +117,10 @@ class RateAppBar extends StatelessWidget implements PreferredSizeWidget {
                     ),
                   )
                 : const Icon(Icons.refresh_rounded, size: 21),
-            onPressed: () => rates.refresh(force: true),
+            onPressed: () {
+              AppAnalytics.tap('refresh_rates');
+              rates.refresh(force: true);
+            },
           ),
         ...?actions,
         const SizedBox(width: 4),
@@ -154,7 +161,10 @@ class OfflineBanner extends StatelessWidget {
             ),
           ),
           TextButton(
-            onPressed: () => rates.refresh(force: true),
+            onPressed: () {
+              AppAnalytics.tap('refresh_rates');
+              rates.refresh(force: true);
+            },
             style: TextButton.styleFrom(
               minimumSize: const Size(0, 28),
               padding: const EdgeInsets.symmetric(horizontal: 10),

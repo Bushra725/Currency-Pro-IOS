@@ -9,7 +9,7 @@ import 'package:provider/provider.dart';
 import 'core/ads/ad_return_observer.dart';
 import 'core/ads/ads_service.dart';
 import 'core/ads/bottom_ad_slot.dart';
-import 'core/analytics/app_analytics.dart';
+import 'core/analytics/screen_tracker.dart';
 import 'core/app_config.dart';
 import 'core/remote/remote_config_service.dart';
 import 'core/remote/remote_gate.dart';
@@ -40,6 +40,7 @@ class _CurrencyProAppState extends State<CurrencyProApp>
   bool _showSplash = true;
   bool _returnAdsArmed = false;
   AdReturnObserver? _adObserver;
+  final ScreenTracker _screenTracker = ScreenTracker();
 
   @override
   void initState() {
@@ -146,6 +147,7 @@ class _CurrencyProAppState extends State<CurrencyProApp>
 
   @override
   Widget build(BuildContext context) {
+    _adObserver ??= AdReturnObserver(context.read<AdsService>());
     final SettingsProvider settings = context.watch<SettingsProvider>();
     final AppPalette palette = settings.palette;
 
@@ -187,8 +189,11 @@ class _CurrencyProAppState extends State<CurrencyProApp>
         routes: Routes.table(),
         navigatorObservers: <NavigatorObserver>[
           if (_adObserver != null) _adObserver!,
-          if (AppAnalytics.navigatorObserver != null)
-            AppAnalytics.navigatorObserver!,
+          // ScreenTracker is the single source of screen_view /
+          // screen_change events (pages, dialogs, sheets and back presses).
+          // Firebase's own observer and ScreenAnalyticsObserver were also
+          // registered before, which logged every screen 2-3 times.
+          _screenTracker,
         ],
         builder: (BuildContext context, Widget? child) {
           final MediaQueryData mq = MediaQuery.of(context);
@@ -273,6 +278,11 @@ class _CurrencyProAppState extends State<CurrencyProApp>
                               onFinished: () {
                                 if (!mounted) return;
                                 setState(() => _showSplash = false);
+                                if (context
+                                    .read<SettingsProvider>()
+                                    .onboardingDone) {
+                                  ScreenTracker.launchFinished();
+                                }
                                 WidgetsBinding.instance
                                     .addPostFrameCallback((_) {
                                   if (!mounted) return;
@@ -286,6 +296,7 @@ class _CurrencyProAppState extends State<CurrencyProApp>
                             )
                           : OnboardingPage(
                               onFinished: () {
+                                ScreenTracker.launchFinished();
                                 if (mounted) setState(() {});
                               },
                             ),

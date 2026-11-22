@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:in_app_purchase_android/billing_client_wrappers.dart';
 import 'package:in_app_purchase_android/in_app_purchase_android.dart';
@@ -38,6 +40,30 @@ class PremiumUpdate {
   final bool fromTester;
 }
 
+/// What the store said the last time we asked. Shown in the hidden
+/// diagnostics sheet on the Premium screen (long-press the title) and
+/// printed to the log with the `[IAP]` prefix.
+class StoreDiagnostics {
+  /// `isAvailable()` result. Null until the store has been asked.
+  bool? available;
+
+  /// Product ids the store returned.
+  Set<String> found = <String>{};
+
+  /// Product ids the store did not recognise (not created / not active).
+  Set<String> missing = <String>{};
+
+  /// Last catalog or purchase error reported by the store.
+  String? lastError;
+
+  /// Why the last `buy()` did not open the store sheet:
+  /// `billing_unavailable`, `product_not_found`, `launch_failed`,
+  /// `platform_<code>` or `error`.
+  String? lastBuyFailure;
+
+  DateTime? checkedAt;
+}
+
 /// Store access used by [PremiumController]. Tests supply a fake.
 abstract class PremiumBilling {
   Stream<PremiumUpdate> get updates;
@@ -64,6 +90,7 @@ class StorePremiumBilling implements PremiumBilling {
       : _store = store ?? InAppPurchase.instance;
 
   final InAppPurchase _store;
+  final StoreDiagnostics diagnostics = StoreDiagnostics();
   final StreamController<PremiumUpdate> _updates =
       StreamController<PremiumUpdate>.broadcast();
   final Map<String, ProductDetails> _products = <String, ProductDetails>{};
@@ -72,8 +99,11 @@ class StorePremiumBilling implements PremiumBilling {
   bool _restoring = false;
   bool _restoreSawEntitlement = false;
 
-  static bool get _android =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  static bool get _android => !kIsWeb && Platform.isAndroid;
+
+  /// App Store sandbox only. Google Play license testers are real
+  /// entitlements and must not expire after 30 minutes.
+  static bool get _iapTester => !_android && StoreEnvironment.isTester;
 
   @override
   Stream<PremiumUpdate> get updates => _updates.stream;
@@ -118,7 +148,7 @@ class StorePremiumBilling implements PremiumBilling {
                 ? PremiumUpdateKind.purchased
                 : PremiumUpdateKind.restored,
             cancelInStoreSku: cancelInStoreSku,
-            fromTester: StoreEnvironment.isTester,
+            fromTester: _iapTester,
           ));
         case PurchaseStatus.pending:
           _emit(PremiumUpdate(purchase.productID, PremiumUpdateKind.pending));
@@ -126,7 +156,17 @@ class StorePremiumBilling implements PremiumBilling {
           _active.remove(purchase.productID);
           _emit(PremiumUpdate(purchase.productID, PremiumUpdateKind.canceled));
         case PurchaseStatus.error:
-          _emit(PremiumUpdate(purchase.productID, PremiumUpdateKind.failed));
+          {
+            final IAPError? error = purchase.error;
+            diagnostics.lastError = error == null
+                ? 'purchase_error'
+                : '${error.code}: ${error.message}';
+            debugPrint(
+              '[IAP] purchase error ${purchase.productID}: '
+              '${diagnostics.lastError}',
+            );
+            _emit(PremiumUpdate(purchase.productID, PremiumUpdateKind.failed));
+          }
       }
     }
     if (!purchasedNow) _emitBest();
@@ -154,7 +194,7 @@ class StorePremiumBilling implements PremiumBilling {
     _emit(PremiumUpdate(
       best,
       PremiumUpdateKind.restored,
-      fromTester: StoreEnvironment.isTester,
+      fromTester: _iapTester,
     ));
   }
 
@@ -171,11 +211,28 @@ class StorePremiumBilling implements PremiumBilling {
   @override
   Future<Map<String, String>> loadPrices() async {
     final Map<String, String> prices = <String, String>{};
+    diagnostics.checkedAt = DateTime.now();
     try {
-      final bool available = await _store.isAvailable();
-      if (!available) return prices;
+      bool available = false;
+      try {
+        available = await _store.isAvailable();
+      } catch (e) {
+        debugPrint('[IAP] isAvailable threw: $e');
+      }
+      diagnostics.available = available;
+      // Do not return here when isReady() is false. On Android that flag
+      // can lag behind startConnection; queryProductDetails waits for it.
       final ProductDetailsResponse response =
           await _store.queryProductDetails(AppConfig.premiumProductIds);
+      final IAPError? error = response.error;
+      if (error != null) {
+        diagnostics.lastError = '${error.code}: ${error.message}';
+        debugPrint('[IAP] catalog error ${error.code}: ${error.message}');
+      }
+      diagnostics.missing = response.notFoundIDs.toSet();
+      diagnostics.found = response.productDetails
+          .map((ProductDetails product) => product.id)
+          .toSet();
       if (response.notFoundIDs.isNotEmpty) {
         debugPrint('Premium products missing: ${response.notFoundIDs}');
       }
@@ -183,7 +240,15 @@ class StorePremiumBilling implements PremiumBilling {
         _products[product.id] = _preferProduct(_products[product.id], product);
         prices[product.id] = _products[product.id]!.price;
       }
+      if (error == null && diagnostics.missing.isEmpty) {
+        diagnostics.lastError = null;
+      }
+      debugPrint(
+        '[IAP] available=true found=${diagnostics.found} '
+        'missing=${diagnostics.missing}',
+      );
     } catch (e) {
+      diagnostics.lastError = 'catalog: $e';
       debugPrint('Premium catalog failed: $e');
     }
     return prices;
@@ -203,17 +268,57 @@ class StorePremiumBilling implements PremiumBilling {
     return existing;
   }
 
+  /// Play's billing connection often is not ready on the first call after
+  /// launch, so availability and the catalog are retried a few times
+  /// before giving up.
+  static const int _buyAttempts = 5;
+  static const Duration _buyRetryDelay = Duration(milliseconds: 1500);
+
+  bool _failBuy(String productId, String reason) {
+    diagnostics.lastBuyFailure = reason;
+    debugPrint('[IAP] buy $productId failed: $reason');
+    return false;
+  }
+
   @override
   Future<bool> buy(String productId) async {
+    diagnostics.lastBuyFailure = null;
     ProductDetails? product = _products[productId];
-    if (product == null) {
+    for (int attempt = 0;
+        product == null && attempt < _buyAttempts;
+        attempt++) {
+      if (attempt > 0) await Future<void>.delayed(_buyRetryDelay);
       await loadPrices();
       product = _products[productId];
     }
-    if (product == null) return false;
+    diagnostics.available = diagnostics.available ?? product != null;
+    if (product == null) {
+      debugPrint(
+        'Premium buy missing $productId. Store catalog empty or product '
+        'not active.',
+      );
+      if (diagnostics.available == false) {
+        return _failBuy(productId, 'billing_unavailable');
+      }
+      return _failBuy(productId, 'product_not_found');
+    }
     await _syncOwnedPurchases(emit: false);
     final PurchaseParam param = _purchaseParam(product);
-    return _store.buyNonConsumable(purchaseParam: param);
+    try {
+      final bool started =
+          await _store.buyNonConsumable(purchaseParam: param);
+      if (!started) return _failBuy(productId, 'launch_failed');
+      debugPrint('[IAP] buy $productId: store sheet opened');
+      return true;
+    } on PlatformException catch (e) {
+      diagnostics.lastError = '${e.code}: ${e.message}';
+      debugPrint('Premium buy platform error: ${e.code} ${e.message}');
+      return _failBuy(productId, 'platform_${e.code}');
+    } catch (e) {
+      diagnostics.lastError = '$e';
+      debugPrint('Premium buy threw: $e');
+      return _failBuy(productId, 'error');
+    }
   }
 
   PurchaseParam _purchaseParam(ProductDetails product) {

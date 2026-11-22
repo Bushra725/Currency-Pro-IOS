@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/analytics/app_analytics.dart';
+import '../../core/analytics/screen_tracker.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/formatting.dart';
@@ -132,6 +133,7 @@ class _SimulationPageState extends State<SimulationPage> {
 
     return Scaffold(
       drawer: const AppDrawer(current: Routes.simulation),
+      onDrawerChanged: ScreenTracker.onDrawerChanged,
       appBar: RateAppBar(title: l10n.simulation),
       body: Column(
         children: <Widget>[
@@ -145,6 +147,7 @@ class _SimulationPageState extends State<SimulationPage> {
                   child: IconButton(
                     icon: Icon(Icons.swap_horiz, color: p.primary),
                     onPressed: () {
+                      AppAnalytics.tap('simulation_swap');
                       setState(() {
                         final String old = _from;
                         _from = _to;
@@ -228,6 +231,7 @@ class _SimulationPageState extends State<SimulationPage> {
                         divisions: 200,
                         onChanged: (double v) =>
                             setState(() => _shiftPercent = v),
+                        onChangeEnd: (double value) => AppAnalytics.slid('simulation_shift_slider', value),
                       ),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -236,7 +240,10 @@ class _SimulationPageState extends State<SimulationPage> {
                               style: TextStyle(
                                   fontSize: 11, color: p.textSecondary)),
                           TextButton(
-                            onPressed: () => setState(() => _shiftPercent = 0),
+                            onPressed: () {
+                              AppAnalytics.tap('simulation_reset_shift');
+                              setState(() => _shiftPercent = 0);
+                            },
                             child: Text(l10n.reset),
                           ),
                           Text('+25%',
@@ -320,7 +327,10 @@ class _SimulationPageState extends State<SimulationPage> {
           label: Text(range.label),
           selected: selected,
           showCheckmark: false,
-          onSelected: (_) => _setRange(range),
+          onSelected: (_) {
+            AppAnalytics.tap('simulation_range', <String, Object>{'range': range.label});
+            _setRange(range);
+          },
           labelStyle: TextStyle(
             fontSize: 12.5,
             fontWeight: FontWeight.w700,
@@ -397,7 +407,10 @@ class _SimulationPageState extends State<SimulationPage> {
                       ),
                       const SizedBox(height: 14),
                       FilledButton.icon(
-                        onPressed: _load,
+                        onPressed: AppAnalytics.tapped(
+                          'simulation_run',
+                          _load,
+                        ),
                         icon: const Icon(Icons.refresh_rounded, size: 17),
                         label: Text(l10n.retry),
                         style: FilledButton.styleFrom(
@@ -570,6 +583,7 @@ class _SimulationPageState extends State<SimulationPage> {
     final Currency c = CurrencyLookup.of(code);
     return InkWell(
       onTap: () async {
+        AppAnalytics.tap('simulation_pick_currency');
         final Currency? picked = await CurrencyPicker.show(context);
         if (picked == null) return;
         setState(() {

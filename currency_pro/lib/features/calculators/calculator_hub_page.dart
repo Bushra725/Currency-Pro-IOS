@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/ads/native_ad_card.dart';
 import '../../core/analytics/app_analytics.dart';
+import '../../core/analytics/screen_tracker.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/widgets/app_drawer.dart';
@@ -60,6 +61,7 @@ class CalculatorHubPage extends StatelessWidget {
 
     return Scaffold(
       drawer: const AppDrawer(current: Routes.calculators),
+      onDrawerChanged: ScreenTracker.onDrawerChanged,
       appBar: AppBar(title: ScreenTitle(l10n.calculators)),
       body: ListView.separated(
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 28),
@@ -73,6 +75,7 @@ class CalculatorHubPage extends StatelessWidget {
           return SectionCard(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             onTap: () {
+              AppAnalytics.tap('hub_${Routes.analyticsName(e.route)}');
               AppAnalytics.feature(
                 'calculator',
                 action: 'open',

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/analytics/analytics_page.dart';
+import '../../core/analytics/screen_tracker.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/formatting.dart';
@@ -17,6 +18,7 @@ import '../../state/trips_provider.dart';
 import '../currency/currency_picker.dart';
 import 'trip_detail_page.dart';
 import 'trip_helpers.dart';
+import '../../core/analytics/app_analytics.dart';
 
 /// Plan a trip budget in the destination currency and log spending there.
 class TravelBudgetPage extends StatelessWidget {
@@ -30,13 +32,17 @@ class TravelBudgetPage extends StatelessWidget {
 
     return Scaffold(
       drawer: const AppDrawer(current: Routes.travel),
+      onDrawerChanged: ScreenTracker.onDrawerChanged,
       appBar: RateAppBar(title: l10n.travelBudget),
       body: Column(
         children: <Widget>[
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
             child: FilledButton.icon(
-              onPressed: () => _newTrip(context),
+              onPressed: () {
+                AppAnalytics.tap('travel_new_trip');
+                _newTrip(context);
+              },
               icon: const Icon(Icons.add, size: 18),
               label: Text(l10n.addNewTrip),
               style: FilledButton.styleFrom(
@@ -109,6 +115,7 @@ class TravelBudgetPage extends StatelessWidget {
     final SettingsProvider settings = context.read<SettingsProvider>();
     final _DraftTrip? draft = await showModalBottomSheet<_DraftTrip>(
       context: context,
+      routeSettings: const RouteSettings(name: 'trip_create'),
       isScrollControlled: true,
       useSafeArea: true,
       builder: (_) => _NewTripSheet(
@@ -244,6 +251,7 @@ class _NewTripSheetState extends State<_NewTripSheet> {
                   label: l10n.homeCurrency,
                   code: _home,
                   onTap: () async {
+                    AppAnalytics.tap('trip_home_currency');
                     final Currency? picked = await CurrencyPicker.show(
                       context,
                       title: l10n.homeCurrency,
@@ -259,6 +267,7 @@ class _NewTripSheetState extends State<_NewTripSheet> {
                   label: l10n.localCurrency,
                   code: _local,
                   onTap: () async {
+                    AppAnalytics.tap('trip_local_currency');
                     final Currency? picked = await CurrencyPicker.show(
                       context,
                       title: l10n.localCurrency,
@@ -295,8 +304,10 @@ class _NewTripSheetState extends State<_NewTripSheet> {
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
                   onPressed: () async {
+                    AppAnalytics.tap('trip_pick_dates');
                     final DateTimeRange? picked = await showDateRangePicker(
                       context: context,
+                      routeSettings: const RouteSettings(name: 'trip_date_range'),
                       firstDate: DateTime(2000),
                       lastDate: DateTime(2100),
                       initialDateRange: _range,
@@ -311,6 +322,7 @@ class _NewTripSheetState extends State<_NewTripSheet> {
                 const SizedBox(height: 16),
                 FilledButton(
                   onPressed: () {
+                    AppAnalytics.tap('trip_save');
                     Navigator.of(context).pop(
                       _DraftTrip(
                         name: _name.text,
@@ -374,7 +386,10 @@ class _TripCard extends StatelessWidget {
                 Expanded(
                   child: InkWell(
                     key: Key('open-trip-${trip.id}'),
-                    onTap: () => openTripDetail(context, trip.id),
+                    onTap: () {
+                      AppAnalytics.tap('trip_open');
+                      openTripDetail(context, trip.id);
+                    },
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
@@ -407,6 +422,7 @@ class _TripCard extends StatelessWidget {
                 PopupMenuButton<String>(
                   icon: Icon(Icons.more_vert, size: 18, color: p.textSecondary),
                   onSelected: (String value) {
+                    AppAnalytics.tap('trip_menu', <String, Object>{'value': '$value'});
                     if (value == 'done') {
                       trips.toggleCompleted(trip.id);
                     } else if (value == 'delete') {
@@ -483,7 +499,10 @@ class _TripCard extends StatelessWidget {
                 Expanded(
                   child: OutlinedButton.icon(
                     key: Key('trip-expense-${trip.id}'),
-                    onPressed: () => addTripExpense(context, trip),
+                    onPressed: () {
+                      AppAnalytics.tap('trip_add_expense');
+                      addTripExpense(context, trip);
+                    },
                     icon: const Icon(Icons.add, size: 16),
                     label: Text(l10n.expenseBtn),
                     style: OutlinedButton.styleFrom(
@@ -495,7 +514,10 @@ class _TripCard extends StatelessWidget {
                 Expanded(
                   child: OutlinedButton.icon(
                     key: Key('trip-overview-${trip.id}'),
-                    onPressed: () => openTripDetail(context, trip.id),
+                    onPressed: () {
+                      AppAnalytics.tap('trip_open_detail');
+                      openTripDetail(context, trip.id);
+                    },
                     icon: const Icon(Icons.receipt_long, size: 16),
                     label: Text(
                       l10n.spendingOverview,

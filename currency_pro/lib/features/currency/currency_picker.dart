@@ -9,6 +9,7 @@ import '../../data/currency_lookup.dart';
 import '../../data/models/currency.dart';
 import '../../state/rates_provider.dart';
 import '../../state/settings_provider.dart';
+import '../../core/analytics/app_analytics.dart';
 
 /// Searchable currency chooser, opened as a bottom sheet.
 ///
@@ -35,6 +36,7 @@ class CurrencyPicker extends StatefulWidget {
   }) {
     return showModalBottomSheet<Currency>(
       context: context,
+      routeSettings: const RouteSettings(name: 'currency_picker'),
       isScrollControlled: true,
       useSafeArea: true,
       useRootNavigator: true,
@@ -132,7 +134,10 @@ class _CurrencyPickerState extends State<CurrencyPicker> {
                   ),
                   IconButton(
                     icon: const Icon(Icons.close, size: 20),
-                    onPressed: () => Navigator.of(context).pop(),
+                    onPressed: () {
+                      AppAnalytics.tap('picker_close');
+                      Navigator.of(context).pop();
+                    },
                   ),
                 ],
               ),
@@ -153,6 +158,7 @@ class _CurrencyPickerState extends State<CurrencyPicker> {
                       : IconButton(
                           icon: const Icon(Icons.clear, size: 18),
                           onPressed: () {
+                            AppAnalytics.tap('picker_clear_search');
                             _search.clear();
                             setState(() {});
                           },
@@ -200,7 +206,10 @@ class _CurrencyPickerState extends State<CurrencyPicker> {
                             clipBehavior: Clip.antiAlias,
                             child: ListTile(
                               key: Key('currency-pick-${c.code}'),
-                              onTap: () => _select(c),
+                              onTap: () {
+                                AppAnalytics.tap('picker_select', <String, Object>{'currency': c.code});
+                                _select(c);
+                              },
                               leading: FlagAvatar(c, size: 24),
                               title: Text(
                                 c.code,
@@ -243,8 +252,10 @@ class _CurrencyPickerState extends State<CurrencyPicker> {
                                       size: 20,
                                       color: fav ? p.primary : p.textSecondary,
                                     ),
-                                    onPressed: () =>
-                                        settings.toggleFavorite(c.code),
+                                    onPressed: () {
+                                      AppAnalytics.tap('picker_favorite', <String, Object>{'currency': c.code});
+                                      settings.toggleFavorite(c.code);
+                                    },
                                   ),
                                 ],
                               ),
@@ -267,7 +278,10 @@ class _CurrencyPickerState extends State<CurrencyPicker> {
       child: ChoiceChip(
         label: Text(label),
         selected: selected,
-        onSelected: (_) => setState(() => _tab = tab),
+        onSelected: (_) {
+          AppAnalytics.tap('picker_tab', <String, Object>{'tab': tab.name});
+          setState(() => _tab = tab);
+        },
         labelStyle: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w600,

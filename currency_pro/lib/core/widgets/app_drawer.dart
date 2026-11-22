@@ -225,6 +225,7 @@ class AppDrawer extends StatelessWidget {
           ),
           selected: selected,
           onTap: () {
+            AppAnalytics.tap('drawer_${Routes.analyticsName(route)}');
             Navigator.of(context).pop();
             if (selected) return;
             AppAnalytics.feature(
