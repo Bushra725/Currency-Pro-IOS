@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import '../../core/analytics/app_analytics.dart';
 import '../../core/utils/formatting.dart';
 import '../../data/models/rate_alert.dart';
 import 'notification_permission.dart';
@@ -22,6 +23,14 @@ class AlertNotifications {
   static const String pushChannelName = 'News and updates';
   static const String pushChannelDescription =
       'Announcements and currency updates from CurrencyPro';
+  static const String reminderChannelId = 'local_reminders';
+  static const String reminderChannelName = 'Reminders';
+  static const String reminderChannelDescription =
+      'Daily currency, metals, and feature reminders';
+  static const String offerChannelId = 'offers';
+  static const String offerChannelName = 'Offers';
+  static const String offerChannelDescription =
+      'Occasional Premium reminders';
   static const String channelName = 'Rate alerts';
   static const String channelDescription =
       'Fires when a watched currency pair hits your target';
@@ -31,7 +40,12 @@ class AlertNotifications {
   static final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
   static bool _ready = false;
+  static bool _handledLaunch = false;
   static String _androidIcon = _icon;
+
+  static FlutterLocalNotificationsPlugin get plugin => _plugin;
+  static String get androidIcon => _androidIcon;
+  static void Function(int? id)? onLocalOpened;
 
   static Future<void> initialize() async {
     if (_ready) return;
@@ -64,21 +78,68 @@ class AlertNotifications {
         importance: Importance.high,
       ),
     );
+    await androidPlugin?.createNotificationChannel(
+      const AndroidNotificationChannel(
+        reminderChannelId,
+        reminderChannelName,
+        description: reminderChannelDescription,
+        importance: Importance.high,
+      ),
+    );
+    await androidPlugin?.createNotificationChannel(
+      const AndroidNotificationChannel(
+        offerChannelId,
+        offerChannelName,
+        description: offerChannelDescription,
+        importance: Importance.defaultImportance,
+      ),
+    );
     // Do NOT ask for permission here. initialize() runs at launch, and an
     // OS prompt at launch (a) made the onboarding "Allow" button pointless,
     // (b) was never tracked, and (c) on iOS competed with the App Tracking
     // prompt, which then got swallowed and delayed AdMob / App Open.
     // Permission is asked only via NotificationPermission.request().
     _ready = true;
+    await _consumeLaunchNotification();
+  }
+
+  static Future<void> _consumeLaunchNotification() async {
+    if (_handledLaunch) return;
+    _handledLaunch = true;
+    try {
+      final NotificationAppLaunchDetails? launch =
+          await _plugin.getNotificationAppLaunchDetails();
+      final NotificationResponse? response = launch?.notificationResponse;
+      if (launch?.didNotificationLaunchApp == true && response != null) {
+        handleTap(response);
+      }
+    } catch (_) {}
+  }
+
+  static void handleTap(NotificationResponse response) {
+    final String payload = response.payload ?? '';
+    final String id = '${response.id ?? payload}';
+    final bool action =
+        response.actionId != null && response.actionId!.isNotEmpty;
+    AppAnalytics.notificationEvent(
+      action
+          ? AppAnalytics.notificationActionClicked
+          : AppAnalytics.notificationOpened,
+      id: id.isEmpty ? 'local' : id,
+      type: payload.startsWith('/') || payload.isEmpty ? 'local' : 'firebase',
+      category: action ? 'action' : 'tap',
+      targetScreen: payload,
+      userAction: action ? response.actionId : 'tap',
+    );
+    AppAnalytics.markOpenedFromNotification();
+    onLocalOpened?.call(response.id);
+    PushService.instance.openRoute(response.payload);
   }
 
   static Future<void> _bind(String icon) async {
     _androidIcon = icon;
     await _plugin.initialize(
-      onDidReceiveNotificationResponse: (NotificationResponse response) {
-        // Tapped a push that was shown while the app was open (Android).
-        PushService.instance.openRoute(response.payload);
-      },
+      onDidReceiveNotificationResponse: handleTap,
       InitializationSettings(
         android: AndroidInitializationSettings(icon),
         iOS: const DarwinInitializationSettings(
@@ -134,8 +195,23 @@ class AlertNotifications {
             ),
           ),
         );
-      } catch (_) {
-        // Keep evaluating remaining alerts.
+        AppAnalytics.notificationEvent(
+          AppAnalytics.notificationDisplayed,
+          id: alert.id,
+          type: 'local',
+          category: 'rate_alert',
+          title: '${alert.from} → ${alert.to} target hit',
+          targetScreen: '/alerts',
+          deliveryStatus: 'shown',
+        );
+      } catch (e) {
+        AppAnalytics.notificationEvent(
+          AppAnalytics.notificationDeliveryFailed,
+          id: alert.id,
+          type: 'local',
+          category: 'rate_alert',
+          deliveryStatus: 'display_error',
+        );
       }
     }
   }
@@ -172,8 +248,24 @@ class AlertNotifications {
         ),
         payload: route,
       );
+      AppAnalytics.notificationEvent(
+        AppAnalytics.notificationDisplayed,
+        id: '$id',
+        type: 'firebase',
+        category: 'push',
+        title: title,
+        targetScreen: route,
+        deliveryStatus: 'shown',
+      );
     } catch (e) {
       debugPrint('[Push] local display failed: $e');
+      AppAnalytics.notificationEvent(
+        AppAnalytics.notificationDeliveryFailed,
+        id: '$id',
+        type: 'firebase',
+        category: 'push',
+        deliveryStatus: 'display_error',
+      );
     }
   }
 

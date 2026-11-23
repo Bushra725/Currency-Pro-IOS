@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../routes.dart';
+import '../notifications/local_notification_service.dart';
 import 'app_analytics.dart';
 
 /// Tracks the visible screen, including dialogs, sheets, splash and the drawer.
@@ -44,6 +45,9 @@ class ScreenTracker extends NavigatorObserver {
       'action': action,
     });
     AppAnalytics.screen(to);
+    if (!launchOverlay) {
+      LocalNotificationService.instance.recordScreen(to);
+    }
     // Dedicated "<feature>_open" event (real_time_currency_open,
     // trend_chart_open, ...). Only for forward navigation: going back to a
     // screen is not the user choosing it again.

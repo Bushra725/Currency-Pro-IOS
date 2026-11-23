@@ -570,16 +570,19 @@ class AdsService extends ChangeNotifier {
           try {
             if (await ConsentInformation.instance.isConsentFormAvailable()) {
               ConsentForm.loadAndShowConsentFormIfRequired((FormError? error) {
+                unawaited(_recordConsent());
                 if (!done.isCompleted) done.complete();
               });
-            } else if (!done.isCompleted) {
-              done.complete();
+            } else {
+              unawaited(_recordConsent());
+              if (!done.isCompleted) done.complete();
             }
           } catch (_) {
             if (!done.isCompleted) done.complete();
           }
         },
         (FormError error) {
+          unawaited(_recordConsent());
           if (!done.isCompleted) done.complete();
         },
       );
@@ -589,6 +592,26 @@ class AdsService extends ChangeNotifier {
       );
     } catch (e) {
       debugPrint('UMP consent skipped: $e');
+    }
+    unawaited(_recordConsent());
+  }
+
+  Future<void> _recordConsent() async {
+    try {
+      final ConsentStatus status =
+          await ConsentInformation.instance.getConsentStatus();
+      switch (status) {
+        case ConsentStatus.obtained:
+          AppAnalytics.setAdConsent('obtained');
+        case ConsentStatus.notRequired:
+          AppAnalytics.setAdConsent('not_required');
+        case ConsentStatus.required:
+          AppAnalytics.consentRejected();
+        case ConsentStatus.unknown:
+          AppAnalytics.setAdConsent('unknown');
+      }
+    } catch (e) {
+      debugPrint('UMP consent status failed: $e');
     }
   }
 
@@ -626,8 +649,20 @@ class AdsService extends ChangeNotifier {
           _failed = false;
           notifyListeners();
         },
+        onAdImpression: (Ad ad) {
+          AppAnalytics.adShownEvent(
+            format: 'banner',
+            placement: 'bottom',
+            adUnitId: ad.adUnitId,
+          );
+        },
         onPaidEvent: reportPaid,
         onAdFailedToLoad: (Ad ad, LoadAdError error) {
+          AppAnalytics.adFailedToLoad(
+            format: 'banner',
+            code: '${error.code}',
+            message: error.message,
+          );
           debugPrint('Banner failed: $error');
           ad.dispose();
           _banner = null;
@@ -732,6 +767,11 @@ class AdsService extends ChangeNotifier {
             }
           },
           onAdFailedToLoad: (LoadAdError error) {
+            AppAnalytics.adFailedToLoad(
+              format: 'interstitial',
+              code: '${error.code}',
+              message: error.message,
+            );
             debugPrint('[Inter] load failed: $error');
             _interstitial = null;
             _loadingInterstitial = false;
@@ -770,6 +810,11 @@ class AdsService extends ChangeNotifier {
             notifyListeners();
           },
           onAdFailedToLoad: (LoadAdError error) {
+            AppAnalytics.adFailedToLoad(
+              format: 'rewarded',
+              code: '${error.code}',
+              message: error.message,
+            );
             debugPrint('Rewarded failed: $error');
             _rewarded = null;
             _loadingRewarded = false;
@@ -800,6 +845,11 @@ class AdsService extends ChangeNotifier {
             _loadingRewardedInterstitial = false;
           },
           onAdFailedToLoad: (LoadAdError error) {
+            AppAnalytics.adFailedToLoad(
+              format: 'rewarded_interstitial',
+              code: '${error.code}',
+              message: error.message,
+            );
             debugPrint('Rewarded interstitial failed: $error');
             _rewardedInterstitial = null;
             _loadingRewardedInterstitial = false;
@@ -849,6 +899,11 @@ class AdsService extends ChangeNotifier {
             }
           },
           onAdFailedToLoad: (LoadAdError error) {
+            AppAnalytics.adFailedToLoad(
+              format: 'app_open',
+              code: '${error.code}',
+              message: error.message,
+            );
             debugPrint('App open failed: $error');
             _appOpen = null;
             _loadingAppOpen = false;
@@ -1025,7 +1080,11 @@ class AdsService extends ChangeNotifier {
         _lastAppOpenAt = DateTime.now();
         _lastFullscreenAt = _lastAppOpenAt;
         _saveStamp(PrefsService.kLastAppOpenAt, _lastAppOpenAt!);
-        AppAnalytics.adImpression(format: 'app_open', adUnitId: ad.adUnitId);
+        AppAnalytics.adShownEvent(
+          format: 'app_open',
+          placement: 'app_open',
+          adUnitId: ad.adUnitId,
+        );
       },
       onAdDismissedFullScreenContent: (AppOpenAd ad) {
         debugPrint('[AppOpen] dismissed');
@@ -1036,6 +1095,11 @@ class AdsService extends ChangeNotifier {
         _pendingInterstitialShow = false;
       },
       onAdFailedToShowFullScreenContent: (AppOpenAd ad, AdError error) {
+        AppAnalytics.adFailedToShow(
+          format: 'app_open',
+          code: '${error.code}',
+          message: error.message,
+        );
         debugPrint('[AppOpen] show failed: $error');
         ad.dispose();
         _showingFullscreen = false;
@@ -1079,7 +1143,11 @@ class AdsService extends ChangeNotifier {
     ad.fullScreenContentCallback = FullScreenContentCallback<RewardedAd>(
       onAdShowedFullScreenContent: (RewardedAd ad) {
         presented = true;
-        AppAnalytics.adImpression(format: 'rewarded', adUnitId: ad.adUnitId);
+        AppAnalytics.adShownEvent(
+          format: 'rewarded',
+          placement: 'hide_ads',
+          adUnitId: ad.adUnitId,
+        );
       },
       onAdDismissedFullScreenContent: (RewardedAd ad) {
         ad.dispose();
@@ -1088,6 +1156,11 @@ class AdsService extends ChangeNotifier {
         if (!earned.isCompleted) earned.complete(false);
       },
       onAdFailedToShowFullScreenContent: (RewardedAd ad, AdError error) {
+        AppAnalytics.adFailedToShow(
+          format: 'rewarded',
+          code: '${error.code}',
+          message: error.message,
+        );
         debugPrint('Rewarded show failed: $error');
         ad.dispose();
         _showingFullscreen = false;
@@ -1099,6 +1172,7 @@ class AdsService extends ChangeNotifier {
     try {
       await ad.show(
         onUserEarnedReward: (AdWithoutView ad, RewardItem reward) {
+          AppAnalytics.rewardedCompleted(placement: 'hide_ads');
           if (!earned.isCompleted) earned.complete(true);
         },
       );
@@ -1178,8 +1252,9 @@ class AdsService extends ChangeNotifier {
           _lastFullscreenAt = DateTime.now();
           _lastInterstitialAt = _lastFullscreenAt;
           _saveStamp(PrefsService.kLastInterstitialAt, _lastInterstitialAt!);
-          AppAnalytics.adImpression(
+          AppAnalytics.adShownEvent(
             format: 'interstitial',
+            placement: 'navigation',
             adUnitId: ad.adUnitId,
           );
         },
@@ -1191,6 +1266,11 @@ class AdsService extends ChangeNotifier {
           loadInterstitial();
         },
         onAdFailedToShowFullScreenContent: (InterstitialAd ad, AdError error) {
+          AppAnalytics.adFailedToShow(
+            format: 'interstitial',
+            code: '${error.code}',
+            message: error.message,
+          );
           debugPrint('[Inter] show failed: $error');
           ad.dispose();
           _showingFullscreen = false;
@@ -1243,8 +1323,9 @@ class AdsService extends ChangeNotifier {
         _lastFullscreenAt = DateTime.now();
         _lastInterstitialAt = _lastFullscreenAt;
         _saveStamp(PrefsService.kLastInterstitialAt, _lastInterstitialAt!);
-        AppAnalytics.adImpression(
+        AppAnalytics.adShownEvent(
           format: 'rewarded_interstitial',
+          placement: 'navigation',
           adUnitId: ad.adUnitId,
         );
       },
@@ -1255,6 +1336,11 @@ class AdsService extends ChangeNotifier {
       },
       onAdFailedToShowFullScreenContent:
           (RewardedInterstitialAd ad, AdError error) {
+        AppAnalytics.adFailedToShow(
+          format: 'rewarded_interstitial',
+          code: '${error.code}',
+          message: error.message,
+        );
         debugPrint('Rewarded interstitial show failed: $error');
         ad.dispose();
         _showingFullscreen = false;

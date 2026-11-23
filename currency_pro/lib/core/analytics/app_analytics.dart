@@ -4,6 +4,8 @@ import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../app_config.dart';
+
 /// Firebase Analytics + Crashlytics used on iOS and Android.
 class AppAnalytics {
   const AppAnalytics._();
@@ -24,6 +26,17 @@ class AppAnalytics {
   static const String featureUsed = 'feature_used';
   static const String adShown = 'ad_shown';
   static const String adPaid = 'ad_paid';
+  static const String adLoadFailed = 'ad_load_failed';
+  static const String adShowFailed = 'ad_show_failed';
+  static const String rewardedAdCompleted = 'rewarded_ad_completed';
+  static const String consentDenied = 'consent_denied';
+  static const String featureOpenedEvent = 'feature_opened';
+  static const String featureCompletedEvent = 'feature_completed';
+  static const String proFeatureBlocked = 'pro_feature_blocked';
+  static const String planSelected = 'plan_selected';
+  static const String purchaseCancelled = 'purchase_cancelled';
+  static const String restorePurchaseClicked = 'restore_purchase_clicked';
+  static const String entitlementRevoked = 'entitlement_revoked';
   static const String themeChanged = 'theme_changed';
   static const String languageChanged = 'language_changed';
   static const String settingsChanged = 'settings_changed';
@@ -83,8 +96,26 @@ class AppAnalytics {
   static const String onboardingStepView = 'onboarding_step_view';
   static const String onboardingSkipped = 'onboarding_skipped';
   static const String notificationPermission = 'notification_permission';
-  static const String notificationAllowed = 'notification_allowed';
-  static const String notificationDenied = 'notification_denied';
+  static const String notificationPermissionRequested =
+      'notification_permission_requested';
+  static const String notificationPermissionGranted =
+      'notification_permission_granted';
+  static const String notificationPermissionDenied =
+      'notification_permission_denied';
+  static const String notificationAllowed = notificationPermissionGranted;
+  static const String notificationDenied = notificationPermissionDenied;
+  static const String notificationScheduled = 'notification_scheduled';
+  static const String notificationReceived = 'notification_received';
+  static const String notificationDisplayed = 'notification_displayed';
+  static const String notificationShown = 'notification_shown';
+  static const String notificationOpened = 'notification_opened';
+  static const String notificationDismissed = 'notification_dismissed';
+  static const String notificationActionClicked = 'notification_action_clicked';
+  static const String notificationSettingsChanged =
+      'notification_settings_changed';
+  static const String notificationCancelled = 'notification_cancelled';
+  static const String notificationDeliveryFailed =
+      'notification_delivery_failed';
   static const String rateChartClick = 'rate_chart_click';
   static const String unitCategoryOpen = 'unit_category_open';
   static const String pushReceived = 'push_received';
@@ -176,6 +207,10 @@ class AppAnalytics {
       'from_screen': from,
       'source': recentTapSource(),
     };
+    log(featureOpenedEvent, <String, Object>{
+      ...params,
+      'feature_name': screen,
+    });
     final String? event = screenOpenEvents[screen];
     if (event != null) {
       log(event, params);
@@ -187,6 +222,20 @@ class AppAnalytics {
         'category': screen.substring(5),
       });
     }
+  }
+
+  static void featureCompleted({
+    required String feature,
+    required String result,
+  }) {
+    log(featureCompletedEvent, <String, Object>{
+      'feature_name': feature,
+      'result': result,
+    });
+  }
+
+  static void proBlocked(String feature) {
+    log(proFeatureBlocked, <String, Object>{'feature': feature});
   }
 
   /// First intro (onboarding) page is on screen.
@@ -208,13 +257,113 @@ class AppAnalytics {
     required String status,
     required String source,
   }) {
-    final Map<String, Object> params = <String, Object>{
-      'status': status,
-      'source': source,
-    };
+    final Map<String, Object> params = notifParams(
+      id: 'permission',
+      type: 'system',
+      category: 'permission',
+      extra: <String, Object>{'status': status, 'source': source},
+    );
     log(notificationPermission, params);
-    log(status == 'granted' ? notificationAllowed : notificationDenied, params);
+    log(
+      status == 'granted'
+          ? notificationPermissionGranted
+          : notificationPermissionDenied,
+      params,
+    );
     _userProperty('notifications', status == 'granted' ? 'on' : 'off');
+    _userProperty('perm_notifications', status == 'granted' ? 'on' : 'off');
+  }
+
+  static void notificationPromptShown({required String source}) {
+    log(
+      notificationPermissionRequested,
+      notifParams(
+        id: 'permission',
+        type: 'system',
+        category: 'permission',
+        extra: <String, Object>{'source': source},
+      ),
+    );
+  }
+
+  /// Shared GA4 parameters for the notification lifecycle.
+  static Map<String, Object> notifParams({
+    required String id,
+    required String type,
+    required String category,
+    String? title,
+    String? campaign,
+    String? deliveryStatus,
+    String? userAction,
+    String? targetScreen,
+    Map<String, Object>? extra,
+  }) {
+    return <String, Object>{
+      'notification_id': _clip(id),
+      'notification_type': type,
+      'notification_category': category,
+      if (title != null && title.isNotEmpty) 'notification_title': _clip(title),
+      'notification_campaign': _clip(campaign ?? 'none'),
+      'app_name': AppConfig.appName,
+      'notification_timestamp': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+      if (deliveryStatus != null) 'delivery_status': deliveryStatus,
+      if (userAction != null) 'user_action': userAction,
+      if (targetScreen != null) 'target_screen': _clip(targetScreen),
+      'device_os': defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android',
+      'app_version': AppConfig.appVersion,
+      ...?extra,
+    };
+  }
+
+  static final Map<String, DateTime> _notifOnce = <String, DateTime>{};
+
+  @visibleForTesting
+  static void resetNotificationDedupeForTest() => _notifOnce.clear();
+
+  /// Logs a notification lifecycle event once per [id] within 2 seconds so
+  /// plugin + FCM callbacks cannot double-count the same tap.
+  static void notificationEvent(
+    String name, {
+    required String id,
+    required String type,
+    required String category,
+    String? title,
+    String? campaign,
+    String? deliveryStatus,
+    String? userAction,
+    String? targetScreen,
+    Map<String, Object>? extra,
+    Duration onceWithin = const Duration(seconds: 2),
+  }) {
+    final String key = '$name|$id|${userAction ?? ''}';
+    final DateTime now = DateTime.now();
+    final DateTime? prev = _notifOnce[key];
+    if (prev != null && now.difference(prev) < onceWithin) {
+      return;
+    }
+    _notifOnce[key] = now;
+    if (_notifOnce.length > 80) {
+      _notifOnce.remove(_notifOnce.keys.first);
+    }
+    final Map<String, Object> params = notifParams(
+      id: id,
+      type: type,
+      category: category,
+      title: title,
+      campaign: campaign,
+      deliveryStatus: deliveryStatus,
+      userAction: userAction,
+      targetScreen: targetScreen,
+      extra: <String, Object>{
+        'type': type,
+        if (userAction != null) 'action': userAction,
+        ...?extra,
+      },
+    );
+    log(name, params);
+    if (name == notificationDisplayed) {
+      log(notificationShown, params);
+    }
   }
 
   /// "Exchange chart" quick action on the Real-Time Currency screen.
@@ -280,6 +429,10 @@ class AppAnalytics {
     return _clip(value.toString());
   }
 
+  static void markOpenedFromNotification() {
+    _userProperty('last_open_source', 'notification');
+  }
+
   static void setProfile({String? theme, String? language}) {
     if (theme != null && theme.isNotEmpty) {
       _userProperty('selected_theme', theme);
@@ -313,6 +466,7 @@ class AppAnalytics {
       if (amount != null) 'amount': amount,
       if (source != null) 'source': source,
     });
+    featureCompleted(feature: 'converter', result: 'success');
   }
 
   static void selectedCurrency({
@@ -356,14 +510,75 @@ class AppAnalytics {
       'from_currency': from,
       'to_currency': to,
     });
+    featureCompleted(feature: 'rate_alerts', result: 'success');
   }
 
   static void onboardingDone() {
     log(onboardingCompleted);
   }
 
-  static void paywallShown() {
-    log(paywallViewed);
+  static void paywallShown({String source = 'unknown'}) {
+    log(paywallViewed, <String, Object>{'source': source});
+  }
+
+  static void planPicked({required String plan, required String productId}) {
+    log(planSelected, <String, Object>{
+      'plan': plan,
+      'product_id': productId,
+    });
+  }
+
+  static void restoreClicked() {
+    log(restorePurchaseClicked);
+  }
+
+  static void purchaseCanceled({required String productId}) {
+    log(purchaseCancelled, <String, Object>{
+      'product_id': productId.isEmpty ? 'unknown' : productId,
+    });
+  }
+
+  static void entitlementLost({String? productId}) {
+    log(entitlementRevoked, <String, Object>{
+      if (productId != null && productId.isNotEmpty) 'product_id': productId,
+    });
+  }
+
+  static void setEntitlement({required bool isPro, String? productId}) {
+    _userProperty('is_pro', isPro ? 'true' : 'false');
+    _userProperty('plan_type', _planType(isPro: isPro, productId: productId));
+  }
+
+  static void setNotificationPermission(bool granted) {
+    _userProperty('perm_notifications', granted ? 'on' : 'off');
+  }
+
+  static void setAdConsent(String status) {
+    _userProperty('ad_consent_status', status);
+  }
+
+  static void setConversionsBucket(int count) {
+    final String bucket;
+    if (count <= 0) {
+      bucket = '0';
+    } else if (count <= 5) {
+      bucket = '1_5';
+    } else if (count <= 20) {
+      bucket = '6_20';
+    } else if (count <= 50) {
+      bucket = '21_50';
+    } else {
+      bucket = '51_plus';
+    }
+    _userProperty('conversions_bucket', bucket);
+  }
+
+  static String _planType({required bool isPro, String? productId}) {
+    if (!isPro) return 'none';
+    if (productId == AppConfig.premiumMonthlyId) return 'monthly';
+    if (productId == AppConfig.premiumYearlyId) return 'yearly';
+    if (productId == AppConfig.premiumLifetimeId) return 'lifetime';
+    return 'premium';
   }
 
   static void purchase({required String productId}) {
@@ -395,17 +610,64 @@ class AppAnalytics {
     });
   }
 
+  static void adShownEvent({
+    required String format,
+    required String placement,
+    String? adUnitId,
+  }) {
+    log(adShown, <String, Object>{
+      'ad_format': format,
+      'placement': placement,
+      if (adUnitId != null && adUnitId.isNotEmpty) 'ad_unit': adUnitId,
+    });
+  }
+
+  static void adFailedToLoad({
+    required String format,
+    String? code,
+    String? message,
+  }) {
+    log(adLoadFailed, <String, Object>{
+      'ad_format': format,
+      if (code != null && code.isNotEmpty) 'error_code': _clip(code),
+      if (message != null && message.isNotEmpty) 'reason': _clip(message),
+    });
+  }
+
+  static void adFailedToShow({
+    required String format,
+    String? code,
+    String? message,
+  }) {
+    log(adShowFailed, <String, Object>{
+      'ad_format': format,
+      if (code != null && code.isNotEmpty) 'error_code': _clip(code),
+      if (message != null && message.isNotEmpty) 'reason': _clip(message),
+    });
+  }
+
+  static void rewardedCompleted({required String placement}) {
+    log(rewardedAdCompleted, <String, Object>{'placement': placement});
+  }
+
+  static void consentRejected() {
+    log(consentDenied);
+    setAdConsent('denied');
+  }
+
   static void adImpression({
     required String format,
     String? adUnitId,
     num? valueMicros,
     String? currency,
+    String? placement,
   }) {
     if (valueMicros == null) {
-      log(adShown, <String, Object>{
-        'ad_format': format,
-        if (adUnitId != null && adUnitId.isNotEmpty) 'ad_unit': adUnitId,
-      });
+      adShownEvent(
+        format: format,
+        placement: placement ?? 'unknown',
+        adUnitId: adUnitId,
+      );
       return;
     }
     final double value = valueMicros.toDouble() / 1000000.0;
@@ -460,6 +722,7 @@ class AppAnalytics {
       'home_currency': home,
       'local_currency': local,
     });
+    featureCompleted(feature: 'travel_budget', result: 'success');
   }
 
   static void expense({required String category}) {
@@ -476,6 +739,7 @@ class AppAnalytics {
 
   static void calculator(String name) {
     log(calculatorUsed, <String, Object>{'calculator': name});
+    featureCompleted(feature: name, result: 'success');
   }
 
   static void simulation({
@@ -490,6 +754,10 @@ class AppAnalytics {
       if (rangeDays != null) 'range_days': rangeDays,
       if (success != null) 'success': success ? 'yes' : 'no',
     });
+    featureCompleted(
+      feature: 'simulation',
+      result: success == false ? 'failed' : 'success',
+    );
   }
 
   static void rateList({required String base}) {

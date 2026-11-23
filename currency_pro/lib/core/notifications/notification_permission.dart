@@ -4,10 +4,12 @@ import 'package:permission_handler/permission_handler.dart';
 import '../analytics/app_analytics.dart';
 import 'push_service.dart';
 
-/// Requests the OS notification permission used for rate alerts and push
-/// notifications, and logs the user's answer to analytics.
+/// OS notification permission for rate alerts, local reminders, and FCM.
 class NotificationPermission {
   const NotificationPermission._();
+
+  static void Function({required bool granted, required String source})?
+      onResolved;
 
   static bool get isSupported =>
       !kIsWeb &&
@@ -15,20 +17,25 @@ class NotificationPermission {
           defaultTargetPlatform == TargetPlatform.iOS);
 
   /// Shows the OS prompt (if it can still be shown) and returns whether
-  /// notifications are allowed. [source] says where it was asked:
-  /// `onboarding`, `settings` or `rate_alert`.
-  ///
-  /// Logs `notification_permission` plus `notification_allowed` or
-  /// `notification_denied`, with `status` = granted / denied /
-  /// permanently_denied.
+  /// notifications are allowed. [source] is `onboarding`, `settings` or
+  /// `rate_alert`.
   static Future<bool> request({String source = 'unknown'}) async {
     if (!isSupported) return false;
+    AppAnalytics.notificationPromptShown(source: source);
     PermissionStatus status;
     try {
       status = await Permission.notification.request();
     } catch (e) {
       debugPrint('Notification permission request failed: $e');
       AppAnalytics.notificationResult(status: 'error', source: source);
+      AppAnalytics.notificationEvent(
+        AppAnalytics.notificationDeliveryFailed,
+        id: 'permission',
+        type: 'system',
+        category: 'permission',
+        deliveryStatus: 'error',
+        extra: <String, Object>{'source': source},
+      );
       return false;
     }
     final bool granted = status.isGranted || status.isLimited;
@@ -40,8 +47,8 @@ class NotificationPermission {
               : 'denied',
       source: source,
     );
+    onResolved?.call(granted: granted, source: source);
     if (granted) {
-      // Register for push (FCM token, topics) now that we are allowed to.
       await PushService.instance.onPermissionGranted();
     }
     return granted;
@@ -54,7 +61,23 @@ class NotificationPermission {
 
   static Future<bool> isGranted() async {
     if (!isSupported) return false;
-    final PermissionStatus status = await Permission.notification.status;
-    return status.isGranted || status.isLimited;
+    try {
+      final PermissionStatus status = await Permission.notification.status;
+      return status.isGranted || status.isLimited;
+    } catch (_) {
+      return false;
+    }
   }
+
+  static Future<bool> isPermanentlyDenied() async {
+    if (!isSupported) return false;
+    try {
+      return (await Permission.notification.status).isPermanentlyDenied;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// App details screen: notification channels, battery, OEM autostart.
+  static Future<bool> openSystemSettings() => openAppSettings();
 }

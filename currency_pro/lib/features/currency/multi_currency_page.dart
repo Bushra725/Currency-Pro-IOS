@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/analytics/app_analytics.dart';
+import '../../core/notifications/local_notification_service.dart';
 import '../../core/analytics/screen_tracker.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
@@ -77,6 +78,7 @@ class _MultiCurrencyPageState extends State<MultiCurrencyPage> {
         amount: value,
         source: 'multi',
       );
+      LocalNotificationService.instance.recordConversion();
     }
   }
 

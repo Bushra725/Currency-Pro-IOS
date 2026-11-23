@@ -12,6 +12,7 @@ import 'core/analytics/adjust_analytics.dart';
 import 'core/analytics/app_analytics.dart';
 import 'core/remote/remote_config_service.dart';
 import 'core/notifications/alert_notifications.dart';
+import 'core/notifications/local_notification_service.dart';
 import 'core/notifications/push_service.dart';
 import 'core/utils/haptics.dart';
 import 'data/repositories/rates_repository.dart';
@@ -45,6 +46,7 @@ Future<void> main() async {
   };
 
   final PrefsService prefs = await PrefsService.create();
+  LocalNotificationService.instance.attach(prefs);
   final RemoteConfigService remoteConfig = RemoteConfigService();
   await remoteConfig.load();
   final RatesRepository repository = RatesRepository(prefs: prefs);

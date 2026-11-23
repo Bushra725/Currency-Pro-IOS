@@ -194,6 +194,13 @@ class L10n {
   String get alerts => t('alerts');
   String get rateAlertNotifs => t('rateAlertNotifs');
   String get rateAlertNotifsSub => t('rateAlertNotifsSub');
+  String get notificationsOsOff => t('notificationsOsOff');
+  String get notificationDelivery => t('notificationDelivery');
+  String get notificationDeliverySub => t('notificationDeliverySub');
+  String get notifCategoryReminders => t('notifCategoryReminders');
+  String get notifCategoryRemindersSub => t('notifCategoryRemindersSub');
+  String get notifCategoryOffers => t('notifCategoryOffers');
+  String get notifCategoryOffersSub => t('notifCategoryOffersSub');
   String get appearance => t('appearance');
   String get defaults => t('defaults');
   String get defaultTip => t('defaultTip');
@@ -749,8 +756,20 @@ const Map<String, String> _en = <String, String>{
   'numberFormat': 'Number format',
   'decimalPlaces': 'Decimal places',
   'alerts': 'Alerts',
-  'rateAlertNotifs': 'Rate alert notifications',
-  'rateAlertNotifsSub': 'Ask the system for permission to notify you',
+  'rateAlertNotifs': 'Notifications',
+  'rateAlertNotifsSub':
+      'Rate alerts, daily reminders, and feature tips',
+  'notificationsOsOff':
+      'Turned off in system settings. Open settings to allow alerts.',
+  'notificationDelivery': 'Reminder delivery',
+  'notificationDeliverySub':
+      'If daily reminders are late, allow background activity in system settings. This is optional.',
+  'notifCategoryReminders': 'Reminders and tips',
+  'notifCategoryRemindersSub':
+      'Daily rates, feature tips, and weekly summaries',
+  'notifCategoryOffers': 'Offers',
+  'notifCategoryOffersSub':
+      'Occasional Premium reminders. Never sent to Premium users.',
   'appearance': 'Appearance',
   'defaults': 'Defaults',
   'defaultTip': 'Default tip rate',
@@ -1335,6 +1354,17 @@ const Map<String, String> _es = <String, String>{
   'alerts': 'Alertas',
   'rateAlertNotifs': 'Notificaciones de alerta',
   'rateAlertNotifsSub': 'Pedir permiso para avisarte',
+  'notificationsOsOff':
+      'Turned off in system settings. Open settings to allow alerts.',
+  'notificationDelivery': 'Reminder delivery',
+  'notificationDeliverySub':
+      'If daily reminders are late, allow background activity in system settings. This is optional.',
+  'notifCategoryReminders': 'Reminders and tips',
+  'notifCategoryRemindersSub':
+      'Daily rates, feature tips, and weekly summaries',
+  'notifCategoryOffers': 'Offers',
+  'notifCategoryOffersSub':
+      'Occasional Premium reminders. Never sent to Premium users.',
   'appearance': 'Apariencia',
   'defaults': 'Valores',
   'defaultTip': 'Propina por defecto',
@@ -1869,6 +1899,17 @@ const Map<String, String> _fr = <String, String>{
   'alerts': 'Alertes',
   'rateAlertNotifs': 'Notifications d’alerte',
   'rateAlertNotifsSub': 'Demander l’autorisation de vous prévenir',
+  'notificationsOsOff':
+      'Turned off in system settings. Open settings to allow alerts.',
+  'notificationDelivery': 'Reminder delivery',
+  'notificationDeliverySub':
+      'If daily reminders are late, allow background activity in system settings. This is optional.',
+  'notifCategoryReminders': 'Reminders and tips',
+  'notifCategoryRemindersSub':
+      'Daily rates, feature tips, and weekly summaries',
+  'notifCategoryOffers': 'Offers',
+  'notifCategoryOffersSub':
+      'Occasional Premium reminders. Never sent to Premium users.',
   'appearance': 'Apparence',
   'defaults': 'Par défaut',
   'defaultTip': 'Pourboire par défaut',
@@ -2403,6 +2444,17 @@ const Map<String, String> _de = <String, String>{
   'alerts': 'Alarme',
   'rateAlertNotifs': 'Kursbenachrichtigungen',
   'rateAlertNotifsSub': 'Berechtigung für Mitteilungen anfragen',
+  'notificationsOsOff':
+      'Turned off in system settings. Open settings to allow alerts.',
+  'notificationDelivery': 'Reminder delivery',
+  'notificationDeliverySub':
+      'If daily reminders are late, allow background activity in system settings. This is optional.',
+  'notifCategoryReminders': 'Reminders and tips',
+  'notifCategoryRemindersSub':
+      'Daily rates, feature tips, and weekly summaries',
+  'notifCategoryOffers': 'Offers',
+  'notifCategoryOffersSub':
+      'Occasional Premium reminders. Never sent to Premium users.',
   'appearance': 'Darstellung',
   'defaults': 'Standard',
   'defaultTip': 'Standard-Trinkgeld',
@@ -2936,6 +2988,17 @@ const Map<String, String> _ar = <String, String>{
   'alerts': 'التنبيهات',
   'rateAlertNotifs': 'إشعارات تنبيه السعر',
   'rateAlertNotifsSub': 'طلب إذن لإرسال الإشعارات',
+  'notificationsOsOff':
+      'Turned off in system settings. Open settings to allow alerts.',
+  'notificationDelivery': 'Reminder delivery',
+  'notificationDeliverySub':
+      'If daily reminders are late, allow background activity in system settings. This is optional.',
+  'notifCategoryReminders': 'Reminders and tips',
+  'notifCategoryRemindersSub':
+      'Daily rates, feature tips, and weekly summaries',
+  'notifCategoryOffers': 'Offers',
+  'notifCategoryOffersSub':
+      'Occasional Premium reminders. Never sent to Premium users.',
   'appearance': 'المظهر',
   'defaults': 'الافتراضيات',
   'defaultTip': 'نسبة الإكرامية',
@@ -3468,6 +3531,17 @@ const Map<String, String> _ur = <String, String>{
   'alerts': 'الرٹس',
   'rateAlertNotifs': 'ریٹ کی اطلاعات',
   'rateAlertNotifsSub': 'اطلاع کی اجازت مانگیں',
+  'notificationsOsOff':
+      'Turned off in system settings. Open settings to allow alerts.',
+  'notificationDelivery': 'Reminder delivery',
+  'notificationDeliverySub':
+      'If daily reminders are late, allow background activity in system settings. This is optional.',
+  'notifCategoryReminders': 'Reminders and tips',
+  'notifCategoryRemindersSub':
+      'Daily rates, feature tips, and weekly summaries',
+  'notifCategoryOffers': 'Offers',
+  'notifCategoryOffersSub':
+      'Occasional Premium reminders. Never sent to Premium users.',
   'appearance': 'ظاہری شکل',
   'defaults': 'ڈیفالٹ',
   'defaultTip': 'ڈیفالٹ ٹپ',
@@ -4000,6 +4074,17 @@ const Map<String, String> _hi = <String, String>{
   'alerts': 'अलर्ट',
   'rateAlertNotifs': 'रेट सूचनाएँ',
   'rateAlertNotifsSub': 'सूचना की अनुमति माँगें',
+  'notificationsOsOff':
+      'Turned off in system settings. Open settings to allow alerts.',
+  'notificationDelivery': 'Reminder delivery',
+  'notificationDeliverySub':
+      'If daily reminders are late, allow background activity in system settings. This is optional.',
+  'notifCategoryReminders': 'Reminders and tips',
+  'notifCategoryRemindersSub':
+      'Daily rates, feature tips, and weekly summaries',
+  'notifCategoryOffers': 'Offers',
+  'notifCategoryOffersSub':
+      'Occasional Premium reminders. Never sent to Premium users.',
   'appearance': 'दिखावट',
   'defaults': 'डिफ़ॉल्ट',
   'defaultTip': 'डिफ़ॉल्ट टिप',
@@ -4530,6 +4615,17 @@ const Map<String, String> _zh = <String, String>{
   'alerts': '提醒',
   'rateAlertNotifs': '汇率通知',
   'rateAlertNotifsSub': '请求系统通知权限',
+  'notificationsOsOff':
+      'Turned off in system settings. Open settings to allow alerts.',
+  'notificationDelivery': 'Reminder delivery',
+  'notificationDeliverySub':
+      'If daily reminders are late, allow background activity in system settings. This is optional.',
+  'notifCategoryReminders': 'Reminders and tips',
+  'notifCategoryRemindersSub':
+      'Daily rates, feature tips, and weekly summaries',
+  'notifCategoryOffers': 'Offers',
+  'notifCategoryOffersSub':
+      'Occasional Premium reminders. Never sent to Premium users.',
   'appearance': '外观',
   'defaults': '默认',
   'defaultTip': '默认小费比例',
@@ -5056,6 +5152,17 @@ const Map<String, String> _pt = <String, String>{
   'alerts': 'Alertas',
   'rateAlertNotifs': 'Notificações de alerta',
   'rateAlertNotifsSub': 'Pedir permissão para avisar você',
+  'notificationsOsOff':
+      'Turned off in system settings. Open settings to allow alerts.',
+  'notificationDelivery': 'Reminder delivery',
+  'notificationDeliverySub':
+      'If daily reminders are late, allow background activity in system settings. This is optional.',
+  'notifCategoryReminders': 'Reminders and tips',
+  'notifCategoryRemindersSub':
+      'Daily rates, feature tips, and weekly summaries',
+  'notifCategoryOffers': 'Offers',
+  'notifCategoryOffersSub':
+      'Occasional Premium reminders. Never sent to Premium users.',
   'appearance': 'Aparência',
   'defaults': 'Padrões',
   'defaultTip': 'Gorjeta padrão',
@@ -5590,6 +5697,17 @@ const Map<String, String> _tr = <String, String>{
   'alerts': 'Uyarılar',
   'rateAlertNotifs': 'Kur bildirimleri',
   'rateAlertNotifsSub': 'Bildirim izni iste',
+  'notificationsOsOff':
+      'Turned off in system settings. Open settings to allow alerts.',
+  'notificationDelivery': 'Reminder delivery',
+  'notificationDeliverySub':
+      'If daily reminders are late, allow background activity in system settings. This is optional.',
+  'notifCategoryReminders': 'Reminders and tips',
+  'notifCategoryRemindersSub':
+      'Daily rates, feature tips, and weekly summaries',
+  'notifCategoryOffers': 'Offers',
+  'notifCategoryOffersSub':
+      'Occasional Premium reminders. Never sent to Premium users.',
   'appearance': 'Görünüm',
   'defaults': 'Varsayılanlar',
   'defaultTip': 'Varsayılan bahşiş',
@@ -6122,6 +6240,17 @@ const Map<String, String> _id = <String, String>{
   'alerts': 'Peringatan',
   'rateAlertNotifs': 'Notifikasi peringatan kurs',
   'rateAlertNotifsSub': 'Minta izin untuk memberi tahu Anda',
+  'notificationsOsOff':
+      'Turned off in system settings. Open settings to allow alerts.',
+  'notificationDelivery': 'Reminder delivery',
+  'notificationDeliverySub':
+      'If daily reminders are late, allow background activity in system settings. This is optional.',
+  'notifCategoryReminders': 'Reminders and tips',
+  'notifCategoryRemindersSub':
+      'Daily rates, feature tips, and weekly summaries',
+  'notifCategoryOffers': 'Offers',
+  'notifCategoryOffersSub':
+      'Occasional Premium reminders. Never sent to Premium users.',
   'appearance': 'Tampilan',
   'defaults': 'Default',
   'defaultTip': 'Tip default',
@@ -6655,6 +6784,17 @@ const Map<String, String> _it = <String, String>{
   'alerts': 'Avvisi',
   'rateAlertNotifs': 'Notifiche di avviso',
   'rateAlertNotifsSub': 'Chiedi il permesso di avvisarti',
+  'notificationsOsOff':
+      'Turned off in system settings. Open settings to allow alerts.',
+  'notificationDelivery': 'Reminder delivery',
+  'notificationDeliverySub':
+      'If daily reminders are late, allow background activity in system settings. This is optional.',
+  'notifCategoryReminders': 'Reminders and tips',
+  'notifCategoryRemindersSub':
+      'Daily rates, feature tips, and weekly summaries',
+  'notifCategoryOffers': 'Offers',
+  'notifCategoryOffersSub':
+      'Occasional Premium reminders. Never sent to Premium users.',
   'appearance': 'Aspetto',
   'defaults': 'Predefiniti',
   'defaultTip': 'Mancia predefinita',
@@ -7189,6 +7329,17 @@ const Map<String, String> _ru = <String, String>{
   'alerts': 'Оповещения',
   'rateAlertNotifs': 'Уведомления о курсе',
   'rateAlertNotifsSub': 'Запросить разрешение на уведомления',
+  'notificationsOsOff':
+      'Turned off in system settings. Open settings to allow alerts.',
+  'notificationDelivery': 'Reminder delivery',
+  'notificationDeliverySub':
+      'If daily reminders are late, allow background activity in system settings. This is optional.',
+  'notifCategoryReminders': 'Reminders and tips',
+  'notifCategoryRemindersSub':
+      'Daily rates, feature tips, and weekly summaries',
+  'notifCategoryOffers': 'Offers',
+  'notifCategoryOffersSub':
+      'Occasional Premium reminders. Never sent to Premium users.',
   'appearance': 'Оформление',
   'defaults': 'По умолчанию',
   'defaultTip': 'Чаевые по умолчанию',
@@ -7723,6 +7874,17 @@ const Map<String, String> _ja = <String, String>{
   'alerts': '通知',
   'rateAlertNotifs': 'レートの通知',
   'rateAlertNotifsSub': '通知の許可を求める',
+  'notificationsOsOff':
+      'Turned off in system settings. Open settings to allow alerts.',
+  'notificationDelivery': 'Reminder delivery',
+  'notificationDeliverySub':
+      'If daily reminders are late, allow background activity in system settings. This is optional.',
+  'notifCategoryReminders': 'Reminders and tips',
+  'notifCategoryRemindersSub':
+      'Daily rates, feature tips, and weekly summaries',
+  'notifCategoryOffers': 'Offers',
+  'notifCategoryOffersSub':
+      'Occasional Premium reminders. Never sent to Premium users.',
   'appearance': '外観',
   'defaults': '初期値',
   'defaultTip': 'デフォルトのチップ',

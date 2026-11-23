@@ -8,6 +8,7 @@ import '../core/theme/theme_catalog.dart';
 import '../core/utils/formatting.dart';
 import '../core/analytics/app_analytics.dart';
 import '../core/l10n/l10n.dart';
+import '../core/notifications/local_notification_service.dart';
 import '../core/notifications/push_service.dart';
 import '../data/services/prefs_service.dart';
 
@@ -28,6 +29,8 @@ class SettingsProvider extends ChangeNotifier {
   bool _autoRefresh = true;
   bool _onboardingDone = false;
   bool _notificationsEnabled = false;
+  bool _notifTipsEnabled = true;
+  bool _notifOffersEnabled = true;
   String _localeCode = 'system';
   String _fromCode = 'USD';
   String _toCode = 'EUR';
@@ -49,6 +52,8 @@ class SettingsProvider extends ChangeNotifier {
   bool get autoRefresh => _autoRefresh;
   bool get onboardingDone => _onboardingDone;
   bool get notificationsEnabled => _notificationsEnabled;
+  bool get notifTipsEnabled => _notifTipsEnabled;
+  bool get notifOffersEnabled => _notifOffersEnabled;
   String get localeCode => _localeCode;
   String get fromCode => _fromCode;
   String get toCode => _toCode;
@@ -119,6 +124,10 @@ class SettingsProvider extends ChangeNotifier {
         _prefs.getBool(PrefsService.kOnboardingDone) ?? _onboardingDone;
     _notificationsEnabled = _prefs.getBool(PrefsService.kNotificationsEnabled) ??
         _notificationsEnabled;
+    _notifTipsEnabled =
+        _prefs.getBool(PrefsService.kNotifTipsEnabled) ?? _notifTipsEnabled;
+    _notifOffersEnabled =
+        _prefs.getBool(PrefsService.kNotifOffersEnabled) ?? _notifOffersEnabled;
     _fromCode = _prefs.getString(PrefsService.kFromCode) ?? _fromCode;
     _toCode = _prefs.getString(PrefsService.kToCode) ?? _toCode;
     _baseCode = _prefs.getString(PrefsService.kBaseCode) ?? _baseCode;
@@ -216,6 +225,57 @@ class SettingsProvider extends ChangeNotifier {
     _notificationsEnabled = value;
     notifyListeners();
     await _prefs.setBool(PrefsService.kNotificationsEnabled, value);
+    AppAnalytics.notificationEvent(
+      AppAnalytics.notificationSettingsChanged,
+      id: 'in_app_toggle',
+      type: 'system',
+      category: 'settings',
+      extra: <String, Object>{'value': value ? 'on' : 'off'},
+    );
+    unawaited(
+      LocalNotificationService.instance.onAppOpened(
+        enabled: value,
+        bumpLastOpen: false,
+      ),
+    );
+  }
+
+  Future<void> setNotifTipsEnabled(bool value) async {
+    _notifTipsEnabled = value;
+    notifyListeners();
+    await _prefs.setBool(PrefsService.kNotifTipsEnabled, value);
+    AppAnalytics.notificationEvent(
+      AppAnalytics.notificationSettingsChanged,
+      id: 'tips_toggle',
+      type: 'system',
+      category: 'settings',
+      extra: <String, Object>{'value': value ? 'on' : 'off'},
+    );
+    unawaited(
+      LocalNotificationService.instance.onAppOpened(
+        enabled: _notificationsEnabled,
+        bumpLastOpen: false,
+      ),
+    );
+  }
+
+  Future<void> setNotifOffersEnabled(bool value) async {
+    _notifOffersEnabled = value;
+    notifyListeners();
+    await _prefs.setBool(PrefsService.kNotifOffersEnabled, value);
+    AppAnalytics.notificationEvent(
+      AppAnalytics.notificationSettingsChanged,
+      id: 'offers_toggle',
+      type: 'system',
+      category: 'settings',
+      extra: <String, Object>{'value': value ? 'on' : 'off'},
+    );
+    unawaited(
+      LocalNotificationService.instance.onAppOpened(
+        enabled: _notificationsEnabled,
+        bumpLastOpen: false,
+      ),
+    );
   }
 
   Future<void> setPair({String? from, String? to}) async {
@@ -320,6 +380,8 @@ class SettingsProvider extends ChangeNotifier {
     _autoRefresh = true;
     _onboardingDone = keepOnboarding;
     _notificationsEnabled = keepNotifications;
+    _notifTipsEnabled = true;
+    _notifOffersEnabled = true;
     _localeCode = 'system';
     _fromCode = 'USD';
     _toCode = 'EUR';
@@ -336,6 +398,8 @@ class SettingsProvider extends ChangeNotifier {
     if (keepNotifications) {
       await _prefs.setBool(PrefsService.kNotificationsEnabled, true);
     }
+    await _prefs.setBool(PrefsService.kNotifTipsEnabled, true);
+    await _prefs.setBool(PrefsService.kNotifOffersEnabled, true);
     await _prefs.setString(PrefsService.kThemeId, _themeId);
     await _prefs.setBool(PrefsService.kDefaultThemeV2, true);
     await _prefs.setBool(PrefsService.kDefaultThemeV3, true);

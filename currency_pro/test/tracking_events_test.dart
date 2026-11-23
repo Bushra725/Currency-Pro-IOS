@@ -14,6 +14,7 @@ void main() {
 
   setUp(() {
     logged.clear();
+    AppAnalytics.resetNotificationDedupeForTest();
     AppAnalytics.onLog = (String name, Map<String, Object>? params) {
       logged.add(MapEntry<String, Map<String, Object>?>(name, params));
     };
@@ -84,8 +85,31 @@ void main() {
         AppAnalytics.onboardingStepView,
         AppAnalytics.onboardingSkipped,
         AppAnalytics.notificationPermission,
-        AppAnalytics.notificationAllowed,
-        AppAnalytics.notificationDenied,
+        AppAnalytics.notificationPermissionRequested,
+        AppAnalytics.notificationPermissionGranted,
+        AppAnalytics.notificationPermissionDenied,
+        AppAnalytics.notificationScheduled,
+        AppAnalytics.notificationReceived,
+        AppAnalytics.notificationDisplayed,
+        AppAnalytics.notificationShown,
+        AppAnalytics.notificationOpened,
+        AppAnalytics.notificationDismissed,
+        AppAnalytics.notificationActionClicked,
+        AppAnalytics.notificationSettingsChanged,
+        AppAnalytics.notificationCancelled,
+        AppAnalytics.notificationDeliveryFailed,
+        AppAnalytics.featureOpenedEvent,
+        AppAnalytics.featureCompletedEvent,
+        AppAnalytics.proFeatureBlocked,
+        AppAnalytics.adShown,
+        AppAnalytics.adLoadFailed,
+        AppAnalytics.adShowFailed,
+        AppAnalytics.rewardedAdCompleted,
+        AppAnalytics.consentDenied,
+        AppAnalytics.planSelected,
+        AppAnalytics.purchaseCancelled,
+        AppAnalytics.restorePurchaseClicked,
+        AppAnalytics.entitlementRevoked,
         AppAnalytics.rateChartClick,
         AppAnalytics.unitCategoryOpen,
         AppAnalytics.pushReceived,
@@ -152,15 +176,159 @@ void main() {
 
     test('2 notification allowed / denied', () {
       AppAnalytics.notificationResult(status: 'granted', source: 'onboarding');
-      expect(names(), containsAll(<String>['notification_permission', 'notification_allowed']));
+      expect(
+        names(),
+        containsAll(<String>[
+          'notification_permission',
+          'notification_permission_granted',
+        ]),
+      );
       logged.clear();
       AppAnalytics.notificationResult(status: 'denied', source: 'settings');
-      expect(names(), containsAll(<String>['notification_permission', 'notification_denied']));
-      expect(paramsOf('notification_denied')?['source'], 'settings');
+      expect(
+        names(),
+        containsAll(<String>[
+          'notification_permission',
+          'notification_permission_denied',
+        ]),
+      );
+      expect(paramsOf('notification_permission_denied')?['source'], 'settings');
       logged.clear();
       AppAnalytics.notificationResult(status: 'not_now', source: 'onboarding');
-      expect(names(), contains('notification_denied'));
+      expect(names(), contains('notification_permission_denied'));
       expect(paramsOf('notification_permission')?['status'], 'not_now');
+    });
+
+    test('notification permission requested carries source', () {
+      AppAnalytics.notificationPromptShown(source: 'onboarding');
+      expect(names(), contains('notification_permission_requested'));
+      expect(paramsOf('notification_permission_requested')?['source'], 'onboarding');
+      expect(
+        paramsOf('notification_permission_requested')?['notification_type'],
+        'system',
+      );
+    });
+
+    test('notification lifecycle events include shared GA4 params', () {
+      AppAnalytics.notificationEvent(
+        AppAnalytics.notificationScheduled,
+        id: 'daily_rates',
+        type: 'local',
+        category: 'reminder',
+        title: 'Check today\'s rates',
+        campaign: 'daily',
+        deliveryStatus: 'scheduled',
+        targetScreen: '/home',
+      );
+      final Map<String, Object>? params = paramsOf('notification_scheduled');
+      expect(params?['notification_id'], 'daily_rates');
+      expect(params?['notification_type'], 'local');
+      expect(params?['notification_category'], 'reminder');
+      expect(params?['notification_title'], 'Check today\'s rates');
+      expect(params?['notification_campaign'], 'daily');
+      expect(params?['app_name'], 'CurrencyPro');
+      expect(params?['app_version'], '1.6.30');
+      expect(params?['delivery_status'], 'scheduled');
+      expect(params?['target_screen'], '/home');
+      expect(params?['device_os'], isNotNull);
+      expect(params?['notification_timestamp'], isA<int>());
+    });
+
+    test('notification events are not double-counted for the same action', () {
+      for (int i = 0; i < 3; i++) {
+        AppAnalytics.notificationEvent(
+          AppAnalytics.notificationOpened,
+          id: 'push_1',
+          type: 'firebase',
+          category: 'push',
+          userAction: 'tap',
+        );
+      }
+      expect(
+        logged.where((MapEntry<String, Map<String, Object>?> e) =>
+            e.key == 'notification_opened').length,
+        1,
+      );
+    });
+
+    test('ads, purchases, and feature events use the spec names', () {
+      AppAnalytics.featureOpened('converter', from: 'drawer');
+      expect(paramsOf('feature_opened')?['feature_name'], 'converter');
+      expect(names(), contains('real_time_currency_open'));
+
+      AppAnalytics.featureCompleted(feature: 'converter', result: 'success');
+      expect(paramsOf('feature_completed')?['result'], 'success');
+
+      AppAnalytics.proBlocked('trip_export');
+      expect(paramsOf('pro_feature_blocked')?['feature'], 'trip_export');
+
+      AppAnalytics.adShownEvent(format: 'banner', placement: 'bottom');
+      expect(paramsOf('ad_shown')?['placement'], 'bottom');
+      AppAnalytics.adFailedToLoad(format: 'interstitial', code: '3');
+      expect(names(), contains('ad_load_failed'));
+      AppAnalytics.adFailedToShow(format: 'app_open', code: '1');
+      expect(names(), contains('ad_show_failed'));
+      AppAnalytics.rewardedCompleted(placement: 'hide_ads');
+      expect(names(), contains('rewarded_ad_completed'));
+      AppAnalytics.consentRejected();
+      expect(names(), contains('consent_denied'));
+
+      AppAnalytics.paywallShown(source: 'settings');
+      expect(paramsOf('paywall_viewed')?['source'], 'settings');
+      AppAnalytics.planPicked(plan: 'yearly', productId: 'sku');
+      expect(paramsOf('plan_selected')?['plan'], 'yearly');
+      AppAnalytics.purchaseCanceled(productId: 'sku');
+      expect(names(), contains('purchase_cancelled'));
+      AppAnalytics.restoreClicked();
+      expect(names(), contains('restore_purchase_clicked'));
+      AppAnalytics.entitlementLost(productId: 'sku');
+      expect(names(), contains('entitlement_revoked'));
+    });
+
+    test('displayed notifications also log notification_shown with type', () {
+      AppAnalytics.notificationEvent(
+        AppAnalytics.notificationDisplayed,
+        id: 'daily_currency',
+        type: 'local',
+        category: 'tips',
+      );
+      expect(names(), containsAll(<String>[
+        'notification_displayed',
+        'notification_shown',
+      ]));
+      expect(paramsOf('notification_shown')?['type'], 'local');
+    });
+
+    test('firebase vs local notification received stay independent', () {
+      AppAnalytics.notificationEvent(
+        AppAnalytics.notificationReceived,
+        id: 'msg_a',
+        type: 'firebase',
+        category: 'push',
+        deliveryStatus: 'foreground',
+      );
+      AppAnalytics.notificationEvent(
+        AppAnalytics.notificationDisplayed,
+        id: 'msg_a',
+        type: 'firebase',
+        category: 'push',
+        deliveryStatus: 'shown',
+      );
+      AppAnalytics.notificationEvent(
+        AppAnalytics.notificationCancelled,
+        id: 'local_batch',
+        type: 'local',
+        category: 'reminder',
+        userAction: 'disabled',
+      );
+      expect(
+        names(),
+        containsAll(<String>[
+          'notification_received',
+          'notification_displayed',
+          'notification_cancelled',
+        ]),
+      );
     });
 
     test('5 rate chart click', () {

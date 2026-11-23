@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../core/analytics/app_analytics.dart';
 import '../../core/analytics/screen_tracker.dart';
 import '../../core/app_config.dart';
+import '../../core/notifications/local_notification_service.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/links.dart';
@@ -28,9 +29,15 @@ class PaywallPage extends StatefulWidget {
 
 class _PaywallPageState extends State<PaywallPage> {
   @override
+  void dispose() {
+    LocalNotificationService.instance.markPaywallDismissed();
+    super.dispose();
+  }
+
+  @override
   void initState() {
     super.initState();
-    AppAnalytics.paywallShown();
+    AppAnalytics.paywallShown(source: AppAnalytics.recentTapSource());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(_loadCatalogWithRetry());
@@ -155,6 +162,10 @@ class _PaywallPageState extends State<PaywallPage> {
                   'paywall_buy',
                   <String, Object>{'product_id': AppConfig.premiumMonthlyId},
                 );
+                AppAnalytics.planPicked(
+                  plan: 'monthly',
+                  productId: AppConfig.premiumMonthlyId,
+                );
                 premium.buy(AppConfig.premiumMonthlyId);
               },
             ),
@@ -170,6 +181,10 @@ class _PaywallPageState extends State<PaywallPage> {
                   'paywall_buy',
                   <String, Object>{'product_id': AppConfig.premiumYearlyId},
                 );
+                AppAnalytics.planPicked(
+                  plan: 'yearly',
+                  productId: AppConfig.premiumYearlyId,
+                );
                 premium.buy(AppConfig.premiumYearlyId);
               },
             ),
@@ -184,6 +199,10 @@ class _PaywallPageState extends State<PaywallPage> {
                 AppAnalytics.tap(
                   'paywall_buy',
                   <String, Object>{'product_id': AppConfig.premiumLifetimeId},
+                );
+                AppAnalytics.planPicked(
+                  plan: 'lifetime',
+                  productId: AppConfig.premiumLifetimeId,
                 );
                 premium.buy(AppConfig.premiumLifetimeId);
               },
@@ -226,6 +245,7 @@ class _PaywallPageState extends State<PaywallPage> {
                 ? null
                 : () {
                     AppAnalytics.tap('paywall_restore');
+                    AppAnalytics.restoreClicked();
                     premium.restore();
                   },
             child: Text(l10n.premiumRestore),

@@ -100,7 +100,7 @@
 	<key>NSUserTrackingUsageDescription</key>
 	<string>This identifier will be used to deliver personalized ads to you.</string>
 	<key>NSUserNotificationsUsageDescription</key>
-	<string>CurrencyPro uses notifications to alert you when a watched exchange rate hits your target.</string>
+	<string>CurrencyPro uses notifications for rate alerts, daily currency reminders, and feature tips.</string>
 	<key>SKAdNetworkItems</key>
 	<array>
 		<dict><key>SKAdNetworkIdentifier</key><string>cstr6suwn9.skadnetwork</string></dict>

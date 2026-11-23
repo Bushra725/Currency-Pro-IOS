@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:provider/provider.dart';
 
+import '../analytics/app_analytics.dart';
 import '../app_config.dart';
 import '../theme/app_palette.dart';
 import 'ads_service.dart';
@@ -89,7 +90,19 @@ class _NativeAdCardState extends State<NativeAdCard> {
           _failed = false;
         });
       },
+      onAdImpression: (Ad ad) {
+        AppAnalytics.adShownEvent(
+          format: 'native',
+          placement: 'feed',
+          adUnitId: ad.adUnitId,
+        );
+      },
       onAdFailedToLoad: (Ad ad, LoadAdError error) {
+        AppAnalytics.adFailedToLoad(
+          format: 'native',
+          code: '${error.code}',
+          message: error.message,
+        );
         debugPrint('Native ad failed: $error');
         ad.dispose();
         if (identical(_ad, ad)) _ad = null;

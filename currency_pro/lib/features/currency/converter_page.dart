@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/analytics/app_analytics.dart';
+import '../../core/notifications/local_notification_service.dart';
 import '../../core/analytics/screen_tracker.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/l10n/l10n.dart';
@@ -121,6 +122,7 @@ class _ConverterPageState extends State<ConverterPage> {
       to: _editingTop ? s.toCode : s.fromCode,
       amount: value,
     );
+    LocalNotificationService.instance.recordConversion();
   }
 
   // -- actions ------------------------------------------------------------

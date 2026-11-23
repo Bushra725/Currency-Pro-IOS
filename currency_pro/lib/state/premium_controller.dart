@@ -66,6 +66,7 @@ class PremiumController extends ChangeNotifier {
     isPremium = _prefs.getBool(PrefsService.kPremium) ?? false;
     activeProductId = _prefs.getString(PrefsService.kPremiumProductId);
     _readTesterExpiry();
+    AppAnalytics.setEntitlement(isPro: isPremium, productId: activeProductId);
     notifyListeners();
     await expireTesterLifetimeIfNeeded();
     if (queryStore) {
@@ -240,10 +241,7 @@ class PremiumController extends ChangeNotifier {
         );
       case PremiumUpdateKind.canceled:
         busy = false;
-        AppAnalytics.purchaseFailed(
-          productId: update.productId,
-          reason: 'user_canceled',
-        );
+        AppAnalytics.purchaseCanceled(productId: update.productId);
     }
     notifyListeners();
   }
@@ -297,6 +295,7 @@ class PremiumController extends ChangeNotifier {
       await _prefs.remove(PrefsService.kPremiumTesterEndsAt);
       await _prefs.remove(PrefsService.kPremiumTesterLifetimeDone);
     }
+    AppAnalytics.setEntitlement(isPro: true, productId: activeProductId);
     if (trackTrial) {
       if (!wasPremium) AdjustAnalytics.trackStartTrial();
       AppAnalytics.purchase(productId: activeProductId!);
@@ -306,12 +305,15 @@ class PremiumController extends ChangeNotifier {
 
   Future<void> _revoke() async {
     if (!isPremium && activeProductId == null) return;
+    final String? lost = activeProductId;
     isPremium = false;
     activeProductId = null;
     testerLifetimeEndsAt = null;
     _testerExpiry?.cancel();
     await _prefs.setBool(PrefsService.kPremium, false);
     await _prefs.remove(PrefsService.kPremiumProductId);
+    AppAnalytics.entitlementLost(productId: lost);
+    AppAnalytics.setEntitlement(isPro: false);
     notifyListeners();
   }
 

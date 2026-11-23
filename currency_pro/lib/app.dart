@@ -16,6 +16,8 @@ import 'core/remote/remote_gate.dart';
 import 'core/l10n/l10n.dart';
 import 'core/notifications/push_service.dart';
 import 'core/notifications/alert_notifications.dart';
+import 'core/notifications/local_notification_service.dart';
+import 'core/notifications/notification_permission.dart';
 import 'core/theme/app_palette.dart';
 import 'core/theme/app_theme.dart';
 import 'data/models/rate_alert.dart';
@@ -71,6 +73,7 @@ class _CurrencyProAppState extends State<CurrencyProApp>
     );
     unawaited(context.read<AdsService>().initialize());
     _evaluateAlerts();
+    unawaited(_syncLocalNotifications());
   }
 
   void _onRatesChanged() {
@@ -87,6 +90,7 @@ class _CurrencyProAppState extends State<CurrencyProApp>
     final AlertsProvider alerts = context.read<AlertsProvider>();
     final List<RateAlert> fired = await alerts.evaluate(rates.pairRate);
     if (fired.isEmpty || !mounted) return;
+    if (!context.read<SettingsProvider>().notificationsEnabled) return;
     await AlertNotifications.showFired(fired, rates.pairRate);
     if (!mounted) return;
     final ScaffoldMessengerState? messenger = scaffoldMessengerKey.currentState;
@@ -146,6 +150,20 @@ class _CurrencyProAppState extends State<CurrencyProApp>
       );
     }
     unawaited(_evaluateAlerts());
+    unawaited(_syncLocalNotifications());
+  }
+
+  Future<void> _syncLocalNotifications() async {
+    if (!mounted) return;
+    final SettingsProvider settings = context.read<SettingsProvider>();
+    final AlertsProvider alerts = context.read<AlertsProvider>();
+    final bool osGranted = await NotificationPermission.isGranted();
+    AppAnalytics.setNotificationPermission(osGranted);
+    if (!mounted) return;
+    await LocalNotificationService.instance.onAppOpened(
+      enabled: settings.notificationsEnabled && osGranted,
+      hasRateAlerts: alerts.all.isNotEmpty,
+    );
   }
 
   @override

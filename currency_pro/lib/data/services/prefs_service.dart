@@ -37,6 +37,8 @@ class PrefsService {
   static const String kRecentUnits = 'recent_units';
   static const String kOnboardingDone = 'onboarding_done';
   static const String kNotificationsEnabled = 'notifications_enabled';
+  static const String kNotifTipsEnabled = 'notif_tips_enabled';
+  static const String kNotifOffersEnabled = 'notif_offers_enabled';
   static const String kLocaleCode = 'locale_code';
   static const String kDefaultThemeV2 = 'default_theme_v2';
   static const String kDefaultThemeV3 = 'default_theme_v3';

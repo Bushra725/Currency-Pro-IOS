@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -234,29 +236,7 @@ class SettingsPage extends StatelessWidget {
             ),
           ),
           SectionLabel(l10n.alerts),
-          SectionCard(
-            padding: EdgeInsets.zero,
-            child: SwitchListTile(
-              secondary: Icon(Icons.notifications_active_outlined,
-                  color: p.primary),
-              title: Text(l10n.rateAlertNotifs),
-              subtitle: Text(
-                l10n.rateAlertNotifsSub,
-                style: const TextStyle(fontSize: 11.5),
-              ),
-              value: settings.notificationsEnabled,
-              onChanged: (bool v) async {
-                AppAnalytics.tap('settings_notifications', <String, Object>{'value': '$v'});
-                if (v) {
-                  final bool granted =
-                      await NotificationPermission.request(source: 'settings');
-                  await settings.setNotificationsEnabled(granted);
-                } else {
-                  await settings.setNotificationsEnabled(false);
-                }
-              },
-            ),
-          ),
+          const _NotificationSettingsCard(),
           SectionLabel(l10n.appearance),
           SectionCard(
             padding: EdgeInsets.zero,
@@ -482,6 +462,160 @@ class SettingsPage extends StatelessWidget {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NotificationSettingsCard extends StatefulWidget {
+  const _NotificationSettingsCard();
+
+  @override
+  State<_NotificationSettingsCard> createState() =>
+      _NotificationSettingsCardState();
+}
+
+class _NotificationSettingsCardState extends State<_NotificationSettingsCard>
+    with WidgetsBindingObserver {
+  bool _osGranted = true;
+  bool _awaitingOsGrant = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_refreshOsStatus());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshOsStatus(applyPendingGrant: true));
+    }
+  }
+
+  Future<void> _refreshOsStatus({bool applyPendingGrant = false}) async {
+    final bool granted = await NotificationPermission.isGranted();
+    if (!mounted) return;
+    final SettingsProvider settings = context.read<SettingsProvider>();
+    if (applyPendingGrant && _awaitingOsGrant && granted) {
+      _awaitingOsGrant = false;
+      if (!settings.notificationsEnabled) {
+        await settings.setNotificationsEnabled(true);
+      }
+    }
+    if (mounted) setState(() => _osGranted = granted);
+  }
+
+  Future<void> _onToggle(bool enable) async {
+    AppAnalytics.tap(
+      'settings_notifications',
+      <String, Object>{'value': '$enable'},
+    );
+    final SettingsProvider settings = context.read<SettingsProvider>();
+    if (!enable) {
+      _awaitingOsGrant = false;
+      await settings.setNotificationsEnabled(false);
+      return;
+    }
+    final bool granted =
+        await NotificationPermission.request(source: 'settings');
+    if (!mounted) return;
+    if (granted) {
+      _awaitingOsGrant = false;
+      await settings.setNotificationsEnabled(true);
+      await _refreshOsStatus();
+      return;
+    }
+    if (await NotificationPermission.isPermanentlyDenied()) {
+      _awaitingOsGrant = true;
+      await NotificationPermission.openSystemSettings();
+    }
+    await _refreshOsStatus();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppPalette p = context.palette;
+    final L10n l10n = L10n.of(context);
+    final SettingsProvider settings = context.watch<SettingsProvider>();
+
+    return SectionCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: <Widget>[
+          SwitchListTile(
+            secondary: Icon(
+              Icons.notifications_active_outlined,
+              color: p.primary,
+            ),
+            title: Text(l10n.rateAlertNotifs),
+            subtitle: Text(
+              _osGranted ? l10n.rateAlertNotifsSub : l10n.notificationsOsOff,
+              style: const TextStyle(fontSize: 11.5),
+            ),
+            value: settings.notificationsEnabled,
+            onChanged: (bool v) => unawaited(_onToggle(v)),
+          ),
+          if (settings.notificationsEnabled) ...<Widget>[
+            Divider(height: 1, color: p.outline.withOpacity(0.5)),
+            SwitchListTile(
+              secondary: Icon(Icons.tips_and_updates_outlined, color: p.primary),
+              title: Text(l10n.notifCategoryReminders),
+              subtitle: Text(
+                l10n.notifCategoryRemindersSub,
+                style: const TextStyle(fontSize: 11.5),
+              ),
+              value: settings.notifTipsEnabled,
+              onChanged: (bool v) {
+                AppAnalytics.tap(
+                  'settings_notif_tips',
+                  <String, Object>{'value': '$v'},
+                );
+                unawaited(settings.setNotifTipsEnabled(v));
+              },
+            ),
+            Divider(height: 1, color: p.outline.withOpacity(0.5)),
+            SwitchListTile(
+              secondary: Icon(Icons.local_offer_outlined, color: p.primary),
+              title: Text(l10n.notifCategoryOffers),
+              subtitle: Text(
+                l10n.notifCategoryOffersSub,
+                style: const TextStyle(fontSize: 11.5),
+              ),
+              value: settings.notifOffersEnabled,
+              onChanged: (bool v) {
+                AppAnalytics.tap(
+                  'settings_notif_offers',
+                  <String, Object>{'value': '$v'},
+                );
+                unawaited(settings.setNotifOffersEnabled(v));
+              },
+            ),
+          ],
+          if (NotificationPermission.isSupported) ...<Widget>[
+            Divider(height: 1, color: p.outline.withOpacity(0.5)),
+            ListTile(
+              leading: Icon(Icons.battery_saver_outlined, color: p.primary),
+              title: Text(l10n.notificationDelivery),
+              subtitle: Text(
+                l10n.notificationDeliverySub,
+                style: const TextStyle(fontSize: 11.5),
+              ),
+              trailing: const Icon(Icons.open_in_new, size: 18),
+              onTap: () {
+                AppAnalytics.tap('settings_notification_delivery');
+                unawaited(NotificationPermission.openSystemSettings());
+              },
+            ),
+          ],
         ],
       ),
     );

@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../analytics/app_analytics.dart';
 import 'alert_notifications.dart';
@@ -15,6 +18,16 @@ import 'alert_notifications.dart';
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   try {
     if (Firebase.apps.isEmpty) await Firebase.initializeApp();
+    final String id = message.messageId ?? 'none';
+    await FirebaseAnalytics.instance.logEvent(
+      name: AppAnalytics.notificationReceived,
+      parameters: AppAnalytics.notifParams(
+        id: id,
+        type: 'firebase',
+        category: 'push',
+        deliveryStatus: 'background',
+      ),
+    );
   } catch (_) {}
   debugPrint('[Push] background message ${message.messageId}');
 }
@@ -82,6 +95,9 @@ class PushService {
           'refresh': 'yes',
           'platform': _platformTopic,
         });
+        if (!_registered) {
+          unawaited(_register());
+        }
       }));
 
       // App was launched by tapping a push while it was closed.
@@ -106,6 +122,13 @@ class PushService {
   Future<void> onPermissionGranted() async {
     if (!_supported) return;
     try {
+      await AlertNotifications.initialize();
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        await AlertNotifications.plugin
+            .resolvePlatformSpecificImplementation<
+                IOSFlutterLocalNotificationsPlugin>()
+            ?.requestPermissions(alert: true, badge: true, sound: true);
+      }
       // On iOS this links the OS permission to FCM / APNs registration.
       await FirebaseMessaging.instance.requestPermission(
         alert: true,
@@ -115,6 +138,13 @@ class PushService {
       await _register();
     } catch (e) {
       debugPrint('[Push] register after permission failed: $e');
+      AppAnalytics.notificationEvent(
+        AppAnalytics.notificationDeliveryFailed,
+        id: 'fcm_register',
+        type: 'firebase',
+        category: 'push',
+        deliveryStatus: 'error',
+      );
     }
   }
 
@@ -157,6 +187,13 @@ class PushService {
     final String? token = await fm.getToken();
     if (token == null) {
       debugPrint('[Push] no FCM token');
+      AppAnalytics.notificationEvent(
+        AppAnalytics.notificationDeliveryFailed,
+        id: 'fcm_token',
+        type: 'firebase',
+        category: 'push',
+        deliveryStatus: 'no_token',
+      );
       return;
     }
     _registered = true;
@@ -182,41 +219,79 @@ class PushService {
 
   void _onForegroundMessage(RemoteMessage message) {
     debugPrint('[Push] foreground message ${message.messageId}');
+    final String id = message.messageId ?? 'none';
+    final String? title = message.notification?.title ??
+        message.data['title'] as String?;
+    final String? route = message.data['route'] as String?;
     AppAnalytics.push(AppAnalytics.pushReceived, _params(message, 'foreground'));
-    // iOS already shows it (presentation options above). Android does not
-    // display FCM notifications while the app is open, so post it locally.
-    if (defaultTargetPlatform != TargetPlatform.android) return;
-    final RemoteNotification? n = message.notification;
-    final String? title = n?.title ?? message.data['title'] as String?;
-    final String? body = n?.body ?? message.data['body'] as String?;
+    AppAnalytics.notificationEvent(
+      AppAnalytics.notificationReceived,
+      id: id,
+      type: 'firebase',
+      category: 'push',
+      title: title,
+      campaign: message.data['campaign'] as String? ??
+          message.data['campaign_id'] as String?,
+      targetScreen: route,
+      deliveryStatus: 'foreground',
+    );
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      AppAnalytics.notificationEvent(
+        AppAnalytics.notificationDisplayed,
+        id: id,
+        type: 'firebase',
+        category: 'push',
+        title: title,
+        targetScreen: route,
+        deliveryStatus: 'foreground',
+      );
+      return;
+    }
+    final String? body = message.notification?.body ??
+        message.data['body'] as String?;
     if (title == null && body == null) return;
     unawaited(AlertNotifications.showPush(
       id: message.messageId?.hashCode ?? DateTime.now().millisecondsSinceEpoch,
       title: title ?? '',
       body: body ?? '',
-      route: message.data['route'] as String?,
+      route: route,
     ));
   }
 
   void _onOpened(RemoteMessage message) {
     debugPrint('[Push] opened ${message.messageId}');
+    final String id = message.messageId ?? 'none';
+    final String? route = message.data['route'] as String?;
     AppAnalytics.push(AppAnalytics.pushOpened, _params(message, 'tap'));
-    openRoute(message.data['route'] as String?);
+    AppAnalytics.notificationEvent(
+      AppAnalytics.notificationOpened,
+      id: id,
+      type: 'firebase',
+      category: 'push',
+      title: message.notification?.title,
+      campaign: message.data['campaign'] as String? ??
+          message.data['campaign_id'] as String?,
+      targetScreen: route,
+      userAction: 'tap',
+    );
+    AppAnalytics.markOpenedFromNotification();
+    openRoute(route);
   }
 
   /// Opens [route] from a tapped notification (also used by local
   /// notifications). If the app is still on splash, waits until ready.
   void openRoute(String? route) {
-    if (route == null || route.isEmpty || !route.startsWith('/')) return;
+    String? path = _routeFromPayload(route);
+    if (path == null || path.isEmpty || !path.startsWith('/')) return;
     final NavigatorState? nav = navigatorKey.currentState;
     if (nav == null) {
-      _pendingRoute = route;
+      _pendingRoute = path;
       return;
     }
     try {
-      nav.pushNamed(route);
+      nav.pushNamed(path);
     } catch (e) {
-      debugPrint('[Push] unknown route $route: $e');
+      debugPrint('[Push] unknown route $path: $e');
     }
   }
 
@@ -239,6 +314,19 @@ class PushService {
           ? message.messageId!.substring(0, 100)
           : (message.messageId ?? 'none'),
     };
+  }
+
+  static String? _routeFromPayload(String? payload) {
+    if (payload == null || payload.isEmpty) return null;
+    if (payload.startsWith('/')) return payload;
+    if (!payload.startsWith('{')) return null;
+    try {
+      final Object? decoded = jsonDecode(payload);
+      if (decoded is Map && decoded['route'] is String) {
+        return decoded['route'] as String;
+      }
+    } catch (_) {}
+    return null;
   }
 
   static String _topicSafe(String code) {
