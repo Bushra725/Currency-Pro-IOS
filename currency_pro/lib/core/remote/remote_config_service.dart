@@ -48,7 +48,7 @@ class RemoteConfigService extends ChangeNotifier {
     appOpenMinBackgroundSecKey: 4,
     appOpenResumeEnabledKey: true,
     interstitialEveryNScreensKey: 1,
-    interstitialAfterAppOpenSecKey: 15,
+    interstitialAfterAppOpenSecKey: 8,
     rewardedAdFreeMinutesKey: 60,
     pushEnabledKey: true,
     forceUpdateVersionKey: 1,
@@ -69,7 +69,7 @@ class RemoteConfigService extends ChangeNotifier {
   int appOpenMinBackgroundSec = 4;
   bool appOpenResumeEnabled = true;
   int interstitialEveryNScreens = 1;
-  int interstitialAfterAppOpenSec = 15;
+  int interstitialAfterAppOpenSec = 8;
   int rewardedAdFreeMinutes = 60;
   bool pushEnabled = true;
   int forceUpdateVersion = 1;
@@ -164,7 +164,7 @@ class RemoteConfigService extends ChangeNotifier {
     appOpenResumeEnabled = _remoteBool(rc, appOpenResumeEnabledKey, true);
     interstitialEveryNScreens = _remoteInt(rc, interstitialEveryNScreensKey, 1);
     interstitialAfterAppOpenSec =
-        _remoteInt(rc, interstitialAfterAppOpenSecKey, 15);
+        _remoteInt(rc, interstitialAfterAppOpenSecKey, 8);
     rewardedAdFreeMinutes = _remoteInt(rc, rewardedAdFreeMinutesKey, 60);
     pushEnabled = _remoteBool(rc, pushEnabledKey, true);
     forceUpdateVersion = rc.getInt(forceUpdateVersionKey);

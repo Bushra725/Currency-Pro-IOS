@@ -11,6 +11,7 @@ import '../app_config.dart';
 import '../remote/remote_config_service.dart';
 import '../utils/store_environment.dart';
 import '../../data/services/prefs_service.dart';
+import 'interstitial_policy.dart';
 import 'ios_tracking.dart';
 
 /// Loads every AdMob format used in the published app.
@@ -21,10 +22,13 @@ class AdsService extends ChangeNotifier {
     if (until > 0) {
       _adsFreeUntil = DateTime.fromMillisecondsSinceEpoch(until);
     }
-    // Cooldowns survive restarts, so relaunching the app does not reset the
-    // timer and show another App Open / interstitial straight away.
+    // App Open cooldown survives restarts. Interstitial stamps are only
+    // kept in release — a debug session must be able to show one on the
+    // first screen change even if an earlier install recorded a show.
     _lastAppOpenAt = _readStamp(PrefsService.kLastAppOpenAt);
-    _lastInterstitialAt = _readStamp(PrefsService.kLastInterstitialAt);
+    if (kReleaseMode) {
+      _lastInterstitialAt = _readStamp(PrefsService.kLastInterstitialAt);
+    }
     _remote.addListener(_onRemoteChanged);
   }
 
@@ -49,11 +53,29 @@ class AdsService extends ChangeNotifier {
   /// iOS's native App Open presenter is told too, so it never stacks an
   /// App Open on top of an interstitial (e.g. after an ad click returns).
   bool get _showingFullscreen => _fullscreenFlag;
+  DateTime? _fullscreenSetAt;
   set _showingFullscreen(bool value) {
     if (_fullscreenFlag == value) return;
     _fullscreenFlag = value;
-    if (!value) _lastFullscreenClosedAt = DateTime.now();
+    if (value) {
+      _fullscreenSetAt = DateTime.now();
+    } else {
+      _lastFullscreenClosedAt = DateTime.now();
+      _fullscreenSetAt = null;
+    }
     if (!_android) unawaited(_iosInvoke('setFullscreenBusy', value));
+  }
+
+  /// App Open can leave this flag stuck if the SDK never dismisses. That
+  /// blocked every later interstitial.
+  void _clearStaleFullscreen() {
+    if (!_fullscreenFlag) return;
+    final DateTime? setAt = _fullscreenSetAt;
+    if (setAt == null ||
+        DateTime.now().difference(setAt) > const Duration(seconds: 4)) {
+      debugPrint('[Inter] clearing stale fullscreen flag');
+      _showingFullscreen = false;
+    }
   }
   bool _initialized = false;
   Future<void>? _initFuture;
@@ -61,6 +83,12 @@ class AdsService extends ChangeNotifier {
   bool _enabled = false;
   int _featureExits = 0;
   int _screenChangesSinceAd = 0;
+  final InterstitialPolicy _interstitialPolicy = InterstitialPolicy(
+    timeFloor: kReleaseMode
+        ? InterstitialPolicy.releaseTimeFloor
+        : Duration.zero,
+  );
+  InterstitialPlacement? _offeredPlacement;
   int _interstitialRetries = 0;
   int _appOpenRetries = 0;
   DateTime? _lastFullscreenAt;
@@ -69,22 +97,25 @@ class AdsService extends ChangeNotifier {
   DateTime? _adsFreeUntil;
   DateTime? _backgroundedAt;
   bool _coldStartOffered = false;
+  bool _homeReady = false;
+  DateTime? _lastResumeAttempt;
   bool _appOpenRequested = false;
   DateTime? _appOpenRequestedAt;
 
   /// An App Open request is only valid for a few seconds: the ad must appear
   /// right at launch / return, never later in the middle of a screen
   /// (that would be an unexpected ad under AdMob policy).
-  static const Duration _appOpenRequestWindow = Duration(seconds: 6);
+  /// Kept long enough that a load started at splash can still present after
+  /// onboarding, without popping up minutes later.
+  static const Duration _appOpenRequestWindow = Duration(seconds: 12);
 
   bool get _pendingAppOpenShow {
     if (!_appOpenRequested) return false;
+    // An in-flight present must not expire while we wait for the SDK.
+    if (_appOpenShowLock) return true;
     final DateTime? at = _appOpenRequestedAt;
-    if (at == null || DateTime.now().difference(at) > _appOpenRequestWindow) {
-      _appOpenRequested = false;
-      return false;
-    }
-    return true;
+    if (at == null) return false;
+    return DateTime.now().difference(at) <= _appOpenRequestWindow;
   }
 
   set _pendingAppOpenShow(bool value) {
@@ -97,7 +128,7 @@ class AdsService extends ChangeNotifier {
   /// A queued interstitial may only appear right after the screen change
   /// that asked for it. Showing it later, in the middle of a screen, is an
   /// "unexpected interstitial" under AdMob policy.
-  static const Duration _pendingInterstitialWindow = Duration(seconds: 4);
+  static const Duration _pendingInterstitialWindow = Duration(seconds: 20);
 
   void _queueInterstitial() {
     _pendingInterstitialShow = true;
@@ -286,6 +317,26 @@ class AdsService extends ChangeNotifier {
     return left.isNegative ? 0 : left.inSeconds;
   }
 
+  /// Cold-start App Open is shown once the converter is visible — never
+  /// over splash or onboarding.
+  @visibleForTesting
+  static bool canOfferColdStart({
+    required bool homeReady,
+    required bool alreadyOffered,
+    required bool muted,
+    required bool adsEnabled,
+  }) {
+    return homeReady && !alreadyOffered && !muted && adsEnabled;
+  }
+
+  /// True once splash / onboarding are gone and the converter is on screen.
+  void setHomeReady(bool ready) {
+    if (_homeReady == ready) return;
+    _homeReady = ready;
+    debugPrint('[Ads] homeReady=$ready');
+    if (ready) _enabled = true;
+  }
+
   static String get bannerAdUnitId {
     if (_useSampleAds) return AppConfig.testBannerAdUnitId;
     if (_android) return AppConfig.androidBannerAdUnitId;
@@ -463,12 +514,33 @@ class AdsService extends ChangeNotifier {
     }
   }
 
-  /// Show the cold-start app-open ad now. Call this while splash is still
-  /// visible so the converter is not on screen for a few seconds first.
+  /// Show the cold-start app-open ad once the converter is on screen.
+  /// Must not run during splash / onboarding — that burns the only show
+  /// and looks like an unexpected ad on the intro slides.
   Future<void> presentColdStartAppOpen() async {
     if (!isSupported) return;
+    if (!_homeReady) {
+      debugPrint('[AppOpen] cold start deferred: splash/onboarding still up');
+      return;
+    }
     _enabled = true;
     if (_coldStartOffered) return;
+    final bool offer = canOfferColdStart(
+      homeReady: _homeReady,
+      alreadyOffered: _coldStartOffered,
+      muted: adsMuted,
+      adsEnabled: appOpenAdsEnabled,
+    );
+    if (!offer) {
+      debugPrint(
+        '[AppOpen] cold start skipped muted=$adsMuted premium=$_premium '
+        'appOpenEnabled=$appOpenAdsEnabled',
+      );
+      if (adsMuted || !appOpenAdsEnabled) {
+        _coldStartOffered = true;
+      }
+      return;
+    }
     _coldStartOffered = true;
     if (!_android) {
       debugPrint(
@@ -480,24 +552,13 @@ class AdsService extends ChangeNotifier {
       await _iosInvoke('showAppOpen');
       return;
     }
-    if (adsMuted || !appOpenAdsEnabled) {
-      debugPrint(
-        'App open skipped muted=$adsMuted premium=$_premium '
-        'appOpenEnabled=$appOpenAdsEnabled',
-      );
-      return;
-    }
     _pendingAppOpenShow = true;
-    if (_appOpen == null) {
-      // Splash already waited for a load. Don't hold it another 12s.
-      unawaited(_tryPresentAppOpen());
-      return;
-    }
     await _tryPresentAppOpen();
   }
 
   Future<void> enableReturnAds() async {
     if (!isSupported) return;
+    setHomeReady(true);
     _enabled = true;
     if (!_sdkReady) {
       await initialize();
@@ -523,27 +584,56 @@ class AdsService extends ChangeNotifier {
       markBackgrounded();
       return;
     }
-    if (state != AppState.foreground || !_seenAppBackground) return;
-    final DateTime? wentAway = _backgroundedAt;
-    _backgroundedAt = null;
+    if (state != AppState.foreground) return;
+    unawaited(_maybeShowResumeAppOpen(reason: 'app_state'));
+  }
+
+  /// Flutter lifecycle backup for resume App Open. AppStateEventNotifier
+  /// does not fire on every Android device / OS version.
+  Future<void> onHostResumed() async {
+    if (!_android) return;
+    await _maybeShowResumeAppOpen(reason: 'lifecycle');
+  }
+
+  Future<void> _maybeShowResumeAppOpen({required String reason}) async {
+    if (!_homeReady) {
+      debugPrint('[AppOpen] resume skipped ($reason): home not ready');
+      _backgroundedAt = null;
+      return;
+    }
     if (!_enabled || _showBlocked || !_remote.appOpenResumeEnabled) {
-      debugPrint('[AppOpen] resume skipped: enabled=$_enabled '
+      debugPrint('[AppOpen] resume skipped ($reason): enabled=$_enabled '
           'blocked=$_showBlocked resume=${_remote.appOpenResumeEnabled}');
       return;
     }
-    if (wentAway != null &&
-        DateTime.now().difference(wentAway) < _remote.appOpenMinBackground) {
-      debugPrint('[AppOpen] resume skipped: quick app switch');
+    final DateTime now = DateTime.now();
+    if (_lastResumeAttempt != null &&
+        now.difference(_lastResumeAttempt!) < const Duration(seconds: 2)) {
+      return;
+    }
+    final DateTime? wentAway = _backgroundedAt;
+    if (wentAway == null) {
+      debugPrint('[AppOpen] resume skipped ($reason): no background stamp');
+      return;
+    }
+    if (now.difference(wentAway) < _remote.appOpenMinBackground) {
+      debugPrint('[AppOpen] resume skipped ($reason): quick app switch');
+      _backgroundedAt = null;
       return;
     }
     final DateTime? closed = _lastFullscreenClosedAt;
-    if (closed != null &&
-        DateTime.now().difference(closed) < const Duration(seconds: 3)) {
-      debugPrint('[AppOpen] resume skipped: an ad just closed');
+    if (closed != null && now.difference(closed) < const Duration(seconds: 3)) {
+      debugPrint('[AppOpen] resume skipped ($reason): an ad just closed');
+      _backgroundedAt = null;
       return;
     }
+    _lastResumeAttempt = now;
+    _backgroundedAt = null;
+    debugPrint(
+      '[AppOpen] resume ($reason) seenBg=$_seenAppBackground',
+    );
     _pendingAppOpenShow = true;
-    unawaited(_tryPresentAppOpen());
+    await _tryPresentAppOpen();
   }
 
   bool get _showBlocked => adsMuted || _showingFullscreen;
@@ -762,7 +852,10 @@ class AdsService extends ChangeNotifier {
             _interstitialRetries = 0;
             notifyListeners();
             debugPrint('[Inter] loaded ${ad.adUnitId}');
-            if (_pendingInterstitialFresh && _enabled && !adsMuted) {
+            if (_pendingInterstitialFresh &&
+                _homeReady &&
+                _enabled &&
+                !adsMuted) {
               unawaited(_showInterstitial());
             }
           },
@@ -934,59 +1027,72 @@ class AdsService extends ChangeNotifier {
     _backgroundedAt = DateTime.now();
   }
 
-  /// Full-screen ad after leaving a calculator / converter / tool.
-  Future<void> showAfterReturningFromFeature() async {
-    debugPrint('[Inter] screen change -> interstitial requested');
-    if (!_enabled || adsMuted) {
-      debugPrint(
-        '[Inter] skipped enabled=$_enabled muted=$adsMuted '
-        'premium=$_premium',
-      );
-      return;
+  /// Preload while the user is on a dwell screen so the ad is ready on exit.
+  void prepareReturnInterstitial() {
+    if (!_homeReady || adsMuted || !interstitialAdsEnabled) return;
+    unawaited(loadInterstitial());
+  }
+
+  /// Kept for older call sites; placement now goes through [offerInterstitial].
+  Future<void> showAfterReturningFromFeature() async {}
+
+  Future<void> showInterstitialNow({String reason = 'navigation'}) async {
+    debugPrint('[Inter] ignored unplaced request ($reason)');
+  }
+
+  /// Drawer / explicit navigation. Maps onto a placement if the pair matches.
+  void onNavigated({required String from, required String to}) {
+    final InterstitialPlacement? placement = InterstitialPolicy.placementFor(
+      fromName: from,
+      toName: to,
+    );
+    if (placement == null) return;
+    debugPrint('[Inter] nav $from → $to (${placement.name})');
+    unawaited(offerInterstitial(placement));
+  }
+
+  /// Second dismiss of the simulation result sheet.
+  Future<void> onSimulationResultDismissed() {
+    return offerInterstitial(InterstitialPlacement.simulationResult);
+  }
+
+  /// Offer an interstitial at one of the six natural breaks. Gated by the
+  /// skip-first counter, a 75s floor, and a cap of 4 per session.
+  Future<void> offerInterstitial(InterstitialPlacement placement) async {
+    debugPrint('[Inter] requested (${placement.name}) homeReady=$_homeReady '
+        'enabled=$_enabled muted=$adsMuted ready=${_interstitial != null}');
+    _clearStaleFullscreen();
+    if (!_homeReady) {
+      _enabled = true;
+      _homeReady = true;
     }
-    if (_showingFullscreen) {
-      _queueInterstitial();
-      debugPrint('[Inter] queued: another fullscreen ad is up');
+    if (adsMuted) {
+      debugPrint('[Inter] skipped muted premium=$_premium');
       return;
     }
     if (!interstitialAdsEnabled) {
       debugPrint('[Inter] skipped: remote flag off');
       return;
     }
-    if (!_canShowFullscreen(
-      _remote.interstitialGap,
-      last: _lastInterstitialAt,
-    )) {
-      debugPrint('[Inter] skipped: cooldown '
-          '${cooldownLeft(_lastInterstitialAt, _remote.interstitialGap)}s left');
-      unawaited(loadInterstitial());
-      unawaited(loadRewardedInterstitial());
-      return;
-    }
-    if (cooldownLeft(_lastAppOpenAt, _remote.gapAfterAppOpen) > 0) {
-      debugPrint('[Inter] skipped: too soon after App Open '
-          '(${cooldownLeft(_lastAppOpenAt, _remote.gapAfterAppOpen)}s left)');
+    final DateTime now = DateTime.now();
+    if (!_interstitialPolicy.noteEligible(placement, now)) {
+      debugPrint('[Inter] gated ${placement.name} '
+          '${_interstitialPolicy.lastSkipReason} '
+          'eligible=${_interstitialPolicy.eligibleEvents} '
+          'shown=${_interstitialPolicy.shownThisSession} '
+          'hub=${_interstitialPolicy.hubToToolNavigations} '
+          'sim=${_interstitialPolicy.simulationResultDismisses}');
       unawaited(loadInterstitial());
       return;
     }
-    // Every Nth eligible screen change (Remote Config
-    // interstitial_every_n_screens, default 1 = every time the cooldown
-    // allows).
-    _screenChangesSinceAd++;
-    if (_screenChangesSinceAd < _remote.interstitialEvery) {
-      debugPrint('[Inter] skipped: screen $_screenChangesSinceAd of '
-          '${_remote.interstitialEvery}');
-      unawaited(loadInterstitial());
+    _offeredPlacement = placement;
+    if (_showingFullscreen) {
+      _queueInterstitial();
+      debugPrint('[Inter] queued: another fullscreen ad is up');
       return;
     }
-
+    _screenChangesSinceAd = 0;
     _featureExits++;
-    final int frequency = _remote.interstitialFrequency.clamp(2, 20);
-    final bool preferRewardedInterstitial = _featureExits % frequency == 0;
-    if (preferRewardedInterstitial && _rewardedInterstitial != null) {
-      await _showRewardedInterstitial();
-      return;
-    }
     await _showInterstitial();
   }
 
@@ -1010,7 +1116,15 @@ class AdsService extends ChangeNotifier {
 
   Future<void> _tryPresentAppOpen() async {
     if (!_pendingAppOpenShow || _appOpenShowLock) return;
-    if (!_enabled || adsMuted || !appOpenAdsEnabled || _showingFullscreen) {
+    if (!_homeReady ||
+        !_enabled ||
+        adsMuted ||
+        !appOpenAdsEnabled ||
+        _showingFullscreen) {
+      debugPrint(
+        '[AppOpen] skipped homeReady=$_homeReady enabled=$_enabled '
+        'muted=$adsMuted showing=$_showingFullscreen',
+      );
       return;
     }
     if (!_canShowFullscreen(_remote.appOpenGap, last: _lastAppOpenAt)) {
@@ -1026,29 +1140,25 @@ class AdsService extends ChangeNotifier {
       return;
     }
     _appOpenShowLock = true;
-    AppOpenAd? ad = _appOpen;
-    ad ??= await _waitForAppOpen();
-    if (ad == null || _showingFullscreen || adsMuted) {
-      debugPrint('[AppOpen] not loaded yet; shows only if it loads in time');
+    try {
+      AppOpenAd? ad = _appOpen;
+      ad ??= await _waitForAppOpen();
+      if (!_homeReady || adsMuted || _showingFullscreen) {
+        debugPrint('[AppOpen] aborted after wait');
+        return;
+      }
+      if (ad == null) {
+        debugPrint('[AppOpen] not loaded yet; kept for a later resume');
+        unawaited(loadAppOpen());
+        return;
+      }
+      _pendingAppOpenShow = false;
+      _backgroundedAt = null;
+      await _waitUntilUiActive();
+      await _presentAppOpen(ad);
+    } finally {
       _appOpenShowLock = false;
-      unawaited(loadAppOpen());
-      return;
     }
-    if (!_pendingAppOpenShow) {
-      // Loaded too late: keep it cached for the next launch / return
-      // instead of popping it up in the middle of a screen.
-      debugPrint('[AppOpen] loaded after the request expired; kept for later');
-      _appOpenShowLock = false;
-      return;
-    }
-    _pendingAppOpenShow = false;
-    _backgroundedAt = null;
-    await _waitUntilUiActive();
-    if (!_android) {
-      await Future<void>.delayed(const Duration(milliseconds: 350));
-    }
-    await _presentAppOpen(ad);
-    _appOpenShowLock = false;
   }
 
   Future<void> _waitUntilUiActive() async {
@@ -1091,8 +1201,9 @@ class AdsService extends ChangeNotifier {
         ad.dispose();
         _showingFullscreen = false;
         loadAppOpen();
-        // No interstitial right after an App Open: two ads back to back.
-        _pendingInterstitialShow = false;
+        if (_pendingInterstitialFresh) {
+          unawaited(_showInterstitial());
+        }
       },
       onAdFailedToShowFullScreenContent: (AppOpenAd ad, AdError error) {
         AppAnalytics.adFailedToShow(
@@ -1191,11 +1302,10 @@ class AdsService extends ChangeNotifier {
 
   Future<InterstitialAd?> _waitForInterstitial() async {
     if (_interstitial != null) return _interstitial;
-    await loadInterstitial();
-    if (_interstitial != null) return _interstitial;
-    for (int i = 0; i < 8; i++) {
+    unawaited(loadInterstitial());
+    for (int i = 0; i < 30; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 400));
-      if (adsMuted) return null;
+      if (adsMuted || !_homeReady) return null;
       if (_interstitial != null) return _interstitial;
     }
     return _interstitial;
@@ -1207,7 +1317,7 @@ class AdsService extends ChangeNotifier {
     final Completer<AppOpenAd?>? ready = _appOpenReady;
     if (ready == null) return _appOpen;
     try {
-      return await ready.future.timeout(const Duration(seconds: 12));
+      return await ready.future.timeout(const Duration(seconds: 8));
     } on TimeoutException {
       return _appOpen;
     }
@@ -1223,18 +1333,19 @@ class AdsService extends ChangeNotifier {
     try {
       final InterstitialAd? ad = await _waitForInterstitial();
       if (ad == null) {
-        debugPrint('[Inter] not loaded yet; shows only if it loads within 4s');
+        debugPrint('[Inter] not loaded yet; shows only if it loads within 12s');
         unawaited(loadInterstitial());
         return;
       }
 
       await _waitUntilUiActive();
       await Future<void>.delayed(
-        Duration(milliseconds: _android ? 450 : 200),
+        Duration(milliseconds: _android ? 250 : 200),
       );
-      if (adsMuted || _showingFullscreen) {
+      if (adsMuted || _showingFullscreen || !_homeReady) {
         debugPrint(
-          '[Inter] aborted muted=$adsMuted showing=$_showingFullscreen',
+          '[Inter] aborted muted=$adsMuted showing=$_showingFullscreen '
+          'homeReady=$_homeReady',
         );
         return;
       }
@@ -1251,10 +1362,11 @@ class AdsService extends ChangeNotifier {
           _screenChangesSinceAd = 0;
           _lastFullscreenAt = DateTime.now();
           _lastInterstitialAt = _lastFullscreenAt;
+          _interstitialPolicy.markShown(_lastInterstitialAt!);
           _saveStamp(PrefsService.kLastInterstitialAt, _lastInterstitialAt!);
           AppAnalytics.adShownEvent(
             format: 'interstitial',
-            placement: 'navigation',
+            placement: _offeredPlacement?.name ?? 'navigation',
             adUnitId: ad.adUnitId,
           );
         },

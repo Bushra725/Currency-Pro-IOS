@@ -44,7 +44,7 @@ class SceneDelegate: FlutterSceneDelegate {
 /// Open is presented natively from the Flutter view controller.
 ///
 /// Rules (all values come from Remote Config via Dart `configureAppOpen`):
-/// * Cold start: Dart calls `showAppOpen` when splash ends.
+/// * Cold start: Dart calls `showAppOpen` when splash AND onboarding are gone.
 /// * Return to app: only after at least `minBackgroundSec` in background.
 /// * Never within `cooldownSec` of the last App Open (persisted across
 ///   launches), never while another full-screen ad is up, never within
@@ -86,7 +86,7 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
   private var retryCount = 0
 
   private static let lastShownKey = "currencypro.appOpen.lastShown"
-  private static let requestWindow: TimeInterval = 6
+  private static let requestWindow: TimeInterval = 12
 
   private let liveUnitId = "ca-app-pub-9297250663056879/5823343673"
   private let sampleUnitId = "ca-app-pub-3940256099942544/5575463023"

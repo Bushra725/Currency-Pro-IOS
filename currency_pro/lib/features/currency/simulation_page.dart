@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/ads/ads_service.dart';
 import '../../core/analytics/app_analytics.dart';
 import '../../core/analytics/screen_tracker.dart';
 import '../../core/l10n/l10n.dart';
@@ -43,6 +44,7 @@ class _SimulationPageState extends State<SimulationPage> {
   bool _loading = false;
   _ChartError? _error;
   int _loadId = 0;
+  bool _resultOpen = false;
 
   @override
   void initState() {
@@ -62,7 +64,7 @@ class _SimulationPageState extends State<SimulationPage> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool userRun = false}) async {
     final int id = ++_loadId;
     final String from = _from;
     final String to = _to;
@@ -98,6 +100,11 @@ class _SimulationPageState extends State<SimulationPage> {
           _error = _ChartError.unsupportedPair;
         }
       });
+      if (userRun && result.points.length >= 2) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _presentResultSheet();
+        });
+      }
     } catch (_) {
       if (!mounted || id != _loadId) return;
       final RatesProvider rates = context.read<RatesProvider>();
@@ -114,7 +121,82 @@ class _SimulationPageState extends State<SimulationPage> {
   void _setRange(ChartRange range) {
     if (range.label == _range.label) return;
     setState(() => _range = range);
-    _load();
+    _load(userRun: true);
+  }
+
+  Future<void> _presentResultSheet() async {
+    if (!mounted || _resultOpen) return;
+    final AppPalette p = context.palette;
+    final L10n l10n = L10n.read(context);
+    final SettingsProvider settings = context.read<SettingsProvider>();
+    final RatesProvider rates = context.read<RatesProvider>();
+    final double amount = Fmt.parse(_amount.text) ?? 0;
+    final double? liveRate = rates.pairRate(_from, _to);
+    final double? simulatedRate =
+        liveRate == null ? null : liveRate * (1 + _shiftPercent / 100);
+    final double? liveValue = liveRate == null ? null : amount * liveRate;
+    final double? simulatedValue =
+        simulatedRate == null ? null : amount * simulatedRate;
+
+    _resultOpen = true;
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (BuildContext sheetContext) {
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  l10n.simulation,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: p.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                _resultRow(
+                  p,
+                  l10n.youGetNow,
+                  liveValue == null
+                      ? '—'
+                      : '${settings.format(liveValue)} $_to',
+                ),
+                const SizedBox(height: 8),
+                _resultRow(
+                  p,
+                  l10n.youWouldGet,
+                  simulatedValue == null
+                      ? '—'
+                      : '${settings.format(simulatedValue)} $_to',
+                  highlight: true,
+                ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    key: const Key('sim-result-dismiss'),
+                    onPressed: () => Navigator.pop(sheetContext),
+                    child: Text(
+                      MaterialLocalizations.of(sheetContext).closeButtonLabel,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+    } finally {
+      _resultOpen = false;
+      if (!mounted) return;
+      try {
+        context.read<AdsService>().onSimulationResultDismissed();
+      } catch (_) {}
+    }
   }
 
   @override
@@ -158,7 +240,7 @@ class _SimulationPageState extends State<SimulationPage> {
                         _from = _to;
                         _to = old;
                       });
-                      _load();
+                      _load(userRun: true);
                     },
                   ),
                 ),
@@ -414,7 +496,7 @@ class _SimulationPageState extends State<SimulationPage> {
                       FilledButton.icon(
                         onPressed: AppAnalytics.tapped(
                           'simulation_run',
-                          _load,
+                          () => _load(userRun: true),
                         ),
                         icon: const Icon(Icons.refresh_rounded, size: 17),
                         label: Text(l10n.retry),
@@ -598,7 +680,7 @@ class _SimulationPageState extends State<SimulationPage> {
             _to = picked.code;
           }
         });
-        await _load();
+        await _load(userRun: true);
       },
       borderRadius: BorderRadius.circular(12),
       child: Container(

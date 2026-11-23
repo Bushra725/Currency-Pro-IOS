@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../routes.dart';
+import '../ads/ads_service.dart';
 import '../analytics/app_analytics.dart';
 import '../app_config.dart';
 import '../l10n/l10n.dart';
@@ -225,6 +227,11 @@ class AppDrawer extends StatelessWidget {
           ),
           selected: selected,
           onTap: () {
+            AdsService? ads;
+            try {
+              ads = context.read<AdsService>();
+            } catch (_) {}
+            final String from = current;
             AppAnalytics.tap('drawer_${Routes.analyticsName(route)}');
             Navigator.of(context).pop();
             if (selected) return;
@@ -244,6 +251,7 @@ class AppDrawer extends StatelessWidget {
                 (Route<dynamic> r) => r.isFirst,
               );
             }
+            ads?.onNavigated(from: from, to: route);
           },
         ),
       ),

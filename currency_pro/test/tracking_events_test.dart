@@ -369,7 +369,7 @@ void main() {
       expect(d['app_open_min_background_sec'], 4);
       expect(d['app_open_resume_enabled'], isTrue);
       expect(d['interstitial_every_n_screens'], 1);
-      expect(d['interstitial_after_app_open_sec'], 15);
+      expect(d['interstitial_after_app_open_sec'], 8);
       expect(d['rewarded_ad_free_minutes'], 60);
       expect(d['push_enabled'], isTrue);
     });
@@ -396,6 +396,45 @@ void main() {
       final DateTime longAgo =
           DateTime.now().subtract(const Duration(minutes: 5));
       expect(AdsService.cooldownLeft(longAgo, const Duration(seconds: 60)), 0);
+    });
+
+    test('cold start App Open waits until home is ready', () {
+      expect(
+        AdsService.canOfferColdStart(
+          homeReady: false,
+          alreadyOffered: false,
+          muted: false,
+          adsEnabled: true,
+        ),
+        isFalse,
+      );
+      expect(
+        AdsService.canOfferColdStart(
+          homeReady: true,
+          alreadyOffered: false,
+          muted: false,
+          adsEnabled: true,
+        ),
+        isTrue,
+      );
+      expect(
+        AdsService.canOfferColdStart(
+          homeReady: true,
+          alreadyOffered: true,
+          muted: false,
+          adsEnabled: true,
+        ),
+        isFalse,
+      );
+      expect(
+        AdsService.canOfferColdStart(
+          homeReady: true,
+          alreadyOffered: false,
+          muted: true,
+          adsEnabled: true,
+        ),
+        isFalse,
+      );
     });
   });
 }

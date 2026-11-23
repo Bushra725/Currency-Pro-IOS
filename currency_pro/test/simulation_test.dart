@@ -54,12 +54,14 @@ void main() {
 
     await tester.tap(find.byKey(const Key('sim-range-1M')));
     await tester.pumpAndSettle();
+    await _dismissResult(tester);
     expect(history.requestedDays, contains(30));
     await _scrollTo(tester, find.text(Fmt.date(DateTime(2026, 10, 4))));
     expect(find.text(Fmt.date(DateTime(2026, 10, 4))), findsWidgets);
 
     await tester.tap(find.byKey(const Key('sim-range-3M')));
     await tester.pumpAndSettle();
+    await _dismissResult(tester);
     expect(history.requestedDays, contains(90));
     await _scrollTo(tester, find.text(Fmt.date(DateTime(2026, 8, 5))));
     expect(find.text(Fmt.date(DateTime(2026, 8, 5))), findsWidgets);
@@ -73,6 +75,13 @@ Finder _simScrollable() {
         matching: find.byType(Scrollable),
       )
       .first;
+}
+
+Future<void> _dismissResult(WidgetTester tester) async {
+  final Finder close = find.byKey(const Key('sim-result-dismiss'));
+  if (close.evaluate().isEmpty) return;
+  await tester.tap(close);
+  await tester.pumpAndSettle();
 }
 
 Future<void> _scrollTo(WidgetTester tester, Finder finder) async {

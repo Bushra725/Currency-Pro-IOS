@@ -130,12 +130,11 @@ class _CurrencyProAppState extends State<CurrencyProApp>
       ads.markBackgrounded();
     }
     if (state == AppLifecycleState.resumed) {
-      // Resume App Open ads are NOT triggered from here any more. Flutter
-      // reports "resumed" after our own interstitials, permission dialogs,
-      // the Play purchase sheet, etc., which showed App Open right after
-      // another ad. Android uses AppStateEventNotifier (real background
-      // only); iOS decides in NativeAppOpenAd.handleBecomeActive.
+      // AppStateEventNotifier is the primary resume source. Flutter
+      // lifecycle is a backup for devices where that stream never fires.
+      // AdsService ignores short pauses (permission / purchase / our ads).
       unawaited(_onResumed());
+      unawaited(ads.onHostResumed());
     }
   }
 
@@ -308,15 +307,9 @@ class _CurrencyProAppState extends State<CurrencyProApp>
                                   ScreenTracker.launchFinished();
                                   PushService.instance.flushPendingRoute();
                                 }
-                                WidgetsBinding.instance
-                                    .addPostFrameCallback((_) {
-                                  if (!mounted) return;
-                                  unawaited(
-                                    context
-                                        .read<AdsService>()
-                                        .presentColdStartAppOpen(),
-                                  );
-                                });
+                                // App Open is presented from enableReturnAds
+                                // once this cover is gone — never over
+                                // onboarding.
                               },
                             )
                           : OnboardingPage(
