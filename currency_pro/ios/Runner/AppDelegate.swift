@@ -1,6 +1,7 @@
 import AppTrackingTransparency
 import Flutter
 import UIKit
+import UserNotifications
 import google_mobile_ads
 
 enum AdsTracking {
@@ -55,6 +56,10 @@ enum AdsTracking {
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    // Firebase Messaging and flutter_local_notifications both need
+    // notification callbacks; FlutterAppDelegate forwards them to every
+    // plugin when it is the notification center delegate.
+    UNUserNotificationCenter.current().delegate = self
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -116,6 +121,14 @@ enum AdsTracking {
       case "setAdsMuted":
         let muted = (call.arguments as? Bool) ?? false
         NativeAppOpenAd.shared.muted = muted
+        result(nil)
+      case "configureAppOpen":
+        if let args = call.arguments as? [String: Any] {
+          NativeAppOpenAd.shared.configure(args)
+        }
+        result(nil)
+      case "setFullscreenBusy":
+        NativeAppOpenAd.shared.setFullscreenBusy((call.arguments as? Bool) ?? false)
         result(nil)
       default:
         result(FlutterMethodNotImplemented)

@@ -155,7 +155,7 @@ class _SummaryCard extends StatelessWidget {
           TripAmountBlock(
             label: l10n.totalBudget,
             value:
-                '${settings.format(totals.budgetLocal)} ${totals.budgetCode}',
+                '${tripMoney(settings, totals.budgetLocal)} ${totals.budgetCode}',
             color: p.textPrimary,
             note: totals.budgetCode == trip.homeCurrency
                 ? null
@@ -169,7 +169,7 @@ class _SummaryCard extends StatelessWidget {
           TripAmountBlock(
             label: l10n.spent,
             value:
-                '${settings.format(totals.spentLocal)} ${trip.localCurrency}',
+                '${tripMoney(settings, totals.spentLocal)} ${trip.localCurrency}',
             color: p.primary,
             note: trip.localCurrency == trip.homeCurrency
                 ? null
@@ -183,7 +183,7 @@ class _SummaryCard extends StatelessWidget {
           TripAmountBlock(
             label: l10n.remaining,
             value:
-                '${settings.format(totals.remaining)} ${totals.budgetCode}',
+                '${tripMoney(settings, totals.remaining)} ${totals.budgetCode}',
             color: totals.remaining >= 0 ? p.up : p.down,
             note: totals.budgetCode == trip.homeCurrency
                 ? null
@@ -416,7 +416,7 @@ class _CategoryPie extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Text(
-                settings.format(total),
+                tripMoney(settings, total),
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w800,
@@ -530,7 +530,7 @@ class _CategoryRow extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      '${settings.format(entry.value)} ${trip.localCurrency}',
+                      '${tripMoney(settings, entry.value)} ${trip.localCurrency}',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
@@ -663,7 +663,7 @@ class _DayBlock extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: <Widget>[
                   Text(
-                    '${settings.format(total)} ${trip.localCurrency}',
+                    '${tripMoney(settings, total)} ${trip.localCurrency}',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w800,

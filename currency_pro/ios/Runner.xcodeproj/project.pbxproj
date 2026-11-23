@@ -213,7 +213,13 @@
 						CreatedOnToolsVersion = 7.3.1;
 						LastSwiftMigration = 1100;
 						SystemCapabilities = {
+							com.apple.BackgroundModes = {
+								enabled = 1;
+							};
 							com.apple.InAppPurchase = {
+								enabled = 1;
+							};
+							com.apple.Push = {
 								enabled = 1;
 							};
 						};
@@ -435,8 +441,8 @@
 				INFOPLIST_KEY_CFBundleIconName = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
-				CURRENT_PROJECT_VERSION = 198;
-				MARKETING_VERSION = 1.6.28;
+				CURRENT_PROJECT_VERSION = 200;
+				MARKETING_VERSION = 1.6.30;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -620,8 +626,8 @@
 				INFOPLIST_KEY_CFBundleIconName = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
-				CURRENT_PROJECT_VERSION = 198;
-				MARKETING_VERSION = 1.6.28;
+				CURRENT_PROJECT_VERSION = 200;
+				MARKETING_VERSION = 1.6.30;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -646,8 +652,8 @@
 				INFOPLIST_KEY_CFBundleIconName = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
-				CURRENT_PROJECT_VERSION = 198;
-				MARKETING_VERSION = 1.6.28;
+				CURRENT_PROJECT_VERSION = 200;
+				MARKETING_VERSION = 1.6.30;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (

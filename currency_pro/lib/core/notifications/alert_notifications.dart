@@ -4,6 +4,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import '../../core/utils/formatting.dart';
 import '../../data/models/rate_alert.dart';
 import 'notification_permission.dart';
+import 'push_service.dart';
 
 /// System notifications for rate alerts.
 ///
@@ -14,6 +15,13 @@ class AlertNotifications {
   AlertNotifications._();
 
   static const String channelId = 'rate_alerts';
+
+  /// Channel for Firebase push messages (news, offers, rate updates). Also
+  /// set as FCM's default channel in AndroidManifest.xml.
+  static const String pushChannelId = 'general';
+  static const String pushChannelName = 'News and updates';
+  static const String pushChannelDescription =
+      'Announcements and currency updates from CurrencyPro';
   static const String channelName = 'Rate alerts';
   static const String channelDescription =
       'Fires when a watched currency pair hits your target';
@@ -48,19 +56,35 @@ class AlertNotifications {
         showBadge: true,
       ),
     );
-    await androidPlugin?.requestNotificationsPermission();
+    await androidPlugin?.createNotificationChannel(
+      const AndroidNotificationChannel(
+        pushChannelId,
+        pushChannelName,
+        description: pushChannelDescription,
+        importance: Importance.high,
+      ),
+    );
+    // Do NOT ask for permission here. initialize() runs at launch, and an
+    // OS prompt at launch (a) made the onboarding "Allow" button pointless,
+    // (b) was never tracked, and (c) on iOS competed with the App Tracking
+    // prompt, which then got swallowed and delayed AdMob / App Open.
+    // Permission is asked only via NotificationPermission.request().
     _ready = true;
   }
 
   static Future<void> _bind(String icon) async {
     _androidIcon = icon;
     await _plugin.initialize(
+      onDidReceiveNotificationResponse: (NotificationResponse response) {
+        // Tapped a push that was shown while the app was open (Android).
+        PushService.instance.openRoute(response.payload);
+      },
       InitializationSettings(
         android: AndroidInitializationSettings(icon),
         iOS: const DarwinInitializationSettings(
-          requestAlertPermission: true,
-          requestBadgePermission: true,
-          requestSoundPermission: true,
+          requestAlertPermission: false,
+          requestBadgePermission: false,
+          requestSoundPermission: false,
         ),
       ),
     );
@@ -116,9 +140,47 @@ class AlertNotifications {
     }
   }
 
+  /// Shows a Firebase push that arrived while the app was open (Android
+  /// does not display those by itself). [route] opens when tapped.
+  static Future<void> showPush({
+    required int id,
+    required String title,
+    required String body,
+    String? route,
+  }) async {
+    if (kIsWeb) return;
+    try {
+      await initialize();
+      await _plugin.show(
+        id & 0x7fffffff,
+        title,
+        body,
+        NotificationDetails(
+          android: AndroidNotificationDetails(
+            pushChannelId,
+            pushChannelName,
+            channelDescription: pushChannelDescription,
+            importance: Importance.high,
+            priority: Priority.high,
+            icon: _androidIcon,
+          ),
+          iOS: const DarwinNotificationDetails(
+            presentAlert: true,
+            presentSound: true,
+            presentBadge: true,
+          ),
+        ),
+        payload: route,
+      );
+    } catch (e) {
+      debugPrint('[Push] local display failed: $e');
+    }
+  }
+
   /// Ask the OS for permission and report whether we can post alerts.
   static Future<bool> ensurePermission() async {
-    final bool granted = await NotificationPermission.request();
+    final bool granted =
+        await NotificationPermission.request(source: 'rate_alert');
     try {
       await initialize();
     } catch (_) {}

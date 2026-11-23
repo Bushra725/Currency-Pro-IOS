@@ -127,7 +127,12 @@ class _FakeHistory extends HistoryApi {
   final List<int> requestedDays = <int>[];
 
   @override
-  Future<HistorySeries> series(String from, String to, int days) async {
+  Future<HistorySeries> series(
+    String from,
+    String to,
+    int days, {
+    double? liveRate,
+  }) async {
     requestedDays.add(days);
     final List<RatePoint> all =
         pointsByPair['$from>$to'] ?? const <RatePoint>[];

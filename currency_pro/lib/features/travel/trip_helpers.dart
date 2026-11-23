@@ -120,6 +120,10 @@ String expenseTitle(L10n l10n, ExpenseDraft draft) {
   return text;
 }
 
+/// Trip budgets and expenses are money, not FX quotes — always two decimals.
+String tripMoney(SettingsProvider settings, double amount) =>
+    settings.format(amount, decimals: 2);
+
 String? homeNote(
   L10n l10n,
   SettingsProvider settings,
@@ -127,7 +131,7 @@ String? homeNote(
   String code,
 ) {
   if (amount == null) return null;
-  return l10n.homeEquivalent(settings.format(amount), code);
+  return l10n.homeEquivalent(tripMoney(settings, amount), code);
 }
 
 String? homeAmount(
@@ -141,7 +145,7 @@ String? homeAmount(
   if (from == home) return null;
   final double? converted = rates.convert(amount, from, home);
   if (converted == null) return null;
-  return l10n.approxAmount(settings.format(converted), home);
+  return l10n.approxAmount(tripMoney(settings, converted), home);
 }
 
 Future<ExpenseDraft?> showExpenseSheet(

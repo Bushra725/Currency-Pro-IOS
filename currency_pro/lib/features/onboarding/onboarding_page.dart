@@ -35,6 +35,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
   void initState() {
     super.initState();
     ScreenTracker.setManual('onboarding_1');
+    // First intro screen: intro_screen_view + onboarding_step_view(step 1).
+    AppAnalytics.onboardingStep(1);
   }
 
   @override
@@ -49,7 +51,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
     final SettingsProvider settings = context.read<SettingsProvider>();
     bool allowed = false;
     if (requestPermission) {
-      allowed = await NotificationPermission.request();
+      allowed = await NotificationPermission.request(source: 'onboarding');
+    } else {
+      NotificationPermission.declinedInApp(source: 'onboarding');
     }
     await settings.setNotificationsEnabled(allowed);
     await settings.completeOnboarding();
@@ -96,6 +100,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
               showSkip: !isNotify,
               onSkip: () {
                 AppAnalytics.tap('onboarding_skip');
+                AppAnalytics.onboardingSkip(_index + 1);
                 _skipToEnd();
               },
               skipLabel: l10n.skip,
@@ -106,6 +111,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 onPageChanged: (int i) {
                   setState(() => _index = i);
                   ScreenTracker.setManual('onboarding_${i + 1}');
+                  AppAnalytics.onboardingStep(i + 1);
                 },
                 children: <Widget>[
                   _Slide(

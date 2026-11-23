@@ -41,6 +41,56 @@ class AppAnalytics {
   static const String purchaseStartedEvent = 'purchase_started';
   static const String purchaseFailedEvent = 'purchase_failed';
 
+  // -- Feature-open events --------------------------------------------------
+  // One dedicated event per screen so each shows up by name in Firebase →
+  // Analytics → Events without registering a custom dimension first.
+  // Keys are ScreenTracker / Routes.analyticsName() screen names.
+  static const Map<String, String> screenOpenEvents = <String, String>{
+    'converter': 'real_time_currency_open',
+    'multi_currency': 'multi_currency_open',
+    'trend_chart': 'trend_chart_open',
+    'metals': 'dollar_bitcoin_rates_open',
+    'rate_list': 'exchange_rate_list_open',
+    'simulation': 'simulation_open',
+    'rate_adjustment': 'rate_adjustment_open',
+    'currency_profile': 'currency_profile_open',
+    'rate_alerts': 'rate_alert_open',
+    'travel_budget': 'travel_budget_open',
+    'trip_detail': 'trip_detail_open',
+    'calculators': 'calculator_hub_open',
+    'converters': 'unit_converter_open',
+    'tip_calculator': 'tip_calculator_open',
+    'world_clock': 'world_clock_open',
+    'scientific': 'scientific_calculator_open',
+    'age': 'age_calculator_open',
+    'date_diff': 'date_difference_open',
+    'discount': 'discount_calculator_open',
+    'bmi': 'bmi_calculator_open',
+    'loan': 'loan_calculator_open',
+    'percentage': 'percentage_calculator_open',
+    'height': 'height_converter_open',
+    'number_base': 'number_base_open',
+    'premium': 'premium_open',
+    'settings': 'settings_open',
+    'theme': 'theme_screen_open',
+    'language': 'language_screen_open',
+    'about': 'about_open',
+    'drawer': 'menu_open',
+    'splash': 'splash_view',
+  };
+
+  static const String introScreenView = 'intro_screen_view';
+  static const String onboardingStepView = 'onboarding_step_view';
+  static const String onboardingSkipped = 'onboarding_skipped';
+  static const String notificationPermission = 'notification_permission';
+  static const String notificationAllowed = 'notification_allowed';
+  static const String notificationDenied = 'notification_denied';
+  static const String rateChartClick = 'rate_chart_click';
+  static const String unitCategoryOpen = 'unit_category_open';
+  static const String pushReceived = 'push_received';
+  static const String pushOpened = 'push_opened';
+  static const String pushTokenRegistered = 'push_token_registered';
+
   static FirebaseAnalytics? _analytics;
   static FirebaseCrashlytics? _crashlytics;
   static FirebaseAnalyticsObserver? navigatorObserver;
@@ -104,7 +154,84 @@ class AppAnalytics {
   /// Logs a `user_tap` event: which [button] was pressed and on which
   /// screen. [button] is a fixed English snake_case id, never a translated
   /// label, so reports read the same in every language.
+  static String? _lastTapButton;
+  static DateTime? _lastTapAt;
+
+  /// The button pressed in the last 2 seconds, used as the `source` of the
+  /// screen that opens next (drawer item, home quick action, menu...).
+  static String recentTapSource() {
+    final DateTime? at = _lastTapAt;
+    if (at == null ||
+        DateTime.now().difference(at) > const Duration(seconds: 2)) {
+      return 'navigation';
+    }
+    return _lastTapButton ?? 'navigation';
+  }
+
+  /// Logs the dedicated `<feature>_open` event for [screen] (see
+  /// [screenOpenEvents]). Unit converter categories (`unit_length`, ...)
+  /// log `unit_category_open` with the category.
+  static void featureOpened(String screen, {required String from}) {
+    final Map<String, Object> params = <String, Object>{
+      'from_screen': from,
+      'source': recentTapSource(),
+    };
+    final String? event = screenOpenEvents[screen];
+    if (event != null) {
+      log(event, params);
+      return;
+    }
+    if (screen.startsWith('unit_') && screen.length > 5) {
+      log(unitCategoryOpen, <String, Object>{
+        ...params,
+        'category': screen.substring(5),
+      });
+    }
+  }
+
+  /// First intro (onboarding) page is on screen.
+  static void introShown() => log(introScreenView);
+
+  static void onboardingStep(int step) {
+    log(onboardingStepView, <String, Object>{'step': step});
+    if (step == 1) introShown();
+  }
+
+  static void onboardingSkip(int fromStep) {
+    log(onboardingSkipped, <String, Object>{'from_step': fromStep});
+  }
+
+  /// Result of the OS notification prompt. [status] is `granted`,
+  /// `denied` or `permanently_denied`; [source] is where it was asked
+  /// (`onboarding`, `settings`, `rate_alert`).
+  static void notificationResult({
+    required String status,
+    required String source,
+  }) {
+    final Map<String, Object> params = <String, Object>{
+      'status': status,
+      'source': source,
+    };
+    log(notificationPermission, params);
+    log(status == 'granted' ? notificationAllowed : notificationDenied, params);
+    _userProperty('notifications', status == 'granted' ? 'on' : 'off');
+  }
+
+  /// "Exchange chart" quick action on the Real-Time Currency screen.
+  static void rateChartClicked({required String from, required String to}) {
+    log(rateChartClick, <String, Object>{
+      'from_currency': from,
+      'to_currency': to,
+    });
+  }
+
+  static void push(String event, Map<String, Object> params) {
+    log(event, params);
+  }
+
   static void tap(String button, [Map<String, Object>? extra]) {
+    _lastTapButton = button;
+    _lastTapAt = DateTime.now();
     log(userTap, <String, Object>{
       'button': button,
       'screen': currentScreen,
@@ -351,10 +478,17 @@ class AppAnalytics {
     log(calculatorUsed, <String, Object>{'calculator': name});
   }
 
-  static void simulation({required String from, required String to}) {
+  static void simulation({
+    required String from,
+    required String to,
+    int? rangeDays,
+    bool? success,
+  }) {
     log(simulationRun, <String, Object>{
       'from_currency': from,
       'to_currency': to,
+      if (rangeDays != null) 'range_days': rangeDays,
+      if (success != null) 'success': success ? 'yes' : 'no',
     });
   }
 
@@ -414,7 +548,13 @@ class AppAnalytics {
     }
   }
 
+  /// Tests listen here to check which events fire (Firebase is not
+  /// available in `flutter test`).
+  @visibleForTesting
+  static void Function(String name, Map<String, Object>? parameters)? onLog;
+
   static void log(String name, [Map<String, Object>? parameters]) {
+    onLog?.call(name, parameters);
     if (!_supported) return;
     final FirebaseAnalytics? analytics = _analytics;
     if (analytics == null) return;

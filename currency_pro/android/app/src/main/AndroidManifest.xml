@@ -52,6 +52,14 @@
         <meta-data
             android:name="com.theoccess.currencypro.NOTIFICATION_ICON"
             android:resource="@drawable/ic_stat_notify" />
+        <!-- Firebase Cloud Messaging: background pushes use this small icon
+             and the "general" channel (created in AlertNotifications). -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_notify" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="general" />
         <!-- AdMob pulls WorkManager; its auto-init crashes on some Android 15/16
              devices. Banner ads do not need it. -->
         <provider

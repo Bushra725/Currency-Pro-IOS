@@ -213,7 +213,7 @@ class _NewTripSheetState extends State<_NewTripSheet> {
     final String? homeLine = _home == _local
         ? null
         : l10n.homeEquivalent(
-            converted == null ? '—' : settings.format(converted),
+            converted == null ? '—' : tripMoney(settings, converted),
             _home,
           );
 
@@ -364,14 +364,14 @@ class _TripCard extends StatelessWidget {
             trip.localCurrency == trip.homeCurrency
         ? null
         : l10n.approxAmount(
-            settings.format(totals.spentHome!),
+            tripMoney(settings, totals.spentHome!),
             trip.homeCurrency,
           );
     final String? leftApprox = totals.remainingHome == null ||
             totals.budgetCode == trip.homeCurrency
         ? null
         : l10n.approxAmount(
-            settings.format(totals.remainingHome!),
+            tripMoney(settings, totals.remainingHome!),
             trip.homeCurrency,
           );
 
@@ -459,7 +459,7 @@ class _TripCard extends StatelessWidget {
                   child: _stat(
                     p,
                     l10n.budgetLabel,
-                    '${settings.format(totals.budgetLocal)} ${totals.budgetCode}',
+                    '${tripMoney(settings, totals.budgetLocal)} ${totals.budgetCode}',
                     p.textPrimary,
                   ),
                 ),
@@ -467,7 +467,7 @@ class _TripCard extends StatelessWidget {
                   child: _stat(
                     p,
                     l10n.spent,
-                    '${settings.format(totals.spentLocal)} ${trip.localCurrency}',
+                    '${tripMoney(settings, totals.spentLocal)} ${trip.localCurrency}',
                     p.primary,
                     approx: spentApprox,
                   ),
@@ -476,7 +476,7 @@ class _TripCard extends StatelessWidget {
                   child: _stat(
                     p,
                     l10n.amountLeft,
-                    '${settings.format(totals.remaining)} ${totals.budgetCode}',
+                    '${tripMoney(settings, totals.remaining)} ${totals.budgetCode}',
                     totals.remaining >= 0 ? p.up : p.down,
                     approx: leftApprox,
                   ),

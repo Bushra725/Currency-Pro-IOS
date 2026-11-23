@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -31,9 +33,26 @@ class _PaywallPageState extends State<PaywallPage> {
     AppAnalytics.paywallShown();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      context.read<PremiumController>().reloadCatalog();
+      unawaited(_loadCatalogWithRetry());
     });
   }
+
+  /// Google Play's billing connection is often not ready the first time
+  /// (cold start, Play Store updating itself). Retry a few times before the
+  /// screen settles on "not available".
+  Future<void> _loadCatalogWithRetry() async {
+    final PremiumController premium = context.read<PremiumController>();
+    for (int attempt = 0; attempt < 4; attempt++) {
+      if (!mounted) return;
+      await premium.reloadCatalog();
+      if (premium.catalogFromStore) return;
+      await Future<void>.delayed(Duration(seconds: 2 + attempt * 2));
+    }
+  }
+
+  /// Debug, TestFlight and App Store sandbox builds. Testers see setup
+  /// hints ("license tester", "sandbox account"); real users never do.
+  bool get _tester => !kReleaseMode || StoreEnvironment.isTester;
 
   @override
   Widget build(BuildContext context) {
@@ -293,9 +312,16 @@ class _PaywallPageState extends State<PaywallPage> {
   String _storeHint(L10n l10n, PremiumController premium) {
     final bool android =
         Theme.of(context).platform == TargetPlatform.android;
-    if (!android) return l10n.premiumSandbox;
-    if (premium.catalogFromStore) return l10n.premiumPlayBilling;
-    return l10n.premiumSandbox;
+    if (android) {
+      if (premium.catalogFromStore) return l10n.premiumPlayBilling;
+      // Before: real users saw "add this Gmail as a license tester /
+      // install from Internal testing" whenever Play had not answered yet.
+      return _tester ? l10n.premiumSandbox : l10n.premiumLoadingStore;
+    }
+    if (_tester) return l10n.premiumSandbox;
+    return premium.catalogFromStore
+        ? l10n.premiumAppStoreBilling
+        : l10n.premiumLoadingStore;
   }
 
   String _planLabel(L10n l10n, String? productId) {
@@ -314,7 +340,7 @@ class _PaywallPageState extends State<PaywallPage> {
       case PremiumNotice.failed:
         return l10n.premiumFailed;
       case PremiumNotice.storeUnavailable:
-        return l10n.premiumStoreUnavailable;
+        return l10n.storeUnavailableFor(tester: _tester);
       case PremiumNotice.productNotFound:
         return l10n.premiumProductNotFound;
       case PremiumNotice.cancelPreviousInStore:

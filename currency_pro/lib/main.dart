@@ -12,6 +12,7 @@ import 'core/analytics/adjust_analytics.dart';
 import 'core/analytics/app_analytics.dart';
 import 'core/remote/remote_config_service.dart';
 import 'core/notifications/alert_notifications.dart';
+import 'core/notifications/push_service.dart';
 import 'core/utils/haptics.dart';
 import 'data/repositories/rates_repository.dart';
 import 'data/services/prefs_service.dart';
@@ -66,6 +67,16 @@ Future<void> main() async {
     await AlertNotifications.initialize();
   } catch (e) {
     debugPrint('Notifications init failed: $e');
+  }
+  // Firebase Cloud Messaging. Registers the background handler before
+  // runApp; asks for no permission (onboarding / settings do that).
+  // Remote Config `push_enabled` = false turns registration off.
+  if (remoteConfig.pushEnabled) {
+    unawaited(
+      PushService.instance.start(
+        languageCode: prefs.getString(PrefsService.kLocaleCode) ?? 'system',
+      ),
+    );
   }
 
   WidgetsBinding.instance.addPostFrameCallback((_) {

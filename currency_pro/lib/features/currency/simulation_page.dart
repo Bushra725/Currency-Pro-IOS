@@ -77,7 +77,12 @@ class _SimulationPageState extends State<SimulationPage> {
         result = await _api.series(from, to, days);
       }
       if (!mounted || id != _loadId) return;
-      AppAnalytics.simulation(from: from, to: to);
+      AppAnalytics.simulation(
+        from: from,
+        to: to,
+        rangeDays: days,
+        success: result.points.length >= 2,
+      );
       final RatesProvider rates = context.read<RatesProvider>();
       final bool online = rates.hasData && !rates.isOffline;
       setState(() {

@@ -14,6 +14,7 @@ import 'core/app_config.dart';
 import 'core/remote/remote_config_service.dart';
 import 'core/remote/remote_gate.dart';
 import 'core/l10n/l10n.dart';
+import 'core/notifications/push_service.dart';
 import 'core/notifications/alert_notifications.dart';
 import 'core/theme/app_palette.dart';
 import 'core/theme/app_theme.dart';
@@ -124,9 +125,11 @@ class _CurrencyProAppState extends State<CurrencyProApp>
       ads.markBackgrounded();
     }
     if (state == AppLifecycleState.resumed) {
-      if (!_showSplash && context.read<SettingsProvider>().onboardingDone) {
-        unawaited(ads.showAppOpenIfEligible());
-      }
+      // Resume App Open ads are NOT triggered from here any more. Flutter
+      // reports "resumed" after our own interstitials, permission dialogs,
+      // the Play purchase sheet, etc., which showed App Open right after
+      // another ad. Android uses AppStateEventNotifier (real background
+      // only); iOS decides in NativeAppOpenAd.handleBecomeActive.
       unawaited(_onResumed());
     }
   }
@@ -170,6 +173,8 @@ class _CurrencyProAppState extends State<CurrencyProApp>
         title: AppConfig.appName,
         debugShowCheckedModeBanner: false,
         scaffoldMessengerKey: scaffoldMessengerKey,
+        // Lets a tapped push notification open its `route`.
+        navigatorKey: PushService.instance.navigatorKey,
         theme: AppTheme.build(palette),
         // Always explicit. Leaving this null for "System default" let
         // WidgetsApp fall back to the locale it had cached at startup, which
@@ -282,6 +287,7 @@ class _CurrencyProAppState extends State<CurrencyProApp>
                                     .read<SettingsProvider>()
                                     .onboardingDone) {
                                   ScreenTracker.launchFinished();
+                                  PushService.instance.flushPendingRoute();
                                 }
                                 WidgetsBinding.instance
                                     .addPostFrameCallback((_) {
@@ -297,6 +303,7 @@ class _CurrencyProAppState extends State<CurrencyProApp>
                           : OnboardingPage(
                               onFinished: () {
                                 ScreenTracker.launchFinished();
+                                PushService.instance.flushPendingRoute();
                                 if (mounted) setState(() {});
                               },
                             ),

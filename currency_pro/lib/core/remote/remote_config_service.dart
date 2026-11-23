@@ -18,6 +18,18 @@ class RemoteConfigService extends ChangeNotifier {
   static const String interstitialMinIntervalSecKey =
       'interstitial_min_interval_sec';
   static const String interstitialFrequencyKey = 'interstitial_frequency';
+  // Cooldowns (seconds) and ad pacing. Same keys drive Android (Dart) and
+  // iOS (native App Open presenter, synced over the ads channel).
+  static const String appOpenMinIntervalSecKey = 'app_open_min_interval_sec';
+  static const String appOpenMinBackgroundSecKey =
+      'app_open_min_background_sec';
+  static const String appOpenResumeEnabledKey = 'app_open_resume_enabled';
+  static const String interstitialEveryNScreensKey =
+      'interstitial_every_n_screens';
+  static const String interstitialAfterAppOpenSecKey =
+      'interstitial_after_app_open_sec';
+  static const String rewardedAdFreeMinutesKey = 'rewarded_ad_free_minutes';
+  static const String pushEnabledKey = 'push_enabled';
   static const String forceUpdateVersionKey = 'force_update_version';
   static const String ratesRefreshMinutesKey = 'rates_refresh_minutes';
   static const String maintenanceModeKey = 'maintenance_mode';
@@ -32,6 +44,13 @@ class RemoteConfigService extends ChangeNotifier {
     rewardedAdsEnabledKey: true,
     interstitialMinIntervalSecKey: 30,
     interstitialFrequencyKey: 3,
+    appOpenMinIntervalSecKey: 60,
+    appOpenMinBackgroundSecKey: 4,
+    appOpenResumeEnabledKey: true,
+    interstitialEveryNScreensKey: 1,
+    interstitialAfterAppOpenSecKey: 15,
+    rewardedAdFreeMinutesKey: 60,
+    pushEnabledKey: true,
     forceUpdateVersionKey: 1,
     ratesRefreshMinutesKey: 5,
     maintenanceModeKey: false,
@@ -46,6 +65,13 @@ class RemoteConfigService extends ChangeNotifier {
   bool rewardedAdsEnabled = true;
   int interstitialMinIntervalSec = 30;
   int interstitialFrequency = 3;
+  int appOpenMinIntervalSec = 60;
+  int appOpenMinBackgroundSec = 4;
+  bool appOpenResumeEnabled = true;
+  int interstitialEveryNScreens = 1;
+  int interstitialAfterAppOpenSec = 15;
+  int rewardedAdFreeMinutes = 60;
+  bool pushEnabled = true;
   int forceUpdateVersion = 1;
   int ratesRefreshMinutes = 5;
   bool maintenanceMode = false;
@@ -60,8 +86,33 @@ class RemoteConfigService extends ChangeNotifier {
         minutes: ratesRefreshMinutes.clamp(1, 1440),
       );
 
+  /// Cooldown between two interstitials (min 30 s, AdMob guidance).
   Duration get interstitialGap => Duration(
         seconds: interstitialMinIntervalSec.clamp(30, 3600),
+      );
+
+  /// Cooldown between two App Open ads.
+  Duration get appOpenGap => Duration(
+        seconds: appOpenMinIntervalSec.clamp(0, 86400),
+      );
+
+  /// How long the app must have been in the background before returning
+  /// shows an App Open ad. Stops ads after a quick app switch.
+  Duration get appOpenMinBackground => Duration(
+        seconds: appOpenMinBackgroundSec.clamp(0, 3600),
+      );
+
+  /// No interstitial this soon after an App Open ad (and the reverse).
+  Duration get gapAfterAppOpen => Duration(
+        seconds: interstitialAfterAppOpenSec.clamp(0, 3600),
+      );
+
+  /// Show an interstitial on every Nth eligible screen change.
+  int get interstitialEvery => interstitialEveryNScreens.clamp(1, 50);
+
+  /// Ad-free time after watching a rewarded video.
+  Duration get rewardedAdFree => Duration(
+        minutes: rewardedAdFreeMinutes.clamp(1, 1440),
       );
 
   static bool isForceUpdateRequired(int buildNumber, int minimum) =>
@@ -108,11 +159,27 @@ class RemoteConfigService extends ChangeNotifier {
     rewardedAdsEnabled = _remoteBool(rc, rewardedAdsEnabledKey, true);
     interstitialMinIntervalSec = rc.getInt(interstitialMinIntervalSecKey);
     interstitialFrequency = rc.getInt(interstitialFrequencyKey);
+    appOpenMinIntervalSec = _remoteInt(rc, appOpenMinIntervalSecKey, 60);
+    appOpenMinBackgroundSec = _remoteInt(rc, appOpenMinBackgroundSecKey, 4);
+    appOpenResumeEnabled = _remoteBool(rc, appOpenResumeEnabledKey, true);
+    interstitialEveryNScreens = _remoteInt(rc, interstitialEveryNScreensKey, 1);
+    interstitialAfterAppOpenSec =
+        _remoteInt(rc, interstitialAfterAppOpenSecKey, 15);
+    rewardedAdFreeMinutes = _remoteInt(rc, rewardedAdFreeMinutesKey, 60);
+    pushEnabled = _remoteBool(rc, pushEnabledKey, true);
     forceUpdateVersion = rc.getInt(forceUpdateVersionKey);
     ratesRefreshMinutes = rc.getInt(ratesRefreshMinutesKey);
     maintenanceMode = rc.getBool(maintenanceModeKey);
     final String message = rc.getString(maintenanceMessageKey);
     if (message.trim().isNotEmpty) maintenanceMessage = message;
+  }
+
+  /// Same as [_remoteBool] for numbers: a key that is missing in the console
+  /// keeps the in-app default instead of becoming 0.
+  static int _remoteInt(FirebaseRemoteConfig rc, String key, int fallback) {
+    final RemoteConfigValue value = rc.getValue(key);
+    if (value.source != ValueSource.valueRemote) return fallback;
+    return value.asInt();
   }
 
   /// Missing Remote Config keys must stay on the in-app default. `getBool`

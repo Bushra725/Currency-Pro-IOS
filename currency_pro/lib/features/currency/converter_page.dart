@@ -280,6 +280,10 @@ class _ConverterPageState extends State<ConverterPage> {
                 color: const Color(0xFF9B51E0),
                 onTap: () {
                   AppAnalytics.tap('quick_chart');
+                  AppAnalytics.rateChartClicked(
+                    from: settings.fromCode,
+                    to: settings.toCode,
+                  );
                   Navigator.of(context).pushNamed(Routes.charts);
                 },
               ),

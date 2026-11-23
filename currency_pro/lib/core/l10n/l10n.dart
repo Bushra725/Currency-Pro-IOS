@@ -361,6 +361,17 @@ class L10n {
   String get premiumNothing => t('premiumNothing');
   String get premiumFailed => t('premiumFailed');
   String get premiumProductNotFound => t('premiumProductNotFound');
+  String get premiumLoadingStore => t('premiumLoadingStore');
+  String get premiumAppStoreBilling => t('premiumAppStoreBilling');
+
+  /// Shown to real store users when billing can't connect. Testers (debug,
+  /// TestFlight / sandbox) get the detailed setup hint instead.
+  String storeUnavailableFor({required bool tester}) {
+    if (tester) return premiumStoreUnavailable;
+    return _android
+        ? t('premiumPlayUnavailableUser')
+        : t('premiumAppStoreUnavailableUser');
+  }
   String get premiumStoreUnavailable => _android
       ? t('premiumStoreUnavailableAndroid')
       : t('premiumStoreUnavailable');
@@ -784,6 +795,14 @@ const Map<String, String> _en = <String, String>{
       'The purchase could not be completed. Check the store account and try again.',
   'premiumStoreUnavailable':
       'The store is not ready yet. Sign in with a sandbox account and try again.',
+  'premiumLoadingStore':
+      "Connecting to the store to load prices…",
+  'premiumAppStoreBilling':
+      "Billed through the App Store. Cancel anytime in your Apple ID settings.",
+  'premiumPlayUnavailableUser':
+      "Google Play isn't available right now. Make sure you're signed in to the Play Store and connected to the internet, then try again.",
+  'premiumAppStoreUnavailableUser':
+      "The App Store isn't available right now. Check your internet connection and Apple ID, then try again.",
   'premiumProductNotFound':
       "This plan isn't available in the store yet. Make sure the product is Active in Google Play Console / App Store Connect, then try again in a few hours.",
   'resetAll': 'Reset all settings',
@@ -1262,6 +1281,14 @@ const Map<String, String> _es = <String, String>{
       'No se pudo completar la compra. Revisa la cuenta de la tienda e inténtalo de nuevo.',
   'premiumStoreUnavailable':
       'La tienda aún no está lista. Entra con una cuenta sandbox e inténtalo de nuevo.',
+  'premiumLoadingStore':
+      "Connecting to the store to load prices…",
+  'premiumAppStoreBilling':
+      "Billed through the App Store. Cancel anytime in your Apple ID settings.",
+  'premiumPlayUnavailableUser':
+      "Google Play isn't available right now. Make sure you're signed in to the Play Store and connected to the internet, then try again.",
+  'premiumAppStoreUnavailableUser':
+      "The App Store isn't available right now. Check your internet connection and Apple ID, then try again.",
   'premiumProductNotFound':
       "This plan isn't available in the store yet. Make sure the product is Active in Google Play Console / App Store Connect, then try again in a few hours.",
   'notNow': 'AHORA NO',
@@ -1788,6 +1815,14 @@ const Map<String, String> _fr = <String, String>{
       'L\'achat n\'a pas abouti. Vérifiez le compte de la boutique et réessayez.',
   'premiumStoreUnavailable':
       'La boutique n\'est pas prête. Connectez-vous avec un compte sandbox et réessayez.',
+  'premiumLoadingStore':
+      "Connecting to the store to load prices…",
+  'premiumAppStoreBilling':
+      "Billed through the App Store. Cancel anytime in your Apple ID settings.",
+  'premiumPlayUnavailableUser':
+      "Google Play isn't available right now. Make sure you're signed in to the Play Store and connected to the internet, then try again.",
+  'premiumAppStoreUnavailableUser':
+      "The App Store isn't available right now. Check your internet connection and Apple ID, then try again.",
   'premiumProductNotFound':
       "This plan isn't available in the store yet. Make sure the product is Active in Google Play Console / App Store Connect, then try again in a few hours.",
   'notNow': 'PAS MAINTENANT',
@@ -2314,6 +2349,14 @@ const Map<String, String> _de = <String, String>{
       'Der Kauf ist fehlgeschlagen. Prüfe das Shop-Konto und versuche es erneut.',
   'premiumStoreUnavailable':
       'Der Shop ist noch nicht bereit. Melde dich mit einem Sandbox-Konto an und versuche es erneut.',
+  'premiumLoadingStore':
+      "Connecting to the store to load prices…",
+  'premiumAppStoreBilling':
+      "Billed through the App Store. Cancel anytime in your Apple ID settings.",
+  'premiumPlayUnavailableUser':
+      "Google Play isn't available right now. Make sure you're signed in to the Play Store and connected to the internet, then try again.",
+  'premiumAppStoreUnavailableUser':
+      "The App Store isn't available right now. Check your internet connection and Apple ID, then try again.",
   'premiumProductNotFound':
       "This plan isn't available in the store yet. Make sure the product is Active in Google Play Console / App Store Connect, then try again in a few hours.",
   'notNow': 'NICHT JETZT',
@@ -2839,6 +2882,14 @@ const Map<String, String> _ar = <String, String>{
       'تعذر إتمام الشراء. تحقق من حساب المتجر وحاول مرة أخرى.',
   'premiumStoreUnavailable':
       'المتجر غير جاهز بعد. سجّل الدخول بحساب sandbox وحاول مرة أخرى.',
+  'premiumLoadingStore':
+      "Connecting to the store to load prices…",
+  'premiumAppStoreBilling':
+      "Billed through the App Store. Cancel anytime in your Apple ID settings.",
+  'premiumPlayUnavailableUser':
+      "Google Play isn't available right now. Make sure you're signed in to the Play Store and connected to the internet, then try again.",
+  'premiumAppStoreUnavailableUser':
+      "The App Store isn't available right now. Check your internet connection and Apple ID, then try again.",
   'premiumProductNotFound':
       "This plan isn't available in the store yet. Make sure the product is Active in Google Play Console / App Store Connect, then try again in a few hours.",
   'notNow': 'ليس الآن',
@@ -3363,6 +3414,14 @@ const Map<String, String> _ur = <String, String>{
       'خریداری مکمل نہیں ہو سکی۔ اسٹور اکاؤنٹ چیک کریں اور دوبارہ کوشش کریں۔',
   'premiumStoreUnavailable':
       'اسٹور ابھی تیار نہیں۔ سینڈ باکس اکاؤنٹ سے سائن ان کریں اور دوبارہ کوشش کریں۔',
+  'premiumLoadingStore':
+      "Connecting to the store to load prices…",
+  'premiumAppStoreBilling':
+      "Billed through the App Store. Cancel anytime in your Apple ID settings.",
+  'premiumPlayUnavailableUser':
+      "Google Play isn't available right now. Make sure you're signed in to the Play Store and connected to the internet, then try again.",
+  'premiumAppStoreUnavailableUser':
+      "The App Store isn't available right now. Check your internet connection and Apple ID, then try again.",
   'premiumProductNotFound':
       "This plan isn't available in the store yet. Make sure the product is Active in Google Play Console / App Store Connect, then try again in a few hours.",
   'notNow': 'ابھی نہیں',
@@ -3887,6 +3946,14 @@ const Map<String, String> _hi = <String, String>{
       'खरीदारी पूरी नहीं हो सकी। स्टोर खाता जाँचें और फिर कोशिश करें।',
   'premiumStoreUnavailable':
       'स्टोर अभी तैयार नहीं है। सैंडबॉक्स खाते से साइन इन करें और फिर कोशिश करें।',
+  'premiumLoadingStore':
+      "Connecting to the store to load prices…",
+  'premiumAppStoreBilling':
+      "Billed through the App Store. Cancel anytime in your Apple ID settings.",
+  'premiumPlayUnavailableUser':
+      "Google Play isn't available right now. Make sure you're signed in to the Play Store and connected to the internet, then try again.",
+  'premiumAppStoreUnavailableUser':
+      "The App Store isn't available right now. Check your internet connection and Apple ID, then try again.",
   'premiumProductNotFound':
       "This plan isn't available in the store yet. Make sure the product is Active in Google Play Console / App Store Connect, then try again in a few hours.",
   'notNow': 'अभी नहीं',
@@ -4409,6 +4476,14 @@ const Map<String, String> _zh = <String, String>{
   'premiumNothing': '此账号没有找到以往的购买',
   'premiumFailed': '购买未能完成。请检查商店账号后重试。',
   'premiumStoreUnavailable': '商店尚未就绪。请用沙盒账号登录后重试。',
+  'premiumLoadingStore':
+      "Connecting to the store to load prices…",
+  'premiumAppStoreBilling':
+      "Billed through the App Store. Cancel anytime in your Apple ID settings.",
+  'premiumPlayUnavailableUser':
+      "Google Play isn't available right now. Make sure you're signed in to the Play Store and connected to the internet, then try again.",
+  'premiumAppStoreUnavailableUser':
+      "The App Store isn't available right now. Check your internet connection and Apple ID, then try again.",
   'premiumProductNotFound':
       "This plan isn't available in the store yet. Make sure the product is Active in Google Play Console / App Store Connect, then try again in a few hours.",
   'notNow': '暂不',
@@ -4927,6 +5002,14 @@ const Map<String, String> _pt = <String, String>{
       'A compra não foi concluída. Verifique a conta da loja e tente novamente.',
   'premiumStoreUnavailable':
       'A loja ainda não está pronta. Entre com uma conta sandbox e tente novamente.',
+  'premiumLoadingStore':
+      "Connecting to the store to load prices…",
+  'premiumAppStoreBilling':
+      "Billed through the App Store. Cancel anytime in your Apple ID settings.",
+  'premiumPlayUnavailableUser':
+      "Google Play isn't available right now. Make sure you're signed in to the Play Store and connected to the internet, then try again.",
+  'premiumAppStoreUnavailableUser':
+      "The App Store isn't available right now. Check your internet connection and Apple ID, then try again.",
   'premiumProductNotFound':
       "This plan isn't available in the store yet. Make sure the product is Active in Google Play Console / App Store Connect, then try again in a few hours.",
   'notNow': 'AGORA NÃO',
@@ -5453,6 +5536,14 @@ const Map<String, String> _tr = <String, String>{
       'Satın alma tamamlanamadı. Mağaza hesabını kontrol edip yeniden deneyin.',
   'premiumStoreUnavailable':
       'Mağaza henüz hazır değil. Sandbox hesabıyla giriş yapıp yeniden deneyin.',
+  'premiumLoadingStore':
+      "Connecting to the store to load prices…",
+  'premiumAppStoreBilling':
+      "Billed through the App Store. Cancel anytime in your Apple ID settings.",
+  'premiumPlayUnavailableUser':
+      "Google Play isn't available right now. Make sure you're signed in to the Play Store and connected to the internet, then try again.",
+  'premiumAppStoreUnavailableUser':
+      "The App Store isn't available right now. Check your internet connection and Apple ID, then try again.",
   'premiumProductNotFound':
       "This plan isn't available in the store yet. Make sure the product is Active in Google Play Console / App Store Connect, then try again in a few hours.",
   'notNow': 'ŞİMDİ DEĞİL',
@@ -5977,6 +6068,14 @@ const Map<String, String> _id = <String, String>{
       'Pembelian tidak selesai. Periksa akun toko dan coba lagi.',
   'premiumStoreUnavailable':
       'Toko belum siap. Masuk dengan akun sandbox dan coba lagi.',
+  'premiumLoadingStore':
+      "Connecting to the store to load prices…",
+  'premiumAppStoreBilling':
+      "Billed through the App Store. Cancel anytime in your Apple ID settings.",
+  'premiumPlayUnavailableUser':
+      "Google Play isn't available right now. Make sure you're signed in to the Play Store and connected to the internet, then try again.",
+  'premiumAppStoreUnavailableUser':
+      "The App Store isn't available right now. Check your internet connection and Apple ID, then try again.",
   'premiumProductNotFound':
       "This plan isn't available in the store yet. Make sure the product is Active in Google Play Console / App Store Connect, then try again in a few hours.",
   'notNow': 'NANTI',
@@ -6502,6 +6601,14 @@ const Map<String, String> _it = <String, String>{
       'L\'acquisto non è riuscito. Controlla l\'account dello store e riprova.',
   'premiumStoreUnavailable':
       'Lo store non è ancora pronto. Accedi con un account sandbox e riprova.',
+  'premiumLoadingStore':
+      "Connecting to the store to load prices…",
+  'premiumAppStoreBilling':
+      "Billed through the App Store. Cancel anytime in your Apple ID settings.",
+  'premiumPlayUnavailableUser':
+      "Google Play isn't available right now. Make sure you're signed in to the Play Store and connected to the internet, then try again.",
+  'premiumAppStoreUnavailableUser':
+      "The App Store isn't available right now. Check your internet connection and Apple ID, then try again.",
   'premiumProductNotFound':
       "This plan isn't available in the store yet. Make sure the product is Active in Google Play Console / App Store Connect, then try again in a few hours.",
   'notNow': 'NON ORA',
@@ -7028,6 +7135,14 @@ const Map<String, String> _ru = <String, String>{
       'Покупка не завершилась. Проверьте аккаунт магазина и попробуйте снова.',
   'premiumStoreUnavailable':
       'Магазин ещё не готов. Войдите с аккаунтом песочницы и попробуйте снова.',
+  'premiumLoadingStore':
+      "Connecting to the store to load prices…",
+  'premiumAppStoreBilling':
+      "Billed through the App Store. Cancel anytime in your Apple ID settings.",
+  'premiumPlayUnavailableUser':
+      "Google Play isn't available right now. Make sure you're signed in to the Play Store and connected to the internet, then try again.",
+  'premiumAppStoreUnavailableUser':
+      "The App Store isn't available right now. Check your internet connection and Apple ID, then try again.",
   'premiumProductNotFound':
       "This plan isn't available in the store yet. Make sure the product is Active in Google Play Console / App Store Connect, then try again in a few hours.",
   'notNow': 'НЕ СЕЙЧАС',
@@ -7554,6 +7669,14 @@ const Map<String, String> _ja = <String, String>{
       '購入を完了できませんでした。ストアのアカウントを確認して、もう一度お試しください。',
   'premiumStoreUnavailable':
       'ストアの準備ができていません。サンドボックスアカウントでログインして、もう一度お試しください。',
+  'premiumLoadingStore':
+      "Connecting to the store to load prices…",
+  'premiumAppStoreBilling':
+      "Billed through the App Store. Cancel anytime in your Apple ID settings.",
+  'premiumPlayUnavailableUser':
+      "Google Play isn't available right now. Make sure you're signed in to the Play Store and connected to the internet, then try again.",
+  'premiumAppStoreUnavailableUser':
+      "The App Store isn't available right now. Check your internet connection and Apple ID, then try again.",
   'premiumProductNotFound':
       "This plan isn't available in the store yet. Make sure the product is Active in Google Play Console / App Store Connect, then try again in a few hours.",
   'notNow': '後で',

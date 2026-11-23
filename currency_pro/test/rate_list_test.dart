@@ -72,7 +72,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('0.90'), findsWidgets);
+    expect(find.text(Fmt.conversion(0.9)), findsWidgets);
 
     await tester.tap(find.byKey(const Key('rate-list-base')));
     await tester.pumpAndSettle();
@@ -90,7 +90,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('EUR'), findsWidgets);
-    expect(find.text(Fmt.amount(1 / 0.9)), findsOneWidget);
-    expect(find.text(Fmt.amount(0.8 / 0.9)), findsOneWidget);
+    expect(find.text(Fmt.conversion(1 / 0.9)), findsOneWidget);
+    expect(find.text(Fmt.conversion(0.8 / 0.9)), findsOneWidget);
   });
 }

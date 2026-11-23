@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../core/app_config.dart';
@@ -6,6 +8,7 @@ import '../core/theme/theme_catalog.dart';
 import '../core/utils/formatting.dart';
 import '../core/analytics/app_analytics.dart';
 import '../core/l10n/l10n.dart';
+import '../core/notifications/push_service.dart';
 import '../data/services/prefs_service.dart';
 
 /// Every user preference in one place, persisted to shared preferences.
@@ -157,6 +160,7 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
     await _prefs.setString(PrefsService.kLocaleCode, code);
     final LocaleOption option = AppLocales.optionFor(code);
+    unawaited(PushService.instance.setLanguage(code));
     AppAnalytics.language(
       code,
       name: option.isSystem ? option.englishName : option.nativeName,

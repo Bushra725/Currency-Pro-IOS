@@ -249,7 +249,7 @@ class SettingsPage extends StatelessWidget {
                 AppAnalytics.tap('settings_notifications', <String, Object>{'value': '$v'});
                 if (v) {
                   final bool granted =
-                      await NotificationPermission.request();
+                      await NotificationPermission.request(source: 'settings');
                   await settings.setNotificationsEnabled(granted);
                 } else {
                   await settings.setNotificationsEnabled(false);

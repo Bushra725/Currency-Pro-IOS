@@ -44,6 +44,12 @@ class ScreenTracker extends NavigatorObserver {
       'action': action,
     });
     AppAnalytics.screen(to);
+    // Dedicated "<feature>_open" event (real_time_currency_open,
+    // trend_chart_open, ...). Only for forward navigation: going back to a
+    // screen is not the user choosing it again.
+    if (action != 'back' && action != 'remove') {
+      AppAnalytics.featureOpened(to, from: from);
+    }
   }
 
   static void setManual(String name) {

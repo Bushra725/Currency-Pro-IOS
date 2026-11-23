@@ -10,6 +10,18 @@ class SceneDelegate: FlutterSceneDelegate {
     options connectionOptions: UIScene.ConnectionOptions
   ) {
     super.scene(scene, willConnectTo: session, options: connectionOptions)
+    // UIScene apps leave AppDelegate.window nil. The AdMob Flutter plugin
+    // presents interstitial / rewarded ads with
+    // presentFromRootViewController:nil, which looks for the app's main
+    // window, so point it at the scene's window.
+    if let appDelegate = UIApplication.shared.delegate as? FlutterAppDelegate,
+      appDelegate.window == nil,
+      let sceneWindow = (scene as? UIWindowScene)?.windows.first(where: {
+        $0.rootViewController is FlutterViewController
+      })
+    {
+      appDelegate.window = sceneWindow
+    }
     NativeAppOpenAd.shared.attach(scene)
     NativeAppOpenAd.shared.startIfNeeded()
   }
@@ -26,11 +38,23 @@ class SceneDelegate: FlutterSceneDelegate {
   }
 }
 
-/// Loads and presents AdMob app-open ads.
+/// Loads and presents AdMob App Open ads on iOS.
 ///
-/// Flutter UIScene has no `keyWindow`, so `present(from: nil)` and the
-/// Flutter plugin both fail. This presenter uses a dedicated overlay window
-/// whose root view controller is always in the hierarchy.
+/// Flutter's UIScene setup has no key window for the AdMob plugin, so App
+/// Open is presented natively from the Flutter view controller.
+///
+/// Rules (all values come from Remote Config via Dart `configureAppOpen`):
+/// * Cold start: Dart calls `showAppOpen` when splash ends.
+/// * Return to app: only after at least `minBackgroundSec` in background.
+/// * Never within `cooldownSec` of the last App Open (persisted across
+///   launches), never while another full-screen ad is up, never within
+///   `gapAfterFullscreenSec` after one closed.
+/// * A show request expires after a few seconds: if the ad is not loaded
+///   by then, it is NOT shown later in the middle of a screen.
+/// * After an ad is dismissed the next one is only preloaded, never shown
+///   immediately (the old code re-showed in a loop).
+///
+/// Logs use the `[AppOpen]` prefix (filter the Xcode console).
 final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
   static let shared = NativeAppOpenAd()
 
@@ -39,42 +63,91 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
   var muted = false
   private(set) var isReady = false
 
+  // Remote Config (defaults match RemoteConfigService.defaults).
+  private var enabled = true
+  private var resumeEnabled = true
+  private var cooldown: TimeInterval = 60
+  private var minBackground: TimeInterval = 4
+  private var gapAfterFullscreen: TimeInterval = 15
+
   private var ad: AppOpenAd?
-  private var hostWindow: UIWindow?
   private var loading = false
   private var showing = false
-  private var presenting = false
   private var started = false
   private var sdkStarted = false
-  private var allowShow = false
+  /// Becomes true once the first (cold start) request came from Dart, i.e.
+  /// splash / onboarding are done. Resume ads are only allowed after that.
+  private var coldStartDone = false
   private var lastBackground: Date?
   private var loadTime: Date?
+  private var requestedUntil: Date?
+  private var fullscreenBusy = false
+  private var lastFullscreenClosed: Date?
+  private var retryCount = 0
+
+  private static let lastShownKey = "currencypro.appOpen.lastShown"
+  private static let requestWindow: TimeInterval = 6
 
   private let liveUnitId = "ca-app-pub-9297250663056879/5823343673"
   private let sampleUnitId = "ca-app-pub-3940256099942544/5575463023"
-
-  /// Live units only on a real App Store install. Xcode, IPA, and TestFlight
-  /// either have no receipt or a sandbox receipt, and live units no-fill.
-  private var unitId: String {
-    #if DEBUG
-    return sampleUnitId
-    #else
-    if Bundle.main.appStoreReceiptURL?.lastPathComponent == "receipt" {
-      return liveUnitId
-    }
-    return sampleUnitId
-    #endif
-  }
 
   private var isProductionAppStore: Bool {
     Bundle.main.appStoreReceiptURL?.lastPathComponent == "receipt"
   }
 
-  /// Premium mutes ads for real App Store users. Debug / TestFlight / IPA
-  /// still show app-open so QA can verify the placement.
-  private var blocked: Bool {
-    muted && isProductionAppStore
+  /// Live units only on a real App Store install. Xcode and TestFlight
+  /// builds use Google's demo unit, which always fills.
+  private var unitId: String {
+    #if DEBUG
+      return sampleUnitId
+    #else
+      return isProductionAppStore ? liveUnitId : sampleUnitId
+    #endif
   }
+
+  /// Premium / reward mute applies to real App Store users. Debug and
+  /// TestFlight still show App Open so QA can check the placement.
+  private var blocked: Bool {
+    (muted && isProductionAppStore) || !enabled
+  }
+
+  private var lastShown: Date? {
+    get {
+      let t = UserDefaults.standard.double(forKey: NativeAppOpenAd.lastShownKey)
+      guard t > 0 else { return nil }
+      let date = Date(timeIntervalSince1970: t)
+      // Ignore stamps from the future (device clock changed).
+      return date > Date() ? nil : date
+    }
+    set {
+      UserDefaults.standard.set(
+        newValue?.timeIntervalSince1970 ?? 0,
+        forKey: NativeAppOpenAd.lastShownKey)
+    }
+  }
+
+  // MARK: - Configuration from Dart
+
+  func configure(_ args: [String: Any]) {
+    if let v = args["enabled"] as? Bool { enabled = v }
+    if let v = args["resumeEnabled"] as? Bool { resumeEnabled = v }
+    if let v = args["cooldownSec"] as? Int { cooldown = TimeInterval(max(0, v)) }
+    if let v = args["minBackgroundSec"] as? Int { minBackground = TimeInterval(max(0, v)) }
+    if let v = args["gapAfterFullscreenSec"] as? Int {
+      gapAfterFullscreen = TimeInterval(max(0, v))
+    }
+    NSLog(
+      "[AppOpen] config enabled=%d resume=%d cooldown=%.0f minBackground=%.0f gap=%.0f",
+      enabled ? 1 : 0, resumeEnabled ? 1 : 0, cooldown, minBackground, gapAfterFullscreen)
+    if enabled && !blocked && ad == nil { load() }
+  }
+
+  func setFullscreenBusy(_ busy: Bool) {
+    if fullscreenBusy && !busy { lastFullscreenClosed = Date() }
+    fullscreenBusy = busy
+  }
+
+  // MARK: - Scene lifecycle
 
   func attach(_ scene: UIScene) {
     guard let windowScene = scene as? UIWindowScene else { return }
@@ -85,18 +158,32 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
       ?? windowScene.windows.first
   }
 
-  func handleBecomeActive() {
-    startIfNeeded()
-    guard allowShow, !blocked else { return }
-    if let last = lastBackground, Date().timeIntervalSince(last) >= 2 {
-      lastBackground = nil
-      show()
-    }
-  }
-
   func handleBackground() {
     lastBackground = Date()
   }
+
+  func handleBecomeActive() {
+    startIfNeeded()
+    // Always consume the background stamp. Becoming active after Control
+    // Center, Face ID, a permission alert or the purchase sheet is NOT a
+    // return to the app.
+    guard let wentAway = lastBackground else { return }
+    lastBackground = nil
+    guard coldStartDone, resumeEnabled, !blocked else {
+      NSLog(
+        "[AppOpen] resume skipped coldStartDone=%d resume=%d blocked=%d",
+        coldStartDone ? 1 : 0, resumeEnabled ? 1 : 0, blocked ? 1 : 0)
+      return
+    }
+    let away = Date().timeIntervalSince(wentAway)
+    if away < minBackground {
+      NSLog("[AppOpen] resume skipped: away %.1fs < %.0fs", away, minBackground)
+      return
+    }
+    request(reason: "resume")
+  }
+
+  // MARK: - SDK start / load
 
   func startIfNeeded() {
     guard !started else { return }
@@ -105,7 +192,8 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
       NSLog("[AppOpen] ATT status %d, starting SDK", status)
       self.startSdk()
     }
-    DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+    // Never block ads forever if the ATT callback is lost.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
       guard let self, !self.sdkStarted else { return }
       NSLog("[AppOpen] ATT wait timed out, starting SDK")
       self.startSdk()
@@ -121,27 +209,8 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
     }
   }
 
-  func enableAndShow() {
-    NSLog(
-      "[AppOpen] enableAndShow muted=%d blocked=%d hasAd=%d loading=%d showing=%d unit=%@",
-      muted ? 1 : 0,
-      blocked ? 1 : 0,
-      ad != nil ? 1 : 0,
-      loading ? 1 : 0,
-      showing ? 1 : 0,
-      unitId
-    )
-    allowShow = true
-    startIfNeeded()
-    if blocked {
-      NSLog("[AppOpen] skipped: premium on App Store build")
-      return
-    }
-    show()
-  }
-
   func load() {
-    if blocked || loading || ad != nil { return }
+    if blocked || loading || ad != nil || !sdkStarted { return }
     loading = true
     isReady = false
     let id = unitId
@@ -151,29 +220,80 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
       do {
         let loaded = try await AppOpenAd.load(with: id, request: Request())
         self.loading = false
+        self.retryCount = 0
         loaded.fullScreenContentDelegate = self
         self.ad = loaded
         self.loadTime = Date()
         self.isReady = true
         NSLog("[AppOpen] loaded")
-        if self.allowShow && !self.blocked {
-          self.show()
-        }
+        // Only shows if a launch / resume request is still fresh.
+        self.tryShow()
       } catch {
         self.loading = false
-        NSLog("[AppOpen] failed: %@", error.localizedDescription)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { self.load() }
+        self.retryCount += 1
+        let delay = min(60.0, Double(self.retryCount) * 8.0)
+        NSLog(
+          "[AppOpen] load failed (%@); retry in %.0fs",
+          error.localizedDescription, delay)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self.load() }
       }
     }
   }
 
-  func show() {
-    if blocked || showing || presenting { return }
+  // MARK: - Show
+
+  /// Cold start, called from Dart (`showAppOpen`) when splash is gone.
+  func enableAndShow() {
+    coldStartDone = true
+    startIfNeeded()
+    request(reason: "cold_start")
+  }
+
+  private func request(reason: String) {
+    NSLog(
+      "[AppOpen] request %@ muted=%d blocked=%d hasAd=%d loading=%d unit=%@",
+      reason, muted ? 1 : 0, blocked ? 1 : 0, ad != nil ? 1 : 0, loading ? 1 : 0, unitId)
+    if blocked {
+      NSLog("[AppOpen] skipped: disabled by Remote Config or Premium")
+      return
+    }
+    if let last = lastShown {
+      let since = Date().timeIntervalSince(last)
+      if since < cooldown {
+        NSLog("[AppOpen] skipped: cooldown, %.0fs left", cooldown - since)
+        return
+      }
+    }
+    requestedUntil = Date().addingTimeInterval(NativeAppOpenAd.requestWindow)
+    tryShow()
+  }
+
+  private func tryShow() {
+    guard let until = requestedUntil else { return }
+    if Date() > until {
+      requestedUntil = nil
+      NSLog("[AppOpen] request expired before the ad loaded; not showing late")
+      return
+    }
+    if blocked || showing { return }
+    if fullscreenBusy {
+      NSLog("[AppOpen] skipped: another full-screen ad is up")
+      requestedUntil = nil
+      return
+    }
+    if let closed = lastFullscreenClosed,
+      Date().timeIntervalSince(closed) < max(3, gapAfterFullscreen)
+    {
+      NSLog("[AppOpen] skipped: an ad closed moments ago")
+      requestedUntil = nil
+      return
+    }
     guard let ad else {
       load()
       return
     }
     if let loadTime, Date().timeIntervalSince(loadTime) > 4 * 3600 {
+      NSLog("[AppOpen] cached ad expired, reloading")
       self.ad = nil
       isReady = false
       load()
@@ -181,25 +301,29 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
     }
     guard let presenter = topViewController() else {
       NSLog("[AppOpen] no view controller yet, retrying")
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self.show() }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self.tryShow() }
       return
     }
     if presenter.isBeingDismissed || presenter.isBeingPresented {
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self.show() }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self.tryShow() }
       return
     }
+    requestedUntil = nil
     showing = true
     NSLog("[AppOpen] presenting from %@", String(describing: type(of: presenter)))
     ad.present(from: presenter)
     // Safety: if the SDK never calls back, don't block future shows forever.
-    DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
-      if self.showing && self.ad === ad && !self.isReady { return }
-      if self.showing && self.ad === ad {
-        NSLog("[AppOpen] no present callback after 5s, resetting")
-        self.showing = false
-      }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+      guard let self, self.showing, self.ad === ad, !self.didPresent else { return }
+      NSLog("[AppOpen] no present callback after 5s, resetting")
+      self.showing = false
+      self.ad = nil
+      self.isReady = false
+      self.load()
     }
   }
+
+  private var didPresent = false
 
   private func topViewController() -> UIViewController? {
     var controller = window?.rootViewController
@@ -207,63 +331,43 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
       let windowScene =
         scene
         ?? UIApplication.shared.connectedScenes
-          .compactMap { $0 as? UIWindowScene }
-          .first(where: { $0.activationState == .foregroundActive })
+        .compactMap { $0 as? UIWindowScene }
+        .first(where: { $0.activationState == .foregroundActive })
       controller =
         windowScene?.windows.first(where: { $0.rootViewController is FlutterViewController })?
         .rootViewController
         ?? windowScene?.keyWindow?.rootViewController
         ?? windowScene?.windows.first?.rootViewController
     }
-    while let presented = controller?.presentedViewController {
+    while let presented = controller?.presentedViewController,
+      !presented.isBeingDismissed
+    {
       controller = presented
     }
     return controller
   }
 
-  private func makePresenter() -> UIViewController? {
-    let windowScene =
-      scene
-      ?? UIApplication.shared.connectedScenes
-        .compactMap { $0 as? UIWindowScene }
-        .first(where: { $0.activationState == .foregroundActive })
-    guard let windowScene else { return nil }
-
-    let overlay = UIWindow(windowScene: windowScene)
-    overlay.backgroundColor = .clear
-    overlay.windowLevel = UIWindow.Level.alert + 1
-    overlay.frame = windowScene.coordinateSpace.bounds
-    let host = UIViewController()
-    host.view.backgroundColor = .clear
-    overlay.rootViewController = host
-    overlay.makeKeyAndVisible()
-    hostWindow = overlay
-    return host
-  }
-
-  private func teardownHost() {
-    presenting = false
-    showing = false
-    hostWindow?.isHidden = true
-    hostWindow = nil
-    window?.makeKeyAndVisible()
-  }
+  // MARK: - FullScreenContentDelegate
 
   func adWillPresentFullScreenContent(_ ad: FullScreenPresentingAd) {
-    presenting = false
     showing = true
+    didPresent = true
+    lastShown = Date()
     NSLog("[AppOpen] will present")
   }
 
   func adDidRecordImpression(_ ad: FullScreenPresentingAd) {
-    NSLog("[AppOpen] showed")
+    NSLog("[AppOpen] impression")
   }
 
   func adDidDismissFullScreenContent(_ ad: FullScreenPresentingAd) {
     NSLog("[AppOpen] dismissed")
-    teardownHost()
+    showing = false
+    didPresent = false
+    lastFullscreenClosed = Date()
     self.ad = nil
     isReady = false
+    // Preload only. tryShow() needs a fresh request, so this can't loop.
     load()
   }
 
@@ -272,7 +376,8 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
     didFailToPresentFullScreenContentWithError error: Error
   ) {
     NSLog("[AppOpen] show failed: %@", error.localizedDescription)
-    teardownHost()
+    showing = false
+    didPresent = false
     self.ad = nil
     isReady = false
     load()

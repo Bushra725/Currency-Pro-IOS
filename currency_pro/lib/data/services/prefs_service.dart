@@ -42,6 +42,8 @@ class PrefsService {
   static const String kDefaultThemeV3 = 'default_theme_v3';
   static const String kFeedbackDefaultsV2 = 'feedback_defaults_v2';
   static const String kAdsFreeUntil = 'ads_free_until';
+  static const String kLastAppOpenAt = 'ads_last_app_open_at';
+  static const String kLastInterstitialAt = 'ads_last_interstitial_at';
   static const String kPremium = 'premium_owned';
   static const String kPremiumProductId = 'premium_product_id';
   static const String kPremiumTester = 'premium_tester';
