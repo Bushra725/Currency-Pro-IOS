@@ -10,7 +10,7 @@ class AppConfig {
   static const String appName = 'CurrencyPro';
   static const String appVersion = '1.6.30';
   /// Play `versionCode` / iOS build number. Must match pubspec `+`.
-  static const int buildNumber = 205;
+  static const int buildNumber = 209;
   static const String supportEmail = 'app@theoccess.com';
   static const String githubRepo = 'https://github.com/theoccess/currency-pro';
   static const String privacyPolicyUrl =
@@ -341,7 +341,7 @@ class AppConfig {
   static const Duration rewardedAdFree = Duration(hours: 1);
 
   /// Minimum gap between full-screen ads (Play / AdMob policy).
-  static const Duration interstitialGap = Duration(seconds: 30);
+  static const Duration interstitialGap = Duration.zero;
 
   /// Minimum gap between app-open ads.
   static const Duration appOpenGap = Duration(seconds: 60);

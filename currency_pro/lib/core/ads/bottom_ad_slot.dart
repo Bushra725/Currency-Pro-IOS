@@ -74,27 +74,13 @@ class _BottomAdSlotState extends State<BottomAdSlot> {
                 width: double.infinity,
                 child: ClipRect(
                   child: banner == null
-                      ? _placeholder(p)
+                      ? const SizedBox.expand()
                       : AdWidget(key: ObjectKey(banner), ad: banner),
                 ),
               );
             },
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _placeholder(AppPalette p) {
-    return Center(
-      child: Text(
-        'Advertisement',
-        style: TextStyle(
-          fontSize: 11,
-          letterSpacing: 1.2,
-          fontWeight: FontWeight.w600,
-          color: p.textSecondary,
-        ),
       ),
     );
   }

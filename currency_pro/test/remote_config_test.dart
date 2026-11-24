@@ -10,7 +10,7 @@ void main() {
     expect(RemoteConfigService.defaults['force_update_version'], 1);
     expect(RemoteConfigService.defaults['rates_refresh_minutes'], 5);
     expect(RemoteConfigService.defaults['maintenance_mode'], isFalse);
-    expect(RemoteConfigService.defaults['interstitial_min_interval_sec'], 30);
+    expect(RemoteConfigService.defaults['interstitial_min_interval_sec'], 0);
     expect(RemoteConfigService.defaults['interstitial_ads_enabled'], isTrue);
     expect(RemoteConfigService.defaults['app_open_ads_enabled'], isTrue);
   });
@@ -26,7 +26,7 @@ void main() {
   test('force update only blocks builds below the minimum versionCode', () {
     expect(RemoteConfigService.isForceUpdateRequired(205, 1), isFalse);
     expect(RemoteConfigService.isForceUpdateRequired(205, 205), isFalse);
-    expect(RemoteConfigService.isForceUpdateRequired(204, 205), isTrue);
-    expect(AppConfig.buildNumber, 205);
-  });
-}
+    expect(RemoteConfigService.isForceUpdateRequired(209, 1), isFalse);
+    expect(RemoteConfigService.isForceUpdateRequired(209, 209), isFalse);
+    expect(RemoteConfigService.isForceUpdateRequired(208, 209), isTrue);
+    expect(AppConfig.buildNumber, 209);

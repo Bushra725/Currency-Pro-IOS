@@ -68,7 +68,7 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
   private var resumeEnabled = true
   private var cooldown: TimeInterval = 60
   private var minBackground: TimeInterval = 4
-  private var gapAfterFullscreen: TimeInterval = 15
+  private var gapAfterFullscreen: TimeInterval = 8
 
   private var ad: AppOpenAd?
   private var loading = false
@@ -86,7 +86,9 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
   private var retryCount = 0
 
   private static let lastShownKey = "currencypro.appOpen.lastShown"
-  private static let requestWindow: TimeInterval = 12
+  /// Match Dart `_appOpenRequestWindow` so a splash load can still present
+  /// after onboarding.
+  private static let requestWindow: TimeInterval = 60
 
   private let liveUnitId = "ca-app-pub-9297250663056879/5823343673"
   private let sampleUnitId = "ca-app-pub-3940256099942544/5575463023"
@@ -105,10 +107,9 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
     #endif
   }
 
-  /// Premium / reward mute applies to real App Store users. Debug and
-  /// TestFlight still show App Open so QA can check the placement.
+  /// Premium / reward mute applies on every iOS build, matching Android.
   private var blocked: Bool {
-    (muted && isProductionAppStore) || !enabled
+    muted || !enabled
   }
 
   private var lastShown: Date? {

@@ -1,13 +1,9 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/analytics/app_analytics.dart';
-import '../../core/debug/debug_firebase_token_bar.dart';
-import '../../core/debug/debug_interstitial_cooldown_bar.dart';
-import '../../core/debug/debug_notification_bar.dart';
 import '../../core/notifications/local_notification_service.dart';
 import '../../core/analytics/screen_tracker.dart';
 import '../../core/theme/app_palette.dart';
@@ -257,11 +253,6 @@ class _ConverterPageState extends State<ConverterPage> {
       body: Column(
         children: <Widget>[
           const OfflineBanner(),
-          if (kDebugMode) ...<Widget>[
-            const DebugFirebaseTokenBar(),
-            const DebugInterstitialCooldownBar(),
-            const DebugNotificationBar(),
-          ],
           _pairPanel(
             p,
             settings,

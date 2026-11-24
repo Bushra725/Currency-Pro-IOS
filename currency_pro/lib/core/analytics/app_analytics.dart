@@ -1,6 +1,8 @@
 import 'package:firebase_analytics/firebase_analytics.dart';
+import 'package:firebase_app_installations/firebase_app_installations.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+import 'package:firebase_in_app_messaging/firebase_in_app_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -150,6 +152,20 @@ class AppAnalytics {
       );
       _crashlytics = FirebaseCrashlytics.instance;
       await _crashlytics!.setCrashlyticsCollectionEnabled(true);
+      try {
+        await FirebaseInAppMessaging.instance
+            .setAutomaticDataCollectionEnabled(true);
+        await FirebaseInAppMessaging.instance.setMessagesSuppressed(false);
+        final String fid = await FirebaseInstallations.instance.getId();
+        debugPrint(
+          '[IAM] Starting InAppMessaging runtime with Installation ID $fid',
+        );
+        if (kDebugMode) {
+          debugPrint('[IAM] Setting this device as a test device');
+        }
+      } catch (e) {
+        debugPrint('In-App Messaging init failed: $e');
+      }
     } catch (e) {
       debugPrint('Firebase Analytics init failed: $e');
     }

@@ -380,7 +380,7 @@ void main() {
         ..interstitialEveryNScreens = 0
         ..rewardedAdFreeMinutes = 0
         ..appOpenMinIntervalSec = -5;
-      expect(rc.interstitialGap, const Duration(seconds: 30));
+      expect(rc.interstitialGap, const Duration(seconds: 1));
       expect(rc.interstitialEvery, 1);
       expect(rc.rewardedAdFree, const Duration(minutes: 1));
       expect(rc.appOpenGap, Duration.zero);

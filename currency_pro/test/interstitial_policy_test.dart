@@ -107,21 +107,23 @@ void main() {
   });
 
   test('after a show, waits for the Remote Config floor', () {
+    final InterstitialPolicy remotePolicy =
+        InterstitialPolicy(timeFloor: const Duration(seconds: 30));
     expect(
-      policy.noteEligible(InterstitialPlacement.exitTrendChart, t0),
+      remotePolicy.noteEligible(InterstitialPlacement.exitTrendChart, t0),
       isTrue,
     );
-    policy.markShown(t0);
+    remotePolicy.markShown(t0);
     expect(
-      policy.noteEligible(
+      remotePolicy.noteEligible(
         InterstitialPlacement.exitRateList,
         t0.add(const Duration(seconds: 20)),
       ),
       isFalse,
     );
-    expect(policy.lastSkipReason, 'time_floor');
+    expect(remotePolicy.lastSkipReason, 'time_floor');
     expect(
-      policy.noteEligible(
+      remotePolicy.noteEligible(
         InterstitialPlacement.exitTravel,
         t0.add(const Duration(seconds: 30)),
       ),
@@ -217,19 +219,21 @@ void main() {
   });
 
   test('seeded last show restores the cooldown without a session count', () {
-    policy.seedLastShown(t0);
-    expect(policy.shownThisSession, 0);
-    expect(policy.cooldownLeftAt(t0.add(const Duration(seconds: 10))), 20);
+    final InterstitialPolicy remotePolicy =
+        InterstitialPolicy(timeFloor: const Duration(seconds: 30));
+    remotePolicy.seedLastShown(t0);
+    expect(remotePolicy.shownThisSession, 0);
+    expect(remotePolicy.cooldownLeftAt(t0.add(const Duration(seconds: 10))), 20);
     expect(
-      policy.noteEligible(
+      remotePolicy.noteEligible(
         InterstitialPlacement.exitTrendChart,
         t0.add(const Duration(seconds: 10)),
       ),
       isFalse,
     );
-    expect(policy.lastSkipReason, 'time_floor');
+    expect(remotePolicy.lastSkipReason, 'time_floor');
     expect(
-      policy.noteEligible(
+      remotePolicy.noteEligible(
         InterstitialPlacement.exitTrendChart,
         t0.add(const Duration(seconds: 30)),
       ),

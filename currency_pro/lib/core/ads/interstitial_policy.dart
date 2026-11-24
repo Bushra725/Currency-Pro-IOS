@@ -14,12 +14,12 @@ enum InterstitialPlacement {
 ///
 /// Hub → tool skips the first tool open. Simulation skips the first result
 /// dismiss. The wait between shows comes from Firebase Remote Config
-/// (`interstitial_min_interval_sec`), default 30s.
+/// (`interstitial_min_interval_sec`). App default is 0.
 class InterstitialPolicy {
   InterstitialPolicy({Duration? timeFloor})
       : timeFloor = timeFloor ?? defaultTimeFloor;
 
-  static const Duration defaultTimeFloor = Duration(seconds: 30);
+  static const Duration defaultTimeFloor = Duration.zero;
   static const Duration duplicateGuard = Duration(seconds: 2);
   static const int sessionCap = 4;
 

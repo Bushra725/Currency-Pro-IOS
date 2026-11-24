@@ -122,7 +122,7 @@ class AdsService extends ChangeNotifier {
   final InterstitialPolicy _interstitialPolicy = InterstitialPolicy();
 
   /// Wait between two interstitial shows. Driven by Remote Config
-  /// `interstitial_min_interval_sec` (clamped 30–3600s).
+  /// `interstitial_min_interval_sec` (0–3600s). App default is 0.
   Duration get interstitialCooldown => _remote.interstitialGap;
 
   void _syncInterstitialFloor() {
@@ -294,7 +294,7 @@ class AdsService extends ChangeNotifier {
 
   bool get adsMuted {
     if (!adsMasterEnabled) return true;
-    if (_premium && kReleaseMode) return true;
+    if (_premium) return true;
     final DateTime? until = _adsFreeUntil;
     if (until == null) return false;
     if (DateTime.now().isBefore(until)) return true;
@@ -1227,8 +1227,14 @@ class AdsService extends ChangeNotifier {
     try {
       AppOpenAd? ad = _appOpen;
       ad ??= await _waitForAppOpen();
-      if (!_homeReady || adsMuted || _wouldOverlapNow()) {
-        debugPrint('[AppOpen] aborted after wait');
+      if (!_homeReady ||
+          adsMuted ||
+          _wouldOverlapNow(includeAppOpenLock: false)) {
+        debugPrint(
+          '[AppOpen] aborted after wait homeReady=$_homeReady '
+          'muted=$adsMuted showing=$_showingFullscreen '
+          'interLock=$_interstitialShowLock',
+        );
         return;
       }
       if (ad == null) {

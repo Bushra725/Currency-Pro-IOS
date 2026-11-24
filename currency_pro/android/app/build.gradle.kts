@@ -88,4 +88,7 @@ dependencies {
     implementation("androidx.work:work-runtime:2.10.3")
     implementation("com.google.android.gms:play-services-ads-identifier:18.1.0")
     implementation("com.android.installreferrer:installreferrer:2.2")
+    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
+    implementation("com.google.firebase:firebase-inappmessaging-display")
+    implementation("com.google.firebase:firebase-analytics")
 }

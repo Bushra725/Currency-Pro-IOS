@@ -44,7 +44,7 @@ class RemoteConfigService extends ChangeNotifier {
     nativeAdsEnabledKey: true,
     appOpenAdsEnabledKey: true,
     rewardedAdsEnabledKey: true,
-    interstitialMinIntervalSecKey: 30,
+    interstitialMinIntervalSecKey: 0,
     interstitialFrequencyKey: 3,
     appOpenMinIntervalSecKey: 60,
     appOpenMinBackgroundSecKey: 4,
@@ -65,7 +65,7 @@ class RemoteConfigService extends ChangeNotifier {
   bool nativeAdsEnabled = true;
   bool appOpenAdsEnabled = true;
   bool rewardedAdsEnabled = true;
-  int interstitialMinIntervalSec = 30;
+  int interstitialMinIntervalSec = 0;
   int interstitialFrequency = 3;
   int appOpenMinIntervalSec = 60;
   int appOpenMinBackgroundSec = 4;
@@ -88,9 +88,10 @@ class RemoteConfigService extends ChangeNotifier {
         minutes: ratesRefreshMinutes.clamp(1, 1440),
       );
 
-  /// Cooldown between two interstitials (min 30 s, AdMob guidance).
+  /// Cooldown between two interstitials. App default is 0 so Firebase
+  /// `interstitial_min_interval_sec` is the only wait (0–3600s).
   Duration get interstitialGap => Duration(
-        seconds: interstitialMinIntervalSec.clamp(30, 3600),
+        seconds: interstitialMinIntervalSec.clamp(0, 3600),
       );
 
   /// Cooldown between two App Open ads.
@@ -208,7 +209,7 @@ class RemoteConfigService extends ChangeNotifier {
     appOpenAdsEnabled = _remoteBool(rc, appOpenAdsEnabledKey, true);
     rewardedAdsEnabled = _remoteBool(rc, rewardedAdsEnabledKey, true);
     interstitialMinIntervalSec =
-        _remoteInt(rc, interstitialMinIntervalSecKey, 30);
+        _remoteInt(rc, interstitialMinIntervalSecKey, 0);
     interstitialFrequency = _remoteInt(rc, interstitialFrequencyKey, 3);
     appOpenMinIntervalSec = _remoteInt(rc, appOpenMinIntervalSecKey, 60);
     appOpenMinBackgroundSec = _remoteInt(rc, appOpenMinBackgroundSecKey, 4);

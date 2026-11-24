@@ -1,3 +1,4 @@
+import 'package:currency_pro/core/ads/interstitial_policy.dart';
 import 'package:currency_pro/core/app_config.dart';
 import 'package:currency_pro/core/remote/remote_config_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -55,5 +56,11 @@ void main() {
       RemoteConfigService.maintenanceModeKey,
     ]));
     expect(RemoteConfigService.defaults[RemoteConfigService.ratesRefreshMinutesKey], 5);
+  });
+
+  test('interstitial cooldown and session cap are shared Dart policy', () {
+    expect(RemoteConfigService.defaults['interstitial_min_interval_sec'], 0);
+    expect(InterstitialPolicy.defaultTimeFloor, Duration.zero);
+    expect(InterstitialPolicy.sessionCap, 4);
   });
 }

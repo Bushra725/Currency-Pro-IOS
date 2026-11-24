@@ -1,6 +1,7 @@
 import AppTrackingTransparency
 import FirebaseCore
 import FirebaseCrashlytics
+import FirebaseInAppMessaging
 import Flutter
 import UIKit
 import UserNotifications
@@ -62,6 +63,8 @@ enum AdsTracking {
       FirebaseApp.configure()
     }
     Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(true)
+    InAppMessaging.inAppMessaging().automaticDataCollectionEnabled = true
+    InAppMessaging.inAppMessaging().messageDisplaySuppressed = false
     // Firebase Messaging and flutter_local_notifications both need
     // notification callbacks; FlutterAppDelegate forwards them to every
     // plugin when it is the notification center delegate.
