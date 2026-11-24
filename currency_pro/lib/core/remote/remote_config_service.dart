@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter/foundation.dart';
@@ -123,31 +125,79 @@ class RemoteConfigService extends ChangeNotifier {
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
 
-  Future<void> load() async {
+  StreamSubscription<RemoteConfigUpdate>? _updates;
+  bool fetchSucceeded = false;
+  String? lastFetchError;
+
+  Future<void> load({bool force = false}) async {
     if (!_supported) return;
     try {
       if (Firebase.apps.isEmpty) {
         await Firebase.initializeApp();
       }
       final FirebaseRemoteConfig rc = FirebaseRemoteConfig.instance;
+      await rc.ensureInitialized();
       await rc.setConfigSettings(
         RemoteConfigSettings(
-          fetchTimeout: const Duration(seconds: 8),
-          minimumFetchInterval:
-              kReleaseMode ? const Duration(hours: 1) : Duration.zero,
+          fetchTimeout: const Duration(seconds: 30),
+          minimumFetchInterval: force || !kReleaseMode
+              ? Duration.zero
+              : const Duration(minutes: 5),
         ),
       );
       await rc.setDefaults(defaults);
-      await rc.fetchAndActivate().timeout(const Duration(seconds: 8));
+      bool activated = false;
+      try {
+        activated = await rc.fetchAndActivate();
+        fetchSucceeded =
+            rc.lastFetchStatus == RemoteConfigFetchStatus.success;
+        lastFetchError = fetchSucceeded
+            ? null
+            : rc.lastFetchStatus.toString();
+      } catch (e) {
+        lastFetchError = '$e';
+        debugPrint('Remote Config fetch failed: $e');
+        try {
+          activated = await rc.activate();
+        } catch (_) {}
+      }
       _read(rc);
+      debugPrint(
+        '[RC] status=${rc.lastFetchStatus} activated=$activated '
+        'last=${rc.lastFetchTime} '
+        'interstitial_min_interval_sec=$interstitialMinIntervalSec '
+        'ads=$adsEnabled banner=$bannerAdsEnabled '
+        'interstitial=$interstitialAdsEnabled native=$nativeAdsEnabled '
+        'appOpen=$appOpenAdsEnabled',
+      );
       AppAnalytics.remoteConfig(
         maintenance: maintenanceMode,
         forceUpdate: forceUpdateVersion,
       );
+      _listenForUpdates(rc);
       notifyListeners();
     } catch (e) {
+      lastFetchError = '$e';
       debugPrint('Remote Config skipped: $e');
     }
+  }
+
+  void _listenForUpdates(FirebaseRemoteConfig rc) {
+    _updates ??= rc.onConfigUpdated.listen((RemoteConfigUpdate event) async {
+      try {
+        await rc.activate();
+        _read(rc);
+        fetchSucceeded = true;
+        lastFetchError = null;
+        debugPrint(
+          '[RC] realtime update keys=${event.updatedKeys} '
+          'interstitial_min_interval_sec=$interstitialMinIntervalSec',
+        );
+        notifyListeners();
+      } catch (e) {
+        debugPrint('Remote Config realtime update failed: $e');
+      }
+    });
   }
 
   void _read(FirebaseRemoteConfig rc) {
@@ -157,8 +207,9 @@ class RemoteConfigService extends ChangeNotifier {
     nativeAdsEnabled = _remoteBool(rc, nativeAdsEnabledKey, true);
     appOpenAdsEnabled = _remoteBool(rc, appOpenAdsEnabledKey, true);
     rewardedAdsEnabled = _remoteBool(rc, rewardedAdsEnabledKey, true);
-    interstitialMinIntervalSec = rc.getInt(interstitialMinIntervalSecKey);
-    interstitialFrequency = rc.getInt(interstitialFrequencyKey);
+    interstitialMinIntervalSec =
+        _remoteInt(rc, interstitialMinIntervalSecKey, 30);
+    interstitialFrequency = _remoteInt(rc, interstitialFrequencyKey, 3);
     appOpenMinIntervalSec = _remoteInt(rc, appOpenMinIntervalSecKey, 60);
     appOpenMinBackgroundSec = _remoteInt(rc, appOpenMinBackgroundSecKey, 4);
     appOpenResumeEnabled = _remoteBool(rc, appOpenResumeEnabledKey, true);

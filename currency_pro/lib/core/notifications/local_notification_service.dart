@@ -7,6 +7,7 @@ import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../data/services/prefs_service.dart';
+import '../../routes.dart';
 import '../analytics/app_analytics.dart';
 import 'alert_notifications.dart';
 import 'local_notification_catalog.dart';
@@ -171,6 +172,111 @@ class LocalNotificationService {
         ),
       );
     });
+  }
+
+  /// Debug only: post every local reminder in [category] right now.
+  /// Release builds keep the real schedule and ignore this.
+  Future<int> debugFireCategory(LocalNotifCategory category) async {
+    if (kReleaseMode || kIsWeb) return 0;
+    await AlertNotifications.initialize();
+    final bool granted = await NotificationPermission.request(source: 'debug');
+    if (!granted) return 0;
+    final List<LocalNotifDef> defs =
+        LocalNotificationCatalog.byCategory(category);
+    int shown = 0;
+    for (final LocalNotifDef def in defs) {
+      try {
+        await AlertNotifications.plugin.show(
+          94000 + def.pluginId,
+          def.title,
+          def.body,
+          NotificationDetails(
+            android: AndroidNotificationDetails(
+              _channelId(def),
+              _channelName(def),
+              channelDescription: _channelDescription(def),
+              importance: Importance.high,
+              priority: Priority.high,
+              icon: AlertNotifications.androidIcon,
+              playSound: true,
+              enableVibration: true,
+              category: AndroidNotificationCategory.reminder,
+            ),
+            iOS: const DarwinNotificationDetails(
+              presentAlert: true,
+              presentSound: true,
+              presentBadge: true,
+              interruptionLevel: InterruptionLevel.active,
+            ),
+          ),
+          payload: def.route,
+        );
+        shown++;
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+      } catch (e) {
+        debugPrint('[LocalNotif] debug ${def.id} failed: $e');
+      }
+    }
+    debugPrint('[LocalNotif] debug fired $shown ${category.name}');
+    return shown;
+  }
+
+  /// Debug only: a sample rate-alert notification.
+  Future<bool> debugFireRateAlert() async {
+    if (kReleaseMode || kIsWeb) return false;
+    await AlertNotifications.initialize();
+    final bool granted = await NotificationPermission.request(source: 'debug');
+    if (!granted) return false;
+    try {
+      await AlertNotifications.plugin.show(
+        94100,
+        'USD → EUR target hit',
+        '1 USD rose to 0.92 EUR (target 0.90)',
+        NotificationDetails(
+          android: AndroidNotificationDetails(
+            AlertNotifications.channelId,
+            AlertNotifications.channelName,
+            channelDescription: AlertNotifications.channelDescription,
+            importance: Importance.max,
+            priority: Priority.high,
+            icon: AlertNotifications.androidIcon,
+            playSound: true,
+            enableVibration: true,
+            ticker: 'Rate alert',
+          ),
+          iOS: const DarwinNotificationDetails(
+            presentAlert: true,
+            presentSound: true,
+            presentBadge: true,
+          ),
+        ),
+        payload: Routes.alerts,
+      );
+      return true;
+    } catch (e) {
+      debugPrint('[LocalNotif] debug rate alert failed: $e');
+      return false;
+    }
+  }
+
+  /// Debug only: a sample FCM / news-channel notification.
+  Future<bool> debugFirePushSample() async {
+    if (kReleaseMode || kIsWeb) return false;
+    await AlertNotifications.initialize();
+    final bool granted = await NotificationPermission.request(source: 'debug');
+    if (!granted) return false;
+    try {
+      await AlertNotifications.showPush(
+        id: 94101,
+        title: 'CurrencyPro update',
+        body: 'Debug test of the News and updates channel.',
+        route: Routes.home,
+      );
+      return true;
+    } catch (e) {
+      debugPrint('[LocalNotif] debug push sample failed: $e');
+      return false;
+    }
   }
 
   Future<void> cancelAllScheduled({bool track = false}) async {

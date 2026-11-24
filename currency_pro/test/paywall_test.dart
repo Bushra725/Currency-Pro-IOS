@@ -140,9 +140,9 @@ void main() {
     expect(find.text('Lifetime'), findsOneWidget);
     expect(find.text('BUYING UNLOCKED THESE ON THIS ACCOUNT'), findsOneWidget);
     expect(find.text('No ads on any screen'), findsOneWidget);
-    expect(find.text('Lifetime · US\$4.99'), findsNothing);
-    expect(find.text('Monthly'), findsNothing);
-    expect(find.text('Yearly'), findsNothing);
+    expect(find.text(r'Monthly · US$0.99'), findsOneWidget);
+    expect(find.text(r'Yearly · US$9.99'), findsOneWidget);
+    expect(find.text(r'Lifetime · US$4.99'), findsOneWidget);
     expect(find.text('Manage subscription'), findsNothing);
     expect(
       find.textContaining('Lifetime is a one-time purchase'),
@@ -217,6 +217,10 @@ void main() {
 
   testWidgets('premium users manage the plan in the store, not in the app',
       (tester) async {
+    tester.view.physicalSize = const Size(800, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     SharedPreferences.setMockInitialValues(<String, Object>{
       PrefsService.kLocaleCode: 'en',
       PrefsService.kPremium: true,
@@ -247,14 +251,15 @@ void main() {
     );
     await tester.pump();
 
+    await tester.ensureVisible(find.byKey(const Key('premium-manage')));
     expect(find.text('Manage subscription'), findsOneWidget);
     expect(find.byKey(const Key('premium-manage')), findsOneWidget);
     expect(find.text('Cancel Subscription'), findsNothing);
     expect(find.text('Update Payment Method'), findsNothing);
     expect(find.text('Manage Auto-Renewal'), findsNothing);
-    expect(find.text('Yearly'), findsOneWidget);
-    expect(find.text('Monthly'), findsNothing);
-    expect(find.text(r'Yearly · US$9.99'), findsNothing);
+    expect(find.text(r'Monthly · US$0.99'), findsOneWidget);
+    expect(find.text(r'Yearly · US$9.99'), findsOneWidget);
+    expect(find.text(r'Lifetime · US$4.99'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     premium.dispose();
@@ -292,10 +297,25 @@ void main() {
       AppConfig.premiumLifetimeId,
     );
     expect(AppConfig.premiumRank(AppConfig.premiumYearlyId), 2);
+    expect(
+      AppConfig.premiumSubscriptionIds,
+      <String>{
+        AppConfig.premiumMonthlyId,
+        AppConfig.premiumYearlyId,
+      },
+    );
+    expect(
+      AppConfig.premiumSubscriptionIds.contains(AppConfig.premiumLifetimeId),
+      isFalse,
+    );
   });
 
   testWidgets('lifetime hides Manage subscription because it is not a sub',
       (tester) async {
+    tester.view.physicalSize = const Size(800, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     SharedPreferences.setMockInitialValues(<String, Object>{
       PrefsService.kLocaleCode: 'en',
       PrefsService.kPremium: true,
@@ -329,7 +349,13 @@ void main() {
     await tester.pump();
 
     expect(find.text('Lifetime'), findsOneWidget);
+    expect(find.text(r'Monthly · US$0.99'), findsOneWidget);
+    expect(find.text(r'Yearly · US$9.99'), findsOneWidget);
+    expect(find.text(r'Lifetime · US$4.99'), findsOneWidget);
     expect(find.text('Manage subscription'), findsNothing);
+    await tester.ensureVisible(
+      find.textContaining('Lifetime is a one-time purchase'),
+    );
     expect(
       find.textContaining('Lifetime is a one-time purchase'),
       findsOneWidget,
@@ -353,7 +379,9 @@ void main() {
 
     expect(premium.isPremium, isTrue);
     expect(premium.isLifetime, isTrue);
-    expect(find.text(r'Monthly · US$0.99'), findsNothing);
+    expect(find.text(r'Monthly · US$0.99'), findsOneWidget);
+    expect(find.text(r'Yearly · US$9.99'), findsOneWidget);
+    expect(find.text(r'Lifetime · US$4.99'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     premium.dispose();
@@ -369,7 +397,7 @@ void main() {
     await tester.pump();
     expect(premium.isPremium, isTrue);
     expect(premium.isTesterUnlock, isTrue);
-    expect(find.text(r'Monthly · US$0.99'), findsNothing);
+    expect(find.text(r'Monthly · US$0.99'), findsOneWidget);
     expect(find.textContaining('Sandbox lifetime expires'), findsOneWidget);
 
     await tester.pump(AppConfig.testerLifetime);

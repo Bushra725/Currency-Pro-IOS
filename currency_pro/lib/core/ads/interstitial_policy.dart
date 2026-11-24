@@ -13,16 +13,17 @@ enum InterstitialPlacement {
 /// Session gates shared by every interstitial placement.
 ///
 /// Hub → tool skips the first tool open. Simulation skips the first result
-/// dismiss. A 75s floor applies between successful shows (release). Debug
-/// uses a zero floor so the first dwell-exit is visible while testing.
+/// dismiss. The wait between shows comes from Firebase Remote Config
+/// (`interstitial_min_interval_sec`), default 30s.
 class InterstitialPolicy {
-  InterstitialPolicy({this.timeFloor = releaseTimeFloor});
+  InterstitialPolicy({Duration? timeFloor})
+      : timeFloor = timeFloor ?? defaultTimeFloor;
 
-  static const Duration releaseTimeFloor = Duration(seconds: 75);
+  static const Duration defaultTimeFloor = Duration(seconds: 30);
   static const Duration duplicateGuard = Duration(seconds: 2);
   static const int sessionCap = 4;
 
-  final Duration timeFloor;
+  Duration timeFloor;
 
   int eligibleEvents = 0;
   int shownThisSession = 0;
@@ -140,5 +141,16 @@ class InterstitialPolicy {
     shownThisSession++;
     lastShownAt = now;
     lastAttemptAt = now;
+  }
+
+  /// Restore the last show time from disk without counting a new session show.
+  void seedLastShown(DateTime at) {
+    lastShownAt = at;
+  }
+
+  int cooldownLeftAt(DateTime now) {
+    if (lastShownAt == null) return 0;
+    final Duration left = timeFloor - now.difference(lastShownAt!);
+    return left.isNegative ? 0 : left.inSeconds;
   }
 }

@@ -398,6 +398,46 @@ void main() {
       expect(AdsService.cooldownLeft(longAgo, const Duration(seconds: 60)), 0);
     });
 
+    test('fullscreen ads never overlap', () {
+      final DateTime now = DateTime(2026, 11, 23, 12);
+      expect(
+        AdsService.fullscreenWouldOverlap(
+          showing: true,
+          lastAt: null,
+          now: now,
+          gap: const Duration(seconds: 8),
+        ),
+        isTrue,
+      );
+      expect(
+        AdsService.fullscreenWouldOverlap(
+          showing: false,
+          lastAt: now.subtract(const Duration(seconds: 3)),
+          now: now,
+          gap: const Duration(seconds: 8),
+        ),
+        isTrue,
+      );
+      expect(
+        AdsService.fullscreenWouldOverlap(
+          showing: false,
+          lastAt: now.subtract(const Duration(seconds: 8)),
+          now: now,
+          gap: const Duration(seconds: 8),
+        ),
+        isFalse,
+      );
+      expect(
+        AdsService.fullscreenWouldOverlap(
+          showing: false,
+          lastAt: null,
+          now: now,
+          gap: const Duration(seconds: 8),
+        ),
+        isFalse,
+      );
+    });
+
     test('cold start App Open waits until home is ready', () {
       expect(
         AdsService.canOfferColdStart(

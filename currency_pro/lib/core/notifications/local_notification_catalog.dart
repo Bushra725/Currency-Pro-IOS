@@ -358,4 +358,7 @@ class LocalNotificationCatalog {
     }
     return null;
   }
+
+  static List<LocalNotifDef> byCategory(LocalNotifCategory category) =>
+      all.where((LocalNotifDef def) => def.category == category).toList();
 }

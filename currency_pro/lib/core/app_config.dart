@@ -10,7 +10,7 @@ class AppConfig {
   static const String appName = 'CurrencyPro';
   static const String appVersion = '1.6.30';
   /// Play `versionCode` / iOS build number. Must match pubspec `+`.
-  static const int buildNumber = 201;
+  static const int buildNumber = 205;
   static const String supportEmail = 'app@theoccess.com';
   static const String githubRepo = 'https://github.com/theoccess/currency-pro';
   static const String privacyPolicyUrl =
@@ -49,6 +49,12 @@ class AppConfig {
     premiumMonthlyId,
     premiumYearlyId,
     premiumLifetimeId,
+  };
+
+  /// Auto-renewing Play / App Store subscriptions. Lifetime is a one-time SKU.
+  static const Set<String> premiumSubscriptionIds = <String>{
+    premiumMonthlyId,
+    premiumYearlyId,
   };
 
   /// Sandbox / Xcode tester Lifetime only. Production Lifetime never expires.

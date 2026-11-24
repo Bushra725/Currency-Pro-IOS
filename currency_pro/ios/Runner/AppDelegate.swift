@@ -1,4 +1,6 @@
 import AppTrackingTransparency
+import FirebaseCore
+import FirebaseCrashlytics
 import Flutter
 import UIKit
 import UserNotifications
@@ -56,6 +58,10 @@ enum AdsTracking {
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    if FirebaseApp.app() == nil {
+      FirebaseApp.configure()
+    }
+    Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(true)
     // Firebase Messaging and flutter_local_notifications both need
     // notification callbacks; FlutterAppDelegate forwards them to every
     // plugin when it is the notification center delegate.
@@ -77,6 +83,20 @@ enum AdsTracking {
     registerHaptics(messenger)
     registerAds(messenger)
     registerStore(messenger)
+    registerCrashlytics(messenger)
+  }
+
+  private func registerCrashlytics(_ messenger: FlutterBinaryMessenger) {
+    FlutterMethodChannel(
+      name: "com.theoccess.currencypro/crashlytics",
+      binaryMessenger: messenger
+    ).setMethodCallHandler { call, result in
+      guard call.method == "testCrash" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      fatalError("Crash was triggered")
+    }
   }
 
   private func registerStore(_ messenger: FlutterBinaryMessenger) {

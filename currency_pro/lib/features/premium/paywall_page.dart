@@ -149,65 +149,65 @@ class _PaywallPageState extends State<PaywallPage> {
               color: p.textSecondary,
             ),
           ),
-          if (!premium.isPremium) ...<Widget>[
-            const SizedBox(height: 14),
-            _PlanButton(
-              id: AppConfig.premiumMonthlyId,
-              label: l10n.premiumMonthly,
-              price: premium.prices[AppConfig.premiumMonthlyId],
-              busy: premium.busy,
-              filled: false,
-              onPressed: () {
-                AppAnalytics.tap(
-                  'paywall_buy',
-                  <String, Object>{'product_id': AppConfig.premiumMonthlyId},
-                );
-                AppAnalytics.planPicked(
-                  plan: 'monthly',
-                  productId: AppConfig.premiumMonthlyId,
-                );
-                premium.buy(AppConfig.premiumMonthlyId);
-              },
-            ),
-            const SizedBox(height: 8),
-            _PlanButton(
-              id: AppConfig.premiumYearlyId,
-              label: l10n.premiumYearly,
-              price: premium.prices[AppConfig.premiumYearlyId],
-              busy: premium.busy,
-              filled: false,
-              onPressed: () {
-                AppAnalytics.tap(
-                  'paywall_buy',
-                  <String, Object>{'product_id': AppConfig.premiumYearlyId},
-                );
-                AppAnalytics.planPicked(
-                  plan: 'yearly',
-                  productId: AppConfig.premiumYearlyId,
-                );
-                premium.buy(AppConfig.premiumYearlyId);
-              },
-            ),
-            const SizedBox(height: 8),
-            _PlanButton(
-              id: AppConfig.premiumLifetimeId,
-              label: l10n.premiumLifetime,
-              price: premium.prices[AppConfig.premiumLifetimeId],
-              busy: premium.busy,
-              filled: true,
-              onPressed: () {
-                AppAnalytics.tap(
-                  'paywall_buy',
-                  <String, Object>{'product_id': AppConfig.premiumLifetimeId},
-                );
-                AppAnalytics.planPicked(
-                  plan: 'lifetime',
-                  productId: AppConfig.premiumLifetimeId,
-                );
-                premium.buy(AppConfig.premiumLifetimeId);
-              },
-            ),
-          ] else if (premium.isLifetime) ...<Widget>[
+          const SizedBox(height: 14),
+          _PlanButton(
+            id: AppConfig.premiumMonthlyId,
+            label: l10n.premiumMonthly,
+            price: premium.prices[AppConfig.premiumMonthlyId],
+            busy: premium.busy,
+            filled: premium.activeProductId == AppConfig.premiumMonthlyId,
+            onPressed: () {
+              AppAnalytics.tap(
+                'paywall_buy',
+                <String, Object>{'product_id': AppConfig.premiumMonthlyId},
+              );
+              AppAnalytics.planPicked(
+                plan: 'monthly',
+                productId: AppConfig.premiumMonthlyId,
+              );
+              premium.buy(AppConfig.premiumMonthlyId);
+            },
+          ),
+          const SizedBox(height: 8),
+          _PlanButton(
+            id: AppConfig.premiumYearlyId,
+            label: l10n.premiumYearly,
+            price: premium.prices[AppConfig.premiumYearlyId],
+            busy: premium.busy,
+            filled: premium.activeProductId == AppConfig.premiumYearlyId,
+            onPressed: () {
+              AppAnalytics.tap(
+                'paywall_buy',
+                <String, Object>{'product_id': AppConfig.premiumYearlyId},
+              );
+              AppAnalytics.planPicked(
+                plan: 'yearly',
+                productId: AppConfig.premiumYearlyId,
+              );
+              premium.buy(AppConfig.premiumYearlyId);
+            },
+          ),
+          const SizedBox(height: 8),
+          _PlanButton(
+            id: AppConfig.premiumLifetimeId,
+            label: l10n.premiumLifetime,
+            price: premium.prices[AppConfig.premiumLifetimeId],
+            busy: premium.busy,
+            filled: premium.activeProductId == null ||
+                premium.activeProductId == AppConfig.premiumLifetimeId,
+            onPressed: () {
+              AppAnalytics.tap(
+                'paywall_buy',
+                <String, Object>{'product_id': AppConfig.premiumLifetimeId},
+              );
+              AppAnalytics.planPicked(
+                plan: 'lifetime',
+                productId: AppConfig.premiumLifetimeId,
+              );
+              premium.buy(AppConfig.premiumLifetimeId);
+            },
+          ),
+          if (premium.isLifetime) ...<Widget>[
             const SizedBox(height: 14),
             Text(
               l10n.premiumLifetimeNote,
@@ -227,7 +227,7 @@ class _PaywallPageState extends State<PaywallPage> {
                 style: TextStyle(fontSize: 12, height: 1.35, color: p.primary),
               ),
             ],
-          ] else ...<Widget>[
+          ] else if (premium.isPremium) ...<Widget>[
             const SizedBox(height: 14),
             OutlinedButton(
               key: const Key('premium-manage'),
@@ -284,6 +284,7 @@ class _PaywallPageState extends State<PaywallPage> {
               'Missing: ${setText(d?.missing)}',
               'Last buy failure: ${d?.lastBuyFailure ?? '-'}',
               'Last store error: ${d?.lastError ?? '-'}',
+              'Offers: ${_offerNotes(d)}',
               'Checked: ${d?.checkedAt?.toLocal().toString() ?? '-'}',
               'Prices from store: ${premium.catalogFromStore}',
             ];
@@ -342,6 +343,14 @@ class _PaywallPageState extends State<PaywallPage> {
     return premium.catalogFromStore
         ? l10n.premiumAppStoreBilling
         : l10n.premiumLoadingStore;
+  }
+
+  String _offerNotes(StoreDiagnostics? diagnostics) {
+    final Map<String, String>? notes = diagnostics?.offerNotes;
+    if (notes == null || notes.isEmpty) return '-';
+    return notes.entries
+        .map((MapEntry<String, String> e) => '${e.key}=${e.value}')
+        .join('; ');
   }
 
   String _planLabel(L10n l10n, String? productId) {

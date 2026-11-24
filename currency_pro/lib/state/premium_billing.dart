@@ -7,8 +7,12 @@ import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:in_app_purchase_android/billing_client_wrappers.dart';
 import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 
+import 'package:in_app_purchase_platform_interface/in_app_purchase_platform_interface.dart'
+    show InAppPurchasePlatform;
+
 import '../core/app_config.dart';
 import '../core/utils/store_environment.dart';
+import 'play_subscription_offer.dart';
 
 /// Outcome of a store purchase, with no receipt or token attached.
 enum PremiumUpdateKind {
@@ -57,9 +61,12 @@ class StoreDiagnostics {
   String? lastError;
 
   /// Why the last `buy()` did not open the store sheet:
-  /// `billing_unavailable`, `product_not_found`, `launch_failed`,
-  /// `platform_<code>` or `error`.
+  /// `billing_unavailable`, `product_not_found`, `missing_offer_token`,
+  /// `launch_failed`, `platform_<code>` or `error`.
   String? lastBuyFailure;
+
+  /// Per-SKU Play notes, e.g. `subs token=yes`.
+  Map<String, String> offerNotes = <String, String>{};
 
   DateTime? checkedAt;
 }
@@ -220,32 +227,50 @@ class StorePremiumBilling implements PremiumBilling {
         debugPrint('[IAP] isAvailable threw: $e');
       }
       diagnostics.available = available;
-      // Do not return here when isReady() is false. On Android that flag
-      // can lag behind startConnection; queryProductDetails waits for it.
-      final ProductDetailsResponse response =
-          await _store.queryProductDetails(AppConfig.premiumProductIds);
-      final IAPError? error = response.error;
-      if (error != null) {
-        diagnostics.lastError = '${error.code}: ${error.message}';
-        debugPrint('[IAP] catalog error ${error.code}: ${error.message}');
+      await _logSubscriptionCapability();
+      // Lifetime is ProductType.inapp. Monthly/yearly are ProductType.subs.
+      // Play's plugin queries every ID as both types in parallel; a failed
+      // in-app query can wipe the subscription results. Query each type
+      // separately through BillingClient so the native product cache keeps
+      // the subscription ProductDetails that launchBillingFlow needs.
+      if (_android) {
+        await _queryAndroid(
+          const <String>{AppConfig.premiumLifetimeId},
+          ProductType.inapp,
+        );
+        await _queryAndroid(AppConfig.premiumSubscriptionIds, ProductType.subs);
+        for (final String id in AppConfig.premiumSubscriptionIds) {
+          if (!_products.containsKey(id)) {
+            await _queryAndroid(<String>{id}, ProductType.subs);
+          }
+        }
+        final Set<String> stillMissing = AppConfig.premiumSubscriptionIds
+            .where((String id) => !_products.containsKey(id))
+            .toSet();
+        if (stillMissing.isNotEmpty) {
+          await _queryAndroid(stillMissing, ProductType.inapp);
+        }
+      } else {
+        await _queryCatalog(const <String>{AppConfig.premiumLifetimeId});
+        await _queryCatalog(AppConfig.premiumSubscriptionIds);
+        for (final String id in AppConfig.premiumSubscriptionIds) {
+          if (!_products.containsKey(id)) {
+            await _queryCatalog(<String>{id});
+          }
+        }
       }
-      diagnostics.missing = response.notFoundIDs.toSet();
-      diagnostics.found = response.productDetails
-          .map((ProductDetails product) => product.id)
-          .toSet();
-      if (response.notFoundIDs.isNotEmpty) {
-        debugPrint('Premium products missing: ${response.notFoundIDs}');
+      diagnostics.found = _products.keys.toSet();
+      diagnostics.missing =
+          AppConfig.premiumProductIds.difference(diagnostics.found);
+      for (final MapEntry<String, ProductDetails> entry in _products.entries) {
+        prices[entry.key] = entry.value.price;
       }
-      for (final ProductDetails product in response.productDetails) {
-        _products[product.id] = _preferProduct(_products[product.id], product);
-        prices[product.id] = _products[product.id]!.price;
-      }
-      if (error == null && diagnostics.missing.isEmpty) {
+      if (diagnostics.missing.isEmpty) {
         diagnostics.lastError = null;
       }
       debugPrint(
-        '[IAP] available=true found=${diagnostics.found} '
-        'missing=${diagnostics.missing}',
+        '[IAP] available=$available found=${diagnostics.found} '
+        'missing=${diagnostics.missing} notes=${diagnostics.offerNotes}',
       );
     } catch (e) {
       diagnostics.lastError = 'catalog: $e';
@@ -254,18 +279,145 @@ class StorePremiumBilling implements PremiumBilling {
     return prices;
   }
 
-  ProductDetails _preferProduct(ProductDetails? existing, ProductDetails next) {
-    if (existing == null) return next;
-    if (next is GooglePlayProductDetails && next.offerToken != null) {
-      if (existing is! GooglePlayProductDetails ||
-          existing.offerToken == null) {
-        return next;
+  Future<void> _logSubscriptionCapability() async {
+    if (!_android) return;
+    try {
+      final InAppPurchaseAndroidPlatformAddition android = _store
+          .getPlatformAddition<InAppPurchaseAndroidPlatformAddition>();
+      final bool subs = await android.isFeatureSupported(
+        BillingClientFeature.subscriptions,
+      );
+      debugPrint('[IAP] Play subscriptions feature=$subs');
+      if (!subs) {
+        diagnostics.lastError =
+            'Play Store on this device does not support subscriptions';
       }
-      final int nextIndex = next.subscriptionIndex ?? -1;
-      final int existingIndex = existing.subscriptionIndex ?? -1;
-      if (nextIndex >= existingIndex) return next;
+    } catch (e) {
+      debugPrint('[IAP] isFeatureSupported threw: $e');
     }
-    return existing;
+  }
+
+  Future<void> _queryCatalog(Set<String> ids) async {
+    if (ids.isEmpty) return;
+    try {
+      final ProductDetailsResponse response =
+          await _store.queryProductDetails(ids);
+      final IAPError? error = response.error;
+      if (error != null) {
+        diagnostics.lastError = '${error.code}: ${error.message}';
+        debugPrint('[IAP] catalog error ${diagnostics.lastError} ids=$ids');
+      }
+      if (response.notFoundIDs.isNotEmpty) {
+        debugPrint('[IAP] not found in $ids → ${response.notFoundIDs}');
+      }
+      _rememberProducts(response.productDetails);
+    } catch (e) {
+      diagnostics.lastError = 'catalog: $e';
+      debugPrint('[IAP] catalog threw for $ids: $e');
+    }
+  }
+
+  Future<void> _queryAndroid(Set<String> ids, ProductType type) async {
+    if (ids.isEmpty) return;
+    final InAppPurchasePlatform platform = InAppPurchasePlatform.instance;
+    if (platform is! InAppPurchaseAndroidPlatform) {
+      await _queryCatalog(ids);
+      return;
+    }
+    try {
+      final ProductDetailsResponseWrapper response =
+          await platform.billingClientManager.runWithClient(
+        (BillingClient client) => client.queryProductDetails(
+          productList: <ProductWrapper>[
+            for (final String id in ids)
+              ProductWrapper(productId: id, productType: type),
+          ],
+        ),
+      );
+      final BillingResponse code = response.billingResult.responseCode;
+      final String unfetched = response.unfetchedProductList
+          .map((UnfetchedProductWrapper item) => item.productId)
+          .join(',');
+      debugPrint(
+        '[IAP] android $type ids=$ids code=$code '
+        'found=${response.productDetailsList.map((ProductDetailsWrapper p) => '${p.productId}/${p.subscriptionOfferDetails?.length ?? 0}').toList()} '
+        'unfetched=$unfetched msg=${response.billingResult.debugMessage}',
+      );
+      if (code != BillingResponse.ok && response.productDetailsList.isEmpty) {
+        diagnostics.lastError =
+            '$type: $code ${response.billingResult.debugMessage}';
+      }
+      final List<ProductDetails> expanded = <ProductDetails>[];
+      for (final ProductDetailsWrapper wrapper
+          in response.productDetailsList) {
+        final List<SubscriptionOfferDetailsWrapper>? offers =
+            wrapper.subscriptionOfferDetails;
+        if (wrapper.productType == ProductType.subs &&
+            (offers == null || offers.isEmpty)) {
+          diagnostics.lastError =
+              '${wrapper.productId}: Play returned no subscription offers. Activate an auto-renewing base plan.';
+          diagnostics.offerNotes[wrapper.productId] = 'subs offers=0';
+          debugPrint('[IAP] ${diagnostics.lastError}');
+          continue;
+        }
+        expanded.addAll(
+          GooglePlayProductDetails.fromProductDetails(wrapper),
+        );
+      }
+      _rememberProducts(expanded);
+    } catch (e) {
+      diagnostics.lastError = 'catalog $type: $e';
+      debugPrint('[IAP] android query $type threw: $e');
+    }
+  }
+
+  void _rememberProducts(List<ProductDetails> products) {
+    final Map<String, List<ProductDetails>> byId =
+        <String, List<ProductDetails>>{};
+    for (final ProductDetails product in products) {
+      byId.putIfAbsent(product.id, () => <ProductDetails>[]).add(product);
+    }
+    for (final MapEntry<String, List<ProductDetails>> entry in byId.entries) {
+      final ProductDetails chosen = _bestForId(entry.value);
+      _products[entry.key] = chosen;
+      final String? token = _offerTokenOf(chosen);
+      final String type = chosen is GooglePlayProductDetails
+          ? chosen.productDetails.productType.name
+          : 'store';
+      diagnostics.offerNotes[entry.key] =
+          '$type token=${token == null || token.isEmpty ? 'no' : 'yes'}';
+      debugPrint(
+        '[IAP] loaded ${entry.key} price=${chosen.price} '
+        '${diagnostics.offerNotes[entry.key]}',
+      );
+    }
+  }
+
+  /// Play returns one [ProductDetails] per subscription offer. Prefer the
+  /// auto-renewing base plan (no [SubscriptionOfferDetailsWrapper.offerId]).
+  ProductDetails _bestForId(List<ProductDetails> options) {
+    if (options.length == 1) return options.first;
+    final List<GooglePlayProductDetails> play = options
+        .whereType<GooglePlayProductDetails>()
+        .toList();
+    if (play.isEmpty) return options.first;
+    final SubscriptionOfferDetailsWrapper? picked = PlaySubscriptionOffer.pick(
+      play.first.productDetails.subscriptionOfferDetails,
+    );
+    if (picked == null) return play.first;
+    for (final GooglePlayProductDetails product in play) {
+      if (product.offerToken == picked.offerIdToken) return product;
+    }
+    return play.first;
+  }
+
+  String? _offerTokenOf(ProductDetails? product) {
+    if (product is! GooglePlayProductDetails) return null;
+    final String? indexed = product.offerToken;
+    if (indexed != null && indexed.isNotEmpty) return indexed;
+    return PlaySubscriptionOffer.pick(
+      product.productDetails.subscriptionOfferDetails,
+    )?.offerIdToken;
   }
 
   /// Play's billing connection often is not ready on the first call after
@@ -283,6 +435,17 @@ class StorePremiumBilling implements PremiumBilling {
   @override
   Future<bool> buy(String productId) async {
     diagnostics.lastBuyFailure = null;
+    if (_android) {
+      final ProductType type =
+          AppConfig.premiumSubscriptionIds.contains(productId)
+              ? ProductType.subs
+              : ProductType.inapp;
+      await _queryAndroid(<String>{productId}, type);
+      if (!_products.containsKey(productId) &&
+          AppConfig.premiumSubscriptionIds.contains(productId)) {
+        await _queryAndroid(<String>{productId}, ProductType.inapp);
+      }
+    }
     ProductDetails? product = _products[productId];
     for (int attempt = 0;
         product == null && attempt < _buyAttempts;
@@ -302,35 +465,78 @@ class StorePremiumBilling implements PremiumBilling {
       }
       return _failBuy(productId, 'product_not_found');
     }
+    final String? token = _offerTokenOf(product);
+    final bool playSub = product is GooglePlayProductDetails &&
+        product.productDetails.productType == ProductType.subs;
+    if (playSub && (token == null || token.isEmpty)) {
+      debugPrint('[IAP] buy $productId: subscription has no offer token');
+      return _failBuy(productId, 'missing_offer_token');
+    }
     await _syncOwnedPurchases(emit: false);
-    final PurchaseParam param = _purchaseParam(product);
+    return _launchBuy(product, token: token, allowReplace: true);
+  }
+
+  Future<bool> _launchBuy(
+    ProductDetails product, {
+    required String? token,
+    required bool allowReplace,
+  }) async {
     try {
+      final PurchaseParam param = _purchaseParam(
+        product,
+        token: token,
+        allowReplace: allowReplace,
+      );
       final bool started =
           await _store.buyNonConsumable(purchaseParam: param);
-      if (!started) return _failBuy(productId, 'launch_failed');
-      debugPrint('[IAP] buy $productId: store sheet opened');
+      if (!started) return _failBuy(product.id, 'launch_failed');
+      debugPrint('[IAP] buy ${product.id}: store sheet opened');
       return true;
     } on PlatformException catch (e) {
       diagnostics.lastError = '${e.code}: ${e.message}';
       debugPrint('Premium buy platform error: ${e.code} ${e.message}');
-      return _failBuy(productId, 'platform_${e.code}');
+      if (allowReplace && _android) {
+        debugPrint(
+          '[IAP] buy ${product.id} ${e.code}, retry without replacement',
+        );
+        if (AppConfig.premiumSubscriptionIds.contains(product.id)) {
+          await _queryAndroid(<String>{product.id}, ProductType.subs);
+        }
+        final ProductDetails refreshed = _products[product.id] ?? product;
+        return _launchBuy(
+          refreshed,
+          token: _offerTokenOf(refreshed),
+          allowReplace: false,
+        );
+      }
+      return _failBuy(product.id, 'platform_${e.code}');
     } catch (e) {
       diagnostics.lastError = '$e';
       debugPrint('Premium buy threw: $e');
-      return _failBuy(productId, 'error');
+      return _failBuy(product.id, 'error');
     }
   }
 
-  PurchaseParam _purchaseParam(ProductDetails product) {
+  PurchaseParam _purchaseParam(
+    ProductDetails product, {
+    required String? token,
+    required bool allowReplace,
+  }) {
     if (!_android) {
       return PurchaseParam(productDetails: product);
     }
     final String? offerToken =
-        product is GooglePlayProductDetails ? product.offerToken : null;
-    final bool incomingIsSub = offerToken != null;
-    final GooglePlayPurchaseDetails? oldSub = incomingIsSub
-        ? _playSubscriptionToReplace(product.id)
-        : null;
+        token != null && token.isNotEmpty ? token : null;
+    GooglePlayPurchaseDetails? oldSub;
+    if (allowReplace && offerToken != null) {
+      final GooglePlayPurchaseDetails? candidate =
+          _playSubscriptionToReplace(product.id);
+      if (candidate != null &&
+          _products.containsKey(candidate.productID) &&
+          candidate.verificationData.serverVerificationData.isNotEmpty) {
+        oldSub = candidate;
+      }
+    }
     return GooglePlayPurchaseParam(
       productDetails: product,
       offerToken: offerToken,

@@ -41,6 +41,10 @@ class AdjustAnalytics {
       );
       config.logLevel =
           kReleaseMode ? AdjustLogLevel.suppress : AdjustLogLevel.verbose;
+      // Splash asks ATT after runApp. Wait so the first session can include IDFA.
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        config.attConsentWaitingInterval = 30;
+      }
       Adjust.initSdk(config);
     } catch (e) {
       debugPrint('Adjust init failed: $e');

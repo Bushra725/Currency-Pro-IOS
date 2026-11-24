@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../../core/ads/ads_service.dart';
+import '../../core/ads/interstitial_policy.dart';
 import '../../core/ads/native_ad_card.dart';
 import '../../core/analytics/screen_tracker.dart';
 import '../../core/l10n/l10n.dart';
@@ -47,6 +50,7 @@ class ConverterHubPage extends StatelessWidget {
               subtitle: l10n.unitsCount('${c.units.length}'),
               onTap: () {
                 AppAnalytics.tap('converters_open_unit', <String, Object>{'category': c.id});
+                _offerHubToTool(context);
                 Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   settings: RouteSettings(name: '/unit-${c.id}'),
@@ -64,6 +68,7 @@ class ConverterHubPage extends StatelessWidget {
             subtitle: l10n.heightSub,
             onTap: () {
               AppAnalytics.tap('converters_open_height');
+              _offerHubToTool(context);
               Navigator.of(context).pushNamed(Routes.height);
             },
           ),
@@ -75,6 +80,7 @@ class ConverterHubPage extends StatelessWidget {
             subtitle: l10n.numberBaseSub,
             onTap: () {
               AppAnalytics.tap('converters_open_number_base');
+              _offerHubToTool(context);
               Navigator.of(context).pushNamed(Routes.numberBase);
             },
           ),
@@ -97,6 +103,14 @@ class ConverterHubPage extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  static void _offerHubToTool(BuildContext context) {
+    try {
+      context.read<AdsService>().offerInterstitial(
+            InterstitialPlacement.hubToTool,
+          );
+    } catch (_) {}
   }
 
   Widget _tile(

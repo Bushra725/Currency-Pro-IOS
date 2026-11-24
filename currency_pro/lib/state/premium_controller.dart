@@ -126,8 +126,7 @@ class PremiumController extends ChangeNotifier {
   Future<void> buy([String? productId]) async {
     final String sku = productId ?? AppConfig.premiumLifetimeId;
     if (busy) return;
-    if (isPremium && AppConfig.premiumRank(sku) <=
-        AppConfig.premiumRank(activeProductId ?? '')) {
+    if (isPremium && sku == activeProductId) {
       return;
     }
     busy = true;
@@ -154,6 +153,7 @@ class PremiumController extends ChangeNotifier {
     final String reason = diagnostics?.lastBuyFailure ?? 'store_unavailable';
     notice = switch (reason) {
       'product_not_found' => PremiumNotice.productNotFound,
+      'missing_offer_token' => PremiumNotice.productNotFound,
       'billing_unavailable' => PremiumNotice.storeUnavailable,
       'store_unavailable' => PremiumNotice.storeUnavailable,
       _ => PremiumNotice.failed,

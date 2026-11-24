@@ -123,8 +123,6 @@ class AdReturnObserver extends NavigatorObserver {
     _lastTriggerAt = now;
     _lastPlacement = placement;
     debugPrint('[Inter] trigger ${placement.name}');
-    Future<void>.delayed(const Duration(milliseconds: 300), () {
-      _ads.offerInterstitial(placement);
-    });
+    _ads.offerInterstitial(placement);
   }
 }

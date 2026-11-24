@@ -303,4 +303,33 @@ void main() {
       contains('permission_reminder'),
     );
   });
+
+  test('every local category has catalog entries for debug fire-now', () {
+    expect(
+      LocalNotificationCatalog.byCategory(LocalNotifCategory.tips),
+      isNotEmpty,
+    );
+    expect(
+      LocalNotificationCatalog.byCategory(LocalNotifCategory.offers),
+      isNotEmpty,
+    );
+    expect(
+      LocalNotificationCatalog.byCategory(LocalNotifCategory.permission),
+      isNotEmpty,
+    );
+    expect(
+      LocalNotificationCatalog.byCategory(LocalNotifCategory.offers).single.id,
+      'paywall_offer',
+    );
+    expect(
+      LocalNotificationCatalog.byCategory(LocalNotifCategory.permission)
+          .single
+          .id,
+      'permission_reminder',
+    );
+    final Set<int> pluginIds = LocalNotificationCatalog.all
+        .map((LocalNotifDef d) => d.pluginId)
+        .toSet();
+    expect(pluginIds.length, LocalNotificationCatalog.all.length);
+  });
 }

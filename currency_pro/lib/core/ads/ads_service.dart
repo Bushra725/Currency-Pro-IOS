@@ -22,13 +22,14 @@ class AdsService extends ChangeNotifier {
     if (until > 0) {
       _adsFreeUntil = DateTime.fromMillisecondsSinceEpoch(until);
     }
-    // App Open cooldown survives restarts. Interstitial stamps are only
-    // kept in release — a debug session must be able to show one on the
-    // first screen change even if an earlier install recorded a show.
+    // App Open and interstitial cooldowns both survive restarts so the
+    // Remote Config gap cannot be bypassed by killing the process.
     _lastAppOpenAt = _readStamp(PrefsService.kLastAppOpenAt);
-    if (kReleaseMode) {
-      _lastInterstitialAt = _readStamp(PrefsService.kLastInterstitialAt);
+    _lastInterstitialAt = _readStamp(PrefsService.kLastInterstitialAt);
+    if (_lastInterstitialAt != null) {
+      _interstitialPolicy.seedLastShown(_lastInterstitialAt!);
     }
+    _syncInterstitialFloor();
     _remote.addListener(_onRemoteChanged);
   }
 
@@ -54,6 +55,7 @@ class AdsService extends ChangeNotifier {
   /// App Open on top of an interstitial (e.g. after an ad click returns).
   bool get _showingFullscreen => _fullscreenFlag;
   DateTime? _fullscreenSetAt;
+  bool _fullscreenPresented = false;
   set _showingFullscreen(bool value) {
     if (_fullscreenFlag == value) return;
     _fullscreenFlag = value;
@@ -62,20 +64,54 @@ class AdsService extends ChangeNotifier {
     } else {
       _lastFullscreenClosedAt = DateTime.now();
       _fullscreenSetAt = null;
+      _fullscreenPresented = false;
     }
     if (!_android) unawaited(_iosInvoke('setFullscreenBusy', value));
   }
 
-  /// App Open can leave this flag stuck if the SDK never dismisses. That
-  /// blocked every later interstitial.
+  /// Minimum gap between any two full-screen ads so they never stack.
+  Duration get _fullscreenGap => _remote.gapAfterAppOpen;
+
+  /// App Open can leave this flag stuck if the SDK never dismisses. Never
+  /// clear it while a show callback has confirmed an ad is on screen —
+  /// that would let the next format overlap.
   void _clearStaleFullscreen() {
     if (!_fullscreenFlag) return;
+    if (_fullscreenPresented) return;
     final DateTime? setAt = _fullscreenSetAt;
     if (setAt == null ||
-        DateTime.now().difference(setAt) > const Duration(seconds: 4)) {
+        DateTime.now().difference(setAt) > const Duration(seconds: 6)) {
       debugPrint('[Inter] clearing stale fullscreen flag');
       _showingFullscreen = false;
     }
+  }
+
+  /// True when another full-screen ad is up, or one just closed.
+  @visibleForTesting
+  static bool fullscreenWouldOverlap({
+    required bool showing,
+    required DateTime? lastAt,
+    required DateTime now,
+    required Duration gap,
+  }) {
+    if (showing) return true;
+    if (lastAt == null) return false;
+    return now.difference(lastAt) < gap;
+  }
+
+  bool _wouldOverlapNow({
+    bool includeInterstitialLock = true,
+    bool includeAppOpenLock = true,
+  }) {
+    _clearStaleFullscreen();
+    return fullscreenWouldOverlap(
+      showing: _showingFullscreen ||
+          (includeAppOpenLock && _appOpenShowLock) ||
+          (includeInterstitialLock && _interstitialShowLock),
+      lastAt: _lastFullscreenAt ?? _lastFullscreenClosedAt,
+      now: DateTime.now(),
+      gap: _fullscreenGap,
+    );
   }
   bool _initialized = false;
   Future<void>? _initFuture;
@@ -83,11 +119,21 @@ class AdsService extends ChangeNotifier {
   bool _enabled = false;
   int _featureExits = 0;
   int _screenChangesSinceAd = 0;
-  final InterstitialPolicy _interstitialPolicy = InterstitialPolicy(
-    timeFloor: kReleaseMode
-        ? InterstitialPolicy.releaseTimeFloor
-        : Duration.zero,
-  );
+  final InterstitialPolicy _interstitialPolicy = InterstitialPolicy();
+
+  /// Wait between two interstitial shows. Driven by Remote Config
+  /// `interstitial_min_interval_sec` (clamped 30–3600s).
+  Duration get interstitialCooldown => _remote.interstitialGap;
+
+  void _syncInterstitialFloor() {
+    _interstitialPolicy.timeFloor = interstitialCooldown;
+  }
+
+  int get interstitialCooldownRemainingSec =>
+      cooldownLeft(_lastInterstitialAt, interstitialCooldown);
+
+  int get interstitialShownThisSession => _interstitialPolicy.shownThisSession;
+
   InterstitialPlacement? _offeredPlacement;
   int _interstitialRetries = 0;
   int _appOpenRetries = 0;
@@ -107,7 +153,7 @@ class AdsService extends ChangeNotifier {
   /// (that would be an unexpected ad under AdMob policy).
   /// Kept long enough that a load started at splash can still present after
   /// onboarding, without popping up minutes later.
-  static const Duration _appOpenRequestWindow = Duration(seconds: 12);
+  static const Duration _appOpenRequestWindow = Duration(seconds: 60);
 
   bool get _pendingAppOpenShow {
     if (!_appOpenRequested) return false;
@@ -226,7 +272,19 @@ class AdsService extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool get adsMasterEnabled => _remote.adsEnabled;
+  /// Master switch. Debug always serves ads. In release, `ads_enabled=false`
+  /// only kills ads when every format flag is also off — a lone false master
+  /// with interstitial/app-open still true is treated as a console mistake.
+  bool get adsMasterEnabled {
+    if (!kReleaseMode) return true;
+    if (_remote.adsEnabled) return true;
+    return _remote.bannerAdsEnabled ||
+        _remote.interstitialAdsEnabled ||
+        _remote.nativeAdsEnabled ||
+        _remote.appOpenAdsEnabled ||
+        _remote.rewardedAdsEnabled;
+  }
+
   bool get bannerAdsEnabled => adsMasterEnabled && _remote.bannerAdsEnabled;
   bool get interstitialAdsEnabled =>
       adsMasterEnabled && _remote.interstitialAdsEnabled;
@@ -236,7 +294,7 @@ class AdsService extends ChangeNotifier {
 
   bool get adsMuted {
     if (!adsMasterEnabled) return true;
-    if (_premium) return true;
+    if (_premium && kReleaseMode) return true;
     final DateTime? until = _adsFreeUntil;
     if (until == null) return false;
     if (DateTime.now().isBefore(until)) return true;
@@ -402,6 +460,10 @@ class AdsService extends ChangeNotifier {
   }
 
   void _onRemoteChanged() {
+    _syncInterstitialFloor();
+    if (adsMasterEnabled && !_sdkReady) {
+      unawaited(initialize());
+    }
     if (!bannerAdsEnabled && _banner != null) {
       _banner?.dispose();
       _banner = null;
@@ -425,7 +487,17 @@ class AdsService extends ChangeNotifier {
   }
 
   Future<void> initialize() async {
-    if (!isSupported || !adsMasterEnabled) return;
+    if (!isSupported) return;
+    if (!adsMasterEnabled) {
+      debugPrint(
+        '[Ads] initialize skipped: remote ads_enabled='
+        '${_remote.adsEnabled} formats banner=${_remote.bannerAdsEnabled} '
+        'inter=${_remote.interstitialAdsEnabled} '
+        'native=${_remote.nativeAdsEnabled} '
+        'appOpen=${_remote.appOpenAdsEnabled}',
+      );
+      return;
+    }
     if (_sdkReady) return;
     final Future<void>? inFlight = _initFuture;
     if (inFlight != null) return inFlight;
@@ -621,9 +693,8 @@ class AdsService extends ChangeNotifier {
       _backgroundedAt = null;
       return;
     }
-    final DateTime? closed = _lastFullscreenClosedAt;
-    if (closed != null && now.difference(closed) < const Duration(seconds: 3)) {
-      debugPrint('[AppOpen] resume skipped ($reason): an ad just closed');
+    if (_wouldOverlapNow()) {
+      debugPrint('[AppOpen] resume skipped ($reason): another ad is up or just closed');
       _backgroundedAt = null;
       return;
     }
@@ -830,7 +901,10 @@ class AdsService extends ChangeNotifier {
   }
 
   Future<void> loadInterstitial() async {
-    if (!isSupported || adsMuted || !interstitialAdsEnabled) {
+    if (!isSupported || adsMuted) {
+      return;
+    }
+    if (kReleaseMode && !interstitialAdsEnabled) {
       return;
     }
     if (!_sdkReady) return;
@@ -855,7 +929,8 @@ class AdsService extends ChangeNotifier {
             if (_pendingInterstitialFresh &&
                 _homeReady &&
                 _enabled &&
-                !adsMuted) {
+                !adsMuted &&
+                !_wouldOverlapNow()) {
               unawaited(_showInterstitial());
             }
           },
@@ -1029,7 +1104,8 @@ class AdsService extends ChangeNotifier {
 
   /// Preload while the user is on a dwell screen so the ad is ready on exit.
   void prepareReturnInterstitial() {
-    if (!_homeReady || adsMuted || !interstitialAdsEnabled) return;
+    if (adsMuted) return;
+    if (kReleaseMode && (!_homeReady || !interstitialAdsEnabled)) return;
     unawaited(loadInterstitial());
   }
 
@@ -1056,25 +1132,38 @@ class AdsService extends ChangeNotifier {
     return offerInterstitial(InterstitialPlacement.simulationResult);
   }
 
-  /// Offer an interstitial at one of the six natural breaks. Gated by the
-  /// skip-first counter, a 75s floor, and a cap of 4 per session.
+  /// Offer an interstitial at one of the six natural breaks.
   Future<void> offerInterstitial(InterstitialPlacement placement) async {
     debugPrint('[Inter] requested (${placement.name}) homeReady=$_homeReady '
-        'enabled=$_enabled muted=$adsMuted ready=${_interstitial != null}');
-    _clearStaleFullscreen();
-    if (!_homeReady) {
-      _enabled = true;
-      _homeReady = true;
+        'enabled=$_enabled muted=$adsMuted sdk=$_sdkReady '
+        'ready=${_interstitial != null} showing=$_showingFullscreen');
+    _enabled = true;
+    _homeReady = true;
+    if (!_sdkReady) {
+      await initialize();
     }
     if (adsMuted) {
       debugPrint('[Inter] skipped muted premium=$_premium');
       return;
     }
-    if (!interstitialAdsEnabled) {
+    if (kReleaseMode && !interstitialAdsEnabled) {
       debugPrint('[Inter] skipped: remote flag off');
       return;
     }
+    if (_wouldOverlapNow()) {
+      debugPrint('[Inter] skipped overlap showing=$_showingFullscreen '
+          'appOpenLock=$_appOpenShowLock interLock=$_interstitialShowLock');
+      unawaited(loadInterstitial());
+      return;
+    }
     final DateTime now = DateTime.now();
+    final int cooldownSec =
+        cooldownLeft(_lastInterstitialAt, interstitialCooldown);
+    if (cooldownSec > 0) {
+      debugPrint('[Inter] gated ${placement.name} cooldown ${cooldownSec}s left');
+      unawaited(loadInterstitial());
+      return;
+    }
     if (!_interstitialPolicy.noteEligible(placement, now)) {
       debugPrint('[Inter] gated ${placement.name} '
           '${_interstitialPolicy.lastSkipReason} '
@@ -1086,11 +1175,6 @@ class AdsService extends ChangeNotifier {
       return;
     }
     _offeredPlacement = placement;
-    if (_showingFullscreen) {
-      _queueInterstitial();
-      debugPrint('[Inter] queued: another fullscreen ad is up');
-      return;
-    }
     _screenChangesSinceAd = 0;
     _featureExits++;
     await _showInterstitial();
@@ -1120,10 +1204,10 @@ class AdsService extends ChangeNotifier {
         !_enabled ||
         adsMuted ||
         !appOpenAdsEnabled ||
-        _showingFullscreen) {
+        _wouldOverlapNow()) {
       debugPrint(
         '[AppOpen] skipped homeReady=$_homeReady enabled=$_enabled '
-        'muted=$adsMuted showing=$_showingFullscreen',
+        'muted=$adsMuted showing=$_showingFullscreen overlap=true',
       );
       return;
     }
@@ -1143,7 +1227,7 @@ class AdsService extends ChangeNotifier {
     try {
       AppOpenAd? ad = _appOpen;
       ad ??= await _waitForAppOpen();
-      if (!_homeReady || adsMuted || _showingFullscreen) {
+      if (!_homeReady || adsMuted || _wouldOverlapNow()) {
         debugPrint('[AppOpen] aborted after wait');
         return;
       }
@@ -1171,7 +1255,7 @@ class AdsService extends ChangeNotifier {
   }
 
   Future<void> _presentAppOpen(AppOpenAd ad) async {
-    if (_showingFullscreen) return;
+    if (_wouldOverlapNow(includeAppOpenLock: false)) return;
     _showingFullscreen = true;
     _appOpen = null;
     bool presented = false;
@@ -1184,8 +1268,9 @@ class AdsService extends ChangeNotifier {
     });
 
     ad.fullScreenContentCallback = FullScreenContentCallback<AppOpenAd>(
-      onAdShowedFullScreenContent: (AppOpenAd ad) {
+        onAdShowedFullScreenContent: (AppOpenAd ad) {
         presented = true;
+        _fullscreenPresented = true;
         debugPrint('[AppOpen] showed');
         _lastAppOpenAt = DateTime.now();
         _lastFullscreenAt = _lastAppOpenAt;
@@ -1200,10 +1285,8 @@ class AdsService extends ChangeNotifier {
         debugPrint('[AppOpen] dismissed');
         ad.dispose();
         _showingFullscreen = false;
+        _pendingInterstitialShow = false;
         loadAppOpen();
-        if (_pendingInterstitialFresh) {
-          unawaited(_showInterstitial());
-        }
       },
       onAdFailedToShowFullScreenContent: (AppOpenAd ad, AdError error) {
         AppAnalytics.adFailedToShow(
@@ -1324,29 +1407,29 @@ class AdsService extends ChangeNotifier {
   }
 
   Future<void> _showInterstitial() async {
-    if (_interstitialShowLock || _showingFullscreen) {
-      _queueInterstitial();
+    if (_interstitialShowLock ||
+        _wouldOverlapNow(includeInterstitialLock: false)) {
+      debugPrint('[Inter] skipped show: overlap or already in flight');
       return;
     }
     _interstitialShowLock = true;
     _queueInterstitial();
     try {
+      if (!_sdkReady) {
+        await initialize();
+      }
       final InterstitialAd? ad = await _waitForInterstitial();
       if (ad == null) {
-        debugPrint('[Inter] not loaded yet; shows only if it loads within 12s');
+        debugPrint('[Inter] not loaded yet; will show if it loads in 20s');
         unawaited(loadInterstitial());
         return;
       }
 
       await _waitUntilUiActive();
-      await Future<void>.delayed(
-        Duration(milliseconds: _android ? 250 : 200),
-      );
-      if (adsMuted || _showingFullscreen || !_homeReady) {
-        debugPrint(
-          '[Inter] aborted muted=$adsMuted showing=$_showingFullscreen '
-          'homeReady=$_homeReady',
-        );
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      if (adsMuted ||
+          _wouldOverlapNow(includeInterstitialLock: false)) {
+        debugPrint('[Inter] aborted muted=$adsMuted');
         return;
       }
       _showingFullscreen = true;
@@ -1357,13 +1440,11 @@ class AdsService extends ChangeNotifier {
       ad.fullScreenContentCallback = FullScreenContentCallback<InterstitialAd>(
         onAdShowedFullScreenContent: (InterstitialAd ad) {
           presented = true;
+          _fullscreenPresented = true;
           debugPrint('[Inter] showed');
           _pendingInterstitialShow = false;
           _screenChangesSinceAd = 0;
-          _lastFullscreenAt = DateTime.now();
-          _lastInterstitialAt = _lastFullscreenAt;
-          _interstitialPolicy.markShown(_lastInterstitialAt!);
-          _saveStamp(PrefsService.kLastInterstitialAt, _lastInterstitialAt!);
+          _stampInterstitialShown(DateTime.now());
           AppAnalytics.adShownEvent(
             format: 'interstitial',
             placement: _offeredPlacement?.name ?? 'navigation',
@@ -1432,9 +1513,7 @@ class AdsService extends ChangeNotifier {
         presented = true;
         debugPrint('[Inter] rewarded interstitial showed');
         _screenChangesSinceAd = 0;
-        _lastFullscreenAt = DateTime.now();
-        _lastInterstitialAt = _lastFullscreenAt;
-        _saveStamp(PrefsService.kLastInterstitialAt, _lastInterstitialAt!);
+        _stampInterstitialShown(DateTime.now());
         AppAnalytics.adShownEvent(
           format: 'rewarded_interstitial',
           placement: 'navigation',
@@ -1494,6 +1573,14 @@ class AdsService extends ChangeNotifier {
       valueMicros: valueMicros,
       currency: currencyCode,
     );
+  }
+
+  void _stampInterstitialShown(DateTime at) {
+    _lastFullscreenAt = at;
+    _lastInterstitialAt = at;
+    _interstitialPolicy.markShown(at);
+    _saveStamp(PrefsService.kLastInterstitialAt, at);
+    notifyListeners();
   }
 
   bool _canShowFullscreen(Duration gap, {DateTime? last}) {

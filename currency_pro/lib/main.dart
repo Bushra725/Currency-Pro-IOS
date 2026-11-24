@@ -83,6 +83,7 @@ Future<void> main() async {
 
   WidgetsBinding.instance.addPostFrameCallback((_) {
     unawaited(premium.connectStore());
+    unawaited(remoteConfig.load(force: true));
   });
   runApp(
     MultiProvider(
