@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
@@ -27,9 +29,13 @@ class _NativeAdCardState extends State<NativeAdCard> {
   NativeAd? _ad;
   bool _loaded = false;
   bool _failed = false;
-  bool _retriedSample = false;
+  bool _loading = false;
   bool _retriedMedium = false;
+  bool _retriedSample = false;
   bool _wasMuted = false;
+  bool _attachedToWidget = false;
+  bool _overlayDropScheduled = false;
+  Timer? _retryTimer;
 
   static bool get _ios =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
@@ -37,7 +43,7 @@ class _NativeAdCardState extends State<NativeAdCard> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _ensureLoaded());
   }
 
   NativeTemplateStyle _mediumStyle(AppPalette p) {
@@ -67,26 +73,61 @@ class _NativeAdCardState extends State<NativeAdCard> {
     );
   }
 
-  void _load({bool useIosFactory = true}) {
-    if (!mounted || !AdsService.isSupported) return;
-    final AdsService ads = context.read<AdsService>();
-    if (ads.adsMuted || !ads.nativeAdsEnabled || !ads.sdkReady) return;
-
+  void _disposeAd() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
     _ad?.dispose();
     _ad = null;
     _loaded = false;
+    _loading = false;
+    _attachedToWidget = false;
+  }
+
+  void _scheduleRetry() {
+    _retryTimer?.cancel();
+    _retryTimer = Timer(const Duration(seconds: 4), () {
+      if (!mounted) return;
+      _failed = false;
+      _loading = false;
+      _ensureLoaded();
+    });
+  }
+
+  void _ensureLoaded() {
+    if (!mounted || _loading || _loaded) return;
+    _load();
+  }
+
+  void _load({bool useIosFactory = true}) {
+    if (!mounted || !AdsService.isSupported) return;
+    final AdsService ads = context.read<AdsService>();
+    if (ads.adsMuted || !ads.nativeAdsEnabled || !ads.sdkReady) {
+      return;
+    }
+    if (_loading) return;
+
+    _retryTimer?.cancel();
+    _ad?.dispose();
+    _ad = null;
+    _loaded = false;
+    _attachedToWidget = false;
+    _loading = true;
 
     final AppPalette p = context.palette;
     final bool factory = _ios && useIosFactory;
+    final String unitId = AdsService.nativeAdUnitId;
+    debugPrint('[Native] loading $unitId factory=$factory');
     final NativeAdListener listener = NativeAdListener(
       onPaidEvent: AdsService.reportPaid,
       onAdLoaded: (Ad ad) {
+        debugPrint('[Native] loaded ${ad.adUnitId}');
         if (!mounted) {
           ad.dispose();
           return;
         }
         setState(() {
           _loaded = true;
+          _loading = false;
           _failed = false;
         });
       },
@@ -103,36 +144,49 @@ class _NativeAdCardState extends State<NativeAdCard> {
           code: '${error.code}',
           message: error.message,
         );
-        debugPrint('Native ad failed: $error');
+        debugPrint('[Native] failed: $error');
         ad.dispose();
         if (identical(_ad, ad)) _ad = null;
+        _loading = false;
         if (!mounted) return;
         if (factory && !_retriedMedium) {
           _retriedMedium = true;
           _load(useIosFactory: false);
           return;
         }
-        if (error.code == 3) {
-          context.read<AdsService>().retryWithSampleAds();
+        if (!_retriedSample) {
+          // Logs and returns without swapping units now — the live unit is
+          // the only one this card will ever request. Kept as one extra
+          // live retry rather than an immediate give-up.
+          _retriedSample = true;
+          context.read<AdsService>().useNativeSampleFallback();
+          _load(useIosFactory: false);
+          return;
         }
         setState(() => _failed = true);
+        _scheduleRetry();
       },
     );
-    final NativeAd ad = NativeAd(
-      adUnitId: AdsService.nativeAdUnitId,
-      factoryId: factory ? 'native_media' : null,
-      request: const AdRequest(),
-      listener: listener,
-      nativeTemplateStyle: factory ? null : _mediumStyle(p),
-    );
+    final NativeAd ad = factory
+        ? NativeAd(
+            adUnitId: unitId,
+            factoryId: 'native_media',
+            request: const AdRequest(),
+            listener: listener,
+          )
+        : NativeAd(
+            adUnitId: unitId,
+            request: const AdRequest(),
+            listener: listener,
+            nativeTemplateStyle: _mediumStyle(p),
+          );
     _ad = ad;
     ad.load();
   }
 
   @override
   void dispose() {
-    _ad?.dispose();
-    _ad = null;
+    _disposeAd();
     super.dispose();
   }
 
@@ -140,43 +194,44 @@ class _NativeAdCardState extends State<NativeAdCard> {
   Widget build(BuildContext context) {
     final AdsService ads = context.watch<AdsService>();
     if (!AdsService.isSupported || ads.adsMuted || !ads.nativeAdsEnabled) {
-      _wasMuted = true;
+      if (!_wasMuted) {
+        _wasMuted = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          _disposeAd();
+          setState(() {});
+        });
+      }
       return const SizedBox.shrink();
     }
     if (_wasMuted) {
       _wasMuted = false;
       _failed = false;
-      _loaded = false;
       _retriedSample = false;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _ad?.dispose();
-        _ad = null;
-        if (mounted) _load();
-      });
     }
-    if (ads.sdkReady && _ad == null && !_failed && !_loaded) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _load();
-      });
+    // Hide the platform view during a live full-screen ad so it cannot
+    // draw on top. Do not dispose — destroying a filled native is why
+    // some screens came back empty after App Open.
+    if (ads.overlayAdsHidden) {
+      return const SizedBox.shrink();
     }
-    if (ads.usingSampleAds && _failed && !_retriedSample) {
-      _retriedSample = true;
-      _failed = false;
+    if (ads.sdkReady && _ad == null && !_failed && !_loading) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _load(useIosFactory: !_retriedMedium);
+        if (mounted) _ensureLoaded();
       });
     }
     if (_failed || _ad == null || !_loaded) {
       return const SizedBox.shrink();
     }
 
+    _attachedToWidget = true;
     final double height = widget.height ?? AppConfig.nativeAdCardHeight;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       child: SizedBox(
         height: height,
         width: double.infinity,
-        child: AdWidget(ad: _ad!),
+        child: AdWidget(key: ObjectKey(_ad), ad: _ad!),
       ),
     );
   }

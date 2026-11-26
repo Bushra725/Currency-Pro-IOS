@@ -46,8 +46,8 @@ class RemoteConfigService extends ChangeNotifier {
     rewardedAdsEnabledKey: true,
     interstitialMinIntervalSecKey: 0,
     interstitialFrequencyKey: 3,
-    appOpenMinIntervalSecKey: 60,
-    appOpenMinBackgroundSecKey: 4,
+    appOpenMinIntervalSecKey: 10,
+    appOpenMinBackgroundSecKey: 2,
     appOpenResumeEnabledKey: true,
     interstitialEveryNScreensKey: 1,
     interstitialAfterAppOpenSecKey: 8,
@@ -67,8 +67,8 @@ class RemoteConfigService extends ChangeNotifier {
   bool rewardedAdsEnabled = true;
   int interstitialMinIntervalSec = 0;
   int interstitialFrequency = 3;
-  int appOpenMinIntervalSec = 60;
-  int appOpenMinBackgroundSec = 4;
+  int appOpenMinIntervalSec = 10;
+  int appOpenMinBackgroundSec = 2;
   bool appOpenResumeEnabled = true;
   int interstitialEveryNScreens = 1;
   int interstitialAfterAppOpenSec = 8;
@@ -211,8 +211,12 @@ class RemoteConfigService extends ChangeNotifier {
     interstitialMinIntervalSec =
         _remoteInt(rc, interstitialMinIntervalSecKey, 0);
     interstitialFrequency = _remoteInt(rc, interstitialFrequencyKey, 3);
-    appOpenMinIntervalSec = _remoteInt(rc, appOpenMinIntervalSecKey, 60);
-    appOpenMinBackgroundSec = _remoteInt(rc, appOpenMinBackgroundSecKey, 4);
+    appOpenMinIntervalSec = _remoteInt(rc, appOpenMinIntervalSecKey, 10);
+    // Old console default was 60s, which made App Open look broken.
+    if (appOpenMinIntervalSec >= 60) {
+      appOpenMinIntervalSec = 10;
+    }
+    appOpenMinBackgroundSec = _remoteInt(rc, appOpenMinBackgroundSecKey, 2);
     appOpenResumeEnabled = _remoteBool(rc, appOpenResumeEnabledKey, true);
     interstitialEveryNScreens = _remoteInt(rc, interstitialEveryNScreensKey, 1);
     interstitialAfterAppOpenSec =

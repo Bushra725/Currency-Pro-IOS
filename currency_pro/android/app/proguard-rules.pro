@@ -1,8 +1,20 @@
 # Firebase Crashlytics
--keepattributes SourceFile,LineNumberTable
+-keepattributes SourceFile,LineNumberTable,*Annotation*
 -keep public class * extends java.lang.Exception
 -keep class com.google.firebase.crashlytics.** { *; }
 -dontwarn com.google.firebase.crashlytics.**
+
+# Google Mobile Ads + UMP. Release minify was stripping these, which is
+# why debug (no R8) served ads and the signed APK served none.
+-keep class com.google.android.gms.ads.** { *; }
+-keep class com.google.android.gms.internal.ads.** { *; }
+-keep class com.google.android.gms.internal.consent_sdk.** { *; }
+-keep class com.google.android.ump.** { *; }
+-keep class com.google.ads.** { *; }
+-keep class com.google.ads.mediation.** { *; }
+-keep class io.flutter.plugins.googlemobileads.** { *; }
+-dontwarn com.google.android.gms.ads.**
+-dontwarn com.google.android.ump.**
 
 # Play Billing / in-app purchases (monthly, yearly, lifetime).
 -keep class com.android.billingclient.** { *; }

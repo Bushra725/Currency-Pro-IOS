@@ -365,8 +365,8 @@ void main() {
   group('remote config cooldowns', () {
     test('defaults exist for every new key', () {
       const Map<String, Object> d = RemoteConfigService.defaults;
-      expect(d['app_open_min_interval_sec'], 60);
-      expect(d['app_open_min_background_sec'], 4);
+      expect(d['app_open_min_interval_sec'], 10);
+      expect(d['app_open_min_background_sec'], 2);
       expect(d['app_open_resume_enabled'], isTrue);
       expect(d['interstitial_every_n_screens'], 1);
       expect(d['interstitial_after_app_open_sec'], 8);
@@ -435,6 +435,28 @@ void main() {
           gap: const Duration(seconds: 8),
         ),
         isFalse,
+      );
+    });
+
+    test('cold start App Open is not held by a recent interstitial stamp', () {
+      final DateTime now = DateTime(2026, 11, 25, 13);
+      expect(
+        AdsService.shouldHoldAppOpenForInterstitialGap(
+          bypass: true,
+          lastInterstitialAt: now.subtract(const Duration(seconds: 1)),
+          now: now,
+          gap: const Duration(seconds: 8),
+        ),
+        isFalse,
+      );
+      expect(
+        AdsService.shouldHoldAppOpenForInterstitialGap(
+          bypass: false,
+          lastInterstitialAt: now.subtract(const Duration(seconds: 1)),
+          now: now,
+          gap: const Duration(seconds: 8),
+        ),
+        isTrue,
       );
     });
 

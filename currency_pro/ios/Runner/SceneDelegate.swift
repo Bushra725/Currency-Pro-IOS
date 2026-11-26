@@ -66,8 +66,8 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
   // Remote Config (defaults match RemoteConfigService.defaults).
   private var enabled = true
   private var resumeEnabled = true
-  private var cooldown: TimeInterval = 60
-  private var minBackground: TimeInterval = 4
+  private var cooldown: TimeInterval = 10
+  private var minBackground: TimeInterval = 2
   private var gapAfterFullscreen: TimeInterval = 8
 
   private var ad: AppOpenAd?
@@ -87,8 +87,11 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
 
   private static let lastShownKey = "currencypro.appOpen.lastShown"
   /// Match Dart `_appOpenRequestWindow` so a splash load can still present
-  /// after onboarding.
+  /// after onboarding. Cold start keeps the request armed longer because
+  /// live units often fill after the first attempt.
   private static let requestWindow: TimeInterval = 60
+  private static let coldStartRequestWindow: TimeInterval = 180
+  private var bypassLaunchGaps = false
 
   private let liveUnitId = "ca-app-pub-9297250663056879/5823343673"
   private let sampleUnitId = "ca-app-pub-3940256099942544/5575463023"
@@ -130,22 +133,37 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
   // MARK: - Configuration from Dart
 
   func configure(_ args: [String: Any]) {
-    if let v = args["enabled"] as? Bool { enabled = v }
-    if let v = args["resumeEnabled"] as? Bool { resumeEnabled = v }
-    if let v = args["cooldownSec"] as? Int { cooldown = TimeInterval(max(0, v)) }
-    if let v = args["minBackgroundSec"] as? Int { minBackground = TimeInterval(max(0, v)) }
-    if let v = args["gapAfterFullscreenSec"] as? Int {
+    if let v = Self.adsBool(args["enabled"]) { enabled = v }
+    if let v = Self.adsBool(args["resumeEnabled"]) { resumeEnabled = v }
+    if let v = Self.adsInt(args["cooldownSec"]) { cooldown = TimeInterval(max(0, v)) }
+    if let v = Self.adsInt(args["minBackgroundSec"]) {
+      minBackground = TimeInterval(max(0, v))
+    }
+    if let v = Self.adsInt(args["gapAfterFullscreenSec"]) {
       gapAfterFullscreen = TimeInterval(max(0, v))
     }
     NSLog(
-      "[AppOpen] config enabled=%d resume=%d cooldown=%.0f minBackground=%.0f gap=%.0f",
-      enabled ? 1 : 0, resumeEnabled ? 1 : 0, cooldown, minBackground, gapAfterFullscreen)
+      "[AppOpen] config enabled=%d resume=%d cooldown=%.0f minBackground=%.0f gap=%.0f muted=%d",
+      enabled ? 1 : 0, resumeEnabled ? 1 : 0, cooldown, minBackground,
+      gapAfterFullscreen, muted ? 1 : 0)
     if enabled && !blocked && ad == nil { load() }
   }
 
   func setFullscreenBusy(_ busy: Bool) {
-    if fullscreenBusy && !busy { lastFullscreenClosed = Date() }
     fullscreenBusy = busy
+  }
+
+  private static func adsBool(_ value: Any?) -> Bool? {
+    if value == nil { return nil }
+    if let b = value as? Bool { return b }
+    if let n = value as? NSNumber { return n.boolValue }
+    return nil
+  }
+
+  private static func adsInt(_ value: Any?) -> Int? {
+    if let v = value as? Int { return v }
+    if let n = value as? NSNumber { return n.intValue }
+    return nil
   }
 
   // MARK: - Scene lifecycle
@@ -181,7 +199,8 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
       NSLog("[AppOpen] resume skipped: away %.1fs < %.0fs", away, minBackground)
       return
     }
-    request(reason: "resume")
+    bypassLaunchGaps = true
+    request(reason: "resume", bypassCooldown: true)
   }
 
   // MARK: - SDK start / load
@@ -192,6 +211,7 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
     AdsTracking.request { status in
       NSLog("[AppOpen] ATT status %d, starting SDK", status)
       self.startSdk()
+      if self.ad == nil { self.load() }
     }
     // Never block ads forever if the ATT callback is lost.
     DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
@@ -246,11 +266,16 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
   /// Cold start, called from Dart (`showAppOpen`) when splash is gone.
   func enableAndShow() {
     coldStartDone = true
+    bypassLaunchGaps = true
     startIfNeeded()
-    request(reason: "cold_start")
+    // Flutter removes the splash overlay on this frame. Presenting now
+    // fails because the Flutter view is still transitioning.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
+      self?.request(reason: "cold_start", bypassCooldown: true)
+    }
   }
 
-  private func request(reason: String) {
+  private func request(reason: String, bypassCooldown: Bool = false) {
     NSLog(
       "[AppOpen] request %@ muted=%d blocked=%d hasAd=%d loading=%d unit=%@",
       reason, muted ? 1 : 0, blocked ? 1 : 0, ad != nil ? 1 : 0, loading ? 1 : 0, unitId)
@@ -258,14 +283,16 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
       NSLog("[AppOpen] skipped: disabled by Remote Config or Premium")
       return
     }
-    if let last = lastShown {
+    if !bypassCooldown, let last = lastShown {
       let since = Date().timeIntervalSince(last)
       if since < cooldown {
         NSLog("[AppOpen] skipped: cooldown, %.0fs left", cooldown - since)
         return
       }
     }
-    requestedUntil = Date().addingTimeInterval(NativeAppOpenAd.requestWindow)
+    requestedUntil = Date().addingTimeInterval(
+      bypassLaunchGaps
+        ? NativeAppOpenAd.coldStartRequestWindow : NativeAppOpenAd.requestWindow)
     tryShow()
   }
 
@@ -278,16 +305,21 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
     }
     if blocked || showing { return }
     if fullscreenBusy {
-      NSLog("[AppOpen] skipped: another full-screen ad is up")
-      requestedUntil = nil
+      NSLog("[AppOpen] waiting: another full-screen ad is up")
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+        self?.tryShow()
+      }
       return
     }
-    if let closed = lastFullscreenClosed,
-      Date().timeIntervalSince(closed) < max(3, gapAfterFullscreen)
-    {
-      NSLog("[AppOpen] skipped: an ad closed moments ago")
-      requestedUntil = nil
-      return
+    if !bypassLaunchGaps, let closed = lastFullscreenClosed {
+      let wait = max(3, gapAfterFullscreen) - Date().timeIntervalSince(closed)
+      if wait > 0 {
+        NSLog("[AppOpen] waiting %.1fs after another ad", wait)
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+          self?.tryShow()
+        }
+        return
+      }
     }
     guard let ad else {
       load()
@@ -300,23 +332,31 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
       load()
       return
     }
-    guard let presenter = topViewController() else {
+    if let scene {
+      attach(scene)
+    }
+    guard let presenter = topViewController(), presenter.view.window != nil else {
       NSLog("[AppOpen] no view controller yet, retrying")
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self.tryShow() }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+        self?.tryShow()
+      }
       return
     }
     if presenter.isBeingDismissed || presenter.isBeingPresented {
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self.tryShow() }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+        self?.tryShow()
+      }
       return
     }
-    requestedUntil = nil
     showing = true
+    didPresent = false
     NSLog("[AppOpen] presenting from %@", String(describing: type(of: presenter)))
     ad.present(from: presenter)
-    // Safety: if the SDK never calls back, don't block future shows forever.
+    // Keep the request until willPresent. Silent present failures used to
+    // drop requestedUntil, so a reload never showed.
     DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
       guard let self, self.showing, self.ad === ad, !self.didPresent else { return }
-      NSLog("[AppOpen] no present callback after 5s, resetting")
+      NSLog("[AppOpen] no present callback after 5s, retrying")
       self.showing = false
       self.ad = nil
       self.isReady = false
@@ -353,11 +393,13 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
   func adWillPresentFullScreenContent(_ ad: FullScreenPresentingAd) {
     showing = true
     didPresent = true
-    lastShown = Date()
+    requestedUntil = nil
+    bypassLaunchGaps = false
     NSLog("[AppOpen] will present")
   }
 
   func adDidRecordImpression(_ ad: FullScreenPresentingAd) {
+    lastShown = Date()
     NSLog("[AppOpen] impression")
   }
 
@@ -366,9 +408,9 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
     showing = false
     didPresent = false
     lastFullscreenClosed = Date()
+    requestedUntil = nil
     self.ad = nil
     isReady = false
-    // Preload only. tryShow() needs a fresh request, so this can't loop.
     load()
   }
 
@@ -381,6 +423,12 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
     didPresent = false
     self.ad = nil
     isReady = false
-    load()
+    if let until = requestedUntil, Date() < until {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+        self?.load()
+      }
+    } else {
+      load()
+    }
   }
 }

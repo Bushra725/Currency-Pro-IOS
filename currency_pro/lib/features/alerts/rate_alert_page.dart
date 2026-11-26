@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/ads/native_ad_card.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/analytics/app_analytics.dart';
 import '../../core/analytics/screen_tracker.dart';
@@ -112,6 +113,7 @@ class _RateAlertPageState extends State<RateAlertPage> {
             ),
           ),
           const SizedBox(height: 10),
+          const NativeAdCard(),
           Expanded(
             child: alerts.all.isEmpty
                 ? EmptyState(

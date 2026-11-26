@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/ads/ads_service.dart';
 import '../../core/analytics/app_analytics.dart';
 import '../../core/analytics/screen_tracker.dart';
 import '../../core/app_config.dart';
@@ -287,6 +288,30 @@ class _PaywallPageState extends State<PaywallPage> {
               'Offers: ${_offerNotes(d)}',
               'Checked: ${d?.checkedAt?.toLocal().toString() ?? '-'}',
               'Prices from store: ${premium.catalogFromStore}',
+              '—',
+              // The two things that silence EVERY ad format at once, and
+              // both of them survive installing a new build over the old one.
+              'ADS MUTED: ${context.read<AdsService>().adsMuted}',
+              '  · premium flag: ${premium.isPremium}',
+              '  · ad-free left: '
+                  '${context.read<AdsService>().adsFreeRemaining.inMinutes} min',
+              '  · master enabled: '
+                  '${context.read<AdsService>().adsMasterEnabled}',
+              '  · sdk ready: ${context.read<AdsService>().sdkReady}',
+              '—',
+              'Test ad units: ${AdsService.useTestUnits}',
+              'Consent canRequestAds: '
+                  '${AdsService.lastCanRequestAds ?? 'not checked'}',
+              'Consent status: ${AdsService.lastConsentStatus ?? '-'}',
+              '—',
+              'Banner unit (resolved): ${AdsService.bannerAdUnitId}',
+              'Banner last request: ${AdsService.lastBannerUnitId ?? '-'} '
+                  '${AdsService.lastBannerSize ?? ''}',
+              'Banner last error: ${AdsService.lastBannerError ?? '-'}',
+              'Interstitial unit: ${AdsService.interstitialAdUnitId}',
+              'Native unit: ${AdsService.nativeAdUnitId}',
+              'App open unit: ${AdsService.appOpenAdUnitId}',
+              'Demo units in use: ${AdsService.usingDemoUnits}',
             ];
             return SafeArea(
               child: Padding(
@@ -312,13 +337,33 @@ class _PaywallPageState extends State<PaywallPage> {
                         ),
                       ),
                     const SizedBox(height: 8),
-                    FilledButton(
-                      onPressed: () async {
-                        AppAnalytics.tap('premium_diagnostics_retry');
-                        await premium.reloadCatalog();
-                        setSheet(() {});
-                      },
-                      child: const Text('Retry'),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: <Widget>[
+                        FilledButton(
+                          onPressed: () async {
+                            AppAnalytics.tap('premium_diagnostics_retry');
+                            await premium.reloadCatalog();
+                            setSheet(() {});
+                          },
+                          child: const Text('Retry'),
+                        ),
+                        if (AdsService.useTestUnits)
+                          OutlinedButton(
+                            // The rewarded "ad-free for an hour" window
+                            // silences every format and survives installing
+                            // a new build over the old one. This unsticks a
+                            // QA device without an uninstall.
+                            onPressed: () async {
+                              await context
+                                  .read<AdsService>()
+                                  .clearAdFreeWindow();
+                              setSheet(() {});
+                            },
+                            child: const Text('Clear ad-free timer'),
+                          ),
+                      ],
                     ),
                   ],
                 ),

@@ -94,6 +94,16 @@
         <!-- Android 11+ hides the Play Store unless it is declared. Billing
              then reports "not ready" and the paywall shows a store error. -->
         <package android:name="com.android.vending" />
+        <!-- Android 11+ cannot bind AdMob without this; the SDK logs
+             "Dynamic lookup for intent failed ... ads.service.START"
+             and every format comes back no-fill (error 3). -->
+        <package android:name="com.google.android.gms" />
+        <intent>
+            <action android:name="com.google.android.gms.ads.service.START" />
+        </intent>
+        <intent>
+            <action android:name="com.google.android.gms.ads.identifier.service.START" />
+        </intent>
         <intent>
             <action android:name="com.android.vending.billing.InAppBillingService.BIND" />
         </intent>

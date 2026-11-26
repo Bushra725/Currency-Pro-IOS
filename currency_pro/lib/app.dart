@@ -227,6 +227,10 @@ class _CurrencyProAppState extends State<CurrencyProApp>
             return const RemoteGate();
           }
           final bool showLaunch = _showSplash || !settings.onboardingDone;
+          // Watch so BottomAdSlot rebuilds when mute/sdk state changes, but
+          // never unmount the slot — that discarded a filled live banner on
+          // Internal Testing and it often never came back.
+          context.watch<AdsService>();
           if (!showLaunch && !_returnAdsArmed) {
             _returnAdsArmed = true;
             WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -277,21 +281,23 @@ class _CurrencyProAppState extends State<CurrencyProApp>
                         ),
                       ),
                       if (!showLaunch)
-                        Padding(
-                          padding: EdgeInsets.only(
-                            left: mq.viewPadding.left,
-                            right: mq.viewPadding.right,
-                          ),
+                        // The slot needs the REAL bottom inset. The app-level
+                        // MediaQuery above zeroes it so page content can run
+                        // to the edge. Keep this widget mounted even while a
+                        // full-screen ad is up — unmounting it was why the
+                        // live bottom banner vanished on Internal Testing.
+                        MediaQuery(
+                          data: mq,
                           child: const BottomAdSlot(),
+                        )
+                      else
+                        ColoredBox(
+                          color: palette.background,
+                          child: SizedBox(
+                            height: bottomInset,
+                            width: double.infinity,
+                          ),
                         ),
-                      ColoredBox(
-                        color:
-                            showLaunch ? palette.background : palette.surface,
-                        child: SizedBox(
-                          height: bottomInset,
-                          width: double.infinity,
-                        ),
-                      ),
                     ],
                   ),
                   if (showLaunch)

@@ -36,6 +36,36 @@ class MainActivity : FlutterActivity() {
                 result.notImplemented()
             }
         }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            STORE_CHANNEL,
+        ).setMethodCallHandler { call, result ->
+            if (call.method == "isSideloaded") {
+                result.success(isSideloaded())
+            } else {
+                result.notImplemented()
+            }
+        }
+    }
+
+    /// USB / files / unknown installer. Play Internal and production both
+    /// report `com.android.vending`.
+    private fun isSideloaded(): Boolean {
+        val installer = installerPackage() ?: return true
+        return installer != "com.android.vending"
+    }
+
+    private fun installerPackage(): String? {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                packageManager.getInstallSourceInfo(packageName).installingPackageName
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getInstallerPackageName(packageName)
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun openUrl(url: String?): Boolean {
@@ -98,5 +128,6 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val HAPTICS_CHANNEL = "com.theoccess.currencypro/haptics"
         private const val LINKS_CHANNEL = "com.theoccess.currencypro/links"
+        private const val STORE_CHANNEL = "com.theoccess.currencypro/store"
     }
 }

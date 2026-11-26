@@ -142,8 +142,7 @@ enum AdsTracking {
         NativeAppOpenAd.shared.enableAndShow()
         result(nil)
       case "setAdsMuted":
-        let muted = (call.arguments as? Bool) ?? false
-        NativeAppOpenAd.shared.muted = muted
+        NativeAppOpenAd.shared.muted = Self.adsBool(call.arguments)
         result(nil)
       case "configureAppOpen":
         if let args = call.arguments as? [String: Any] {
@@ -151,12 +150,20 @@ enum AdsTracking {
         }
         result(nil)
       case "setFullscreenBusy":
-        NativeAppOpenAd.shared.setFullscreenBusy((call.arguments as? Bool) ?? false)
+        NativeAppOpenAd.shared.setFullscreenBusy(Self.adsBool(call.arguments))
         result(nil)
       default:
         result(FlutterMethodNotImplemented)
       }
     }
+  }
+
+  /// Flutter bools arrive as NSNumber on iOS. `as? Bool` then fails and
+  /// Premium mute / App Open enable never applied.
+  private static func adsBool(_ value: Any?) -> Bool {
+    if let b = value as? Bool { return b }
+    if let n = value as? NSNumber { return n.boolValue }
+    return false
   }
 
   private func registerLinks(_ messenger: FlutterBinaryMessenger) {

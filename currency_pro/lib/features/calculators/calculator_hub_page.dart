@@ -71,10 +71,10 @@ class CalculatorHubPage extends StatelessWidget {
         itemCount: entries.length + 1,
         separatorBuilder: (_, __) => const SizedBox(height: 8),
         itemBuilder: (BuildContext context, int index) {
-          if (index == 4) {
+          if (index == 0) {
             return const NativeAdCard();
           }
-          final _Entry e = entries[index > 4 ? index - 1 : index];
+          final _Entry e = entries[index - 1];
           return SectionCard(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             onTap: () {

@@ -10,7 +10,7 @@ class AppConfig {
   static const String appName = 'CurrencyPro';
   static const String appVersion = '1.6.30';
   /// Play `versionCode` / iOS build number. Must match pubspec `+`.
-  static const int buildNumber = 209;
+  static const int buildNumber = 251;
   static const String supportEmail = 'app@theoccess.com';
   static const String githubRepo = 'https://github.com/theoccess/currency-pro';
   static const String privacyPolicyUrl =
@@ -265,13 +265,6 @@ class AppConfig {
   static const String iosAdMobAppId =
       'ca-app-pub-9297250663056879~5715532468';
 
-  static const String androidBannerAdUnitId =
-      'ca-app-pub-9297250663056879/1893298457';
-  static const String iosBannerAdUnitId =
-      'ca-app-pub-9297250663056879/2704345416';
-  static const String iosBannerAdUnitId2 =
-      'ca-app-pub-9297250663056879/6459757598';
-
   static const String androidInterstitialAdUnitId =
       'ca-app-pub-9297250663056879/4421628563';
   static const String iosInterstitialAdUnitId =
@@ -289,6 +282,11 @@ class AppConfig {
   static const String iosRewardedInterstitialAdUnitId =
       'ca-app-pub-9297250663056879/6065005925';
 
+  static const String androidBannerAdUnitId =
+      'ca-app-pub-9297250663056879/1893298457';
+  static const String iosBannerAdUnitId =
+      'ca-app-pub-9297250663056879/2704345416';
+
   static const String androidNativeAdUnitId =
       'ca-app-pub-9297250663056879/6411413373';
   static const String iosNativeAdUnitId =
@@ -299,8 +297,17 @@ class AppConfig {
   static const String iosAppOpenAdUnitId =
       'ca-app-pub-9297250663056879/5823343673';
 
+  // ===================================================================
+  //  TEMPORARY TEST SWITCH  —  set back to false before any store build
+  // ===================================================================
+  // true  → Google demo units (always fill) so we can verify every slot.
+  // false → live production units. This is what ships.
+  static const bool useTestAdUnits = false;
+
   static const String testBannerAdUnitId =
-      'ca-app-pub-3940256099942544/9214589741';
+      'ca-app-pub-3940256099942544/6300978111';
+  static const String iosTestBannerAdUnitId =
+      'ca-app-pub-3940256099942544/2934735716';
   static const String testInterstitialAdUnitId =
       'ca-app-pub-3940256099942544/1033173712';
   static const String iosTestInterstitialAdUnitId =
@@ -321,13 +328,10 @@ class AppConfig {
       'ca-app-pub-3940256099942544/9257395921';
   static const String iosTestAppOpenAdUnitId =
       'ca-app-pub-3940256099942544/5575463023';
-  static const List<String> adMobTestDeviceIds = <String>[
-    '74DFDA033802094C51DF4784538EFD9E',
-    '1B5C6FC753A164B061651D9B83735417',
-  ];
 
-  /// Reserved height of the bottom banner slot, in logical pixels.
+  /// Locked bottom banner slot. Never 300×250 / medium rectangle.
   static const double bannerAdSlotHeight = 50;
+  static const int bannerAdMaxHeightDp = 50;
 
   /// AdMob iOS native video requires MediaView of at least 120x120 pt.
   static const double nativeAdMediaMinSize = 120;
@@ -344,7 +348,7 @@ class AppConfig {
   static const Duration interstitialGap = Duration.zero;
 
   /// Minimum gap between app-open ads.
-  static const Duration appOpenGap = Duration(seconds: 60);
+  static const Duration appOpenGap = Duration(seconds: 10);
 
   /// Time in the background before an app-open ad may show.
   static const Duration appOpenBackground = Duration(seconds: 2);

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/ads/native_ad_card.dart';
 import '../../core/analytics/app_analytics.dart';
 import '../../core/analytics/screen_tracker.dart';
 import '../../core/l10n/l10n.dart';
@@ -222,15 +221,9 @@ class _RateListPageState extends State<RateListPage> {
                   )
                 : ListView.builder(
                     padding: const EdgeInsets.fromLTRB(12, 0, 12, 20),
-                    itemCount: pool.length + (pool.length >= 4 ? 1 : 0),
+                    itemCount: pool.length,
                     itemBuilder: (BuildContext context, int index) {
-                      const int adAt = 3;
-                      if (pool.length >= 4 && index == adAt) {
-                        return const NativeAdCard();
-                      }
-                      final int dataIndex =
-                          pool.length >= 4 && index > adAt ? index - 1 : index;
-                      final Currency c = pool[dataIndex];
+                      final Currency c = pool[index];
                       final double? value =
                           rates.convert(_baseAmount, base.code, c.code);
                       final bool fav = settings.isFavorite(c.code);

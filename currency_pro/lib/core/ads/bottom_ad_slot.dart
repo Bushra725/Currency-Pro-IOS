@@ -1,87 +1,300 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:provider/provider.dart';
 
-import '../app_config.dart';
-import '../theme/app_palette.dart';
+import '../analytics/app_analytics.dart';
 import 'ads_service.dart';
 
-/// Persistent bottom banner. The slot is always reserved so keypads and
-/// lists never jump, and it sits *above* the system navigation bar.
+/// Anchored adaptive bottom banner. Height is the exact adaptive size
+/// AdMob returned — never a 300×250 medium rectangle.
+///
+/// Two rules keep AdMob's "Not enough space to show ad" out of the log:
+///
+/// 1. The adaptive size is requested for the width this widget is **actually
+///    given** ([LayoutBuilder]), not for `MediaQuery.sizeOf().width`. Those
+///    differ whenever a parent pads the slot, and in landscape they differ by
+///    the width of the side navigation bar. Asking for a 411dp banner and then
+///    handing the platform view a 363dp box is exactly what makes the SDK
+///    refuse to draw.
+/// 2. The box handed to [AdWidget] is the ad's own size and nothing else —
+///    never animated, never shrunk. The bottom system inset is padding
+///    *underneath* the ad, so the navigation bar can never cover it.
 class BottomAdSlot extends StatefulWidget {
-  const BottomAdSlot({super.key});
+  const BottomAdSlot({
+    super.key,
+    this.adUnitId,
+  });
+
+  final String? adUnitId;
 
   @override
   State<BottomAdSlot> createState() => _BottomAdSlotState();
 }
 
-class _BottomAdSlotState extends State<BottomAdSlot> {
-  bool _requested = false;
-  bool _wasMuted = false;
+class _BottomAdSlotState extends State<BottomAdSlot>
+    with WidgetsBindingObserver {
+  BannerAd? _ad;
+  AdSize? _size;
 
-  void _requestIfNeeded(int width, AdsService ads) {
-    if (width <= 0 || !ads.sdkReady || _requested) return;
-    _requested = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      ads.loadBanner(width: width);
+  /// Width the current [_size] was requested for. Also the "already asked"
+  /// guard: without it the build method re-scheduled a load every frame.
+  int _requestedWidth = 0;
+
+  bool _loading = false;
+  bool _wasObscured = false;
+
+  /// Live-unit retries after a no-fill. Never a demo-unit swap.
+  int _retries = 0;
+  Timer? _retryTimer;
+
+  /// Width of the last layout, so a resume can re-ask without one.
+  int _lastWidth = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  Future<void> _load(int width) async {
+    if (!mounted || _loading) return;
+    if (width < 32) return;
+    final AdsService ads = context.read<AdsService>();
+    if (!AdsService.isSupported || ads.adsMuted || !ads.bannerAdsEnabled) {
+      return;
+    }
+    if (!ads.sdkReady) return;
+
+    // Set only once every precondition has passed, so a build that happened
+    // before the SDK was ready still retries later.
+    _requestedWidth = width;
+    _loading = true;
+    _ad?.dispose();
+    _ad = null;
+
+    final AnchoredAdaptiveBannerAdSize? size =
+        await AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(width);
+    if (size == null || !mounted) {
+      _loading = false;
+      if (mounted) {
+        // Letting this fall through left _requestedWidth set, so the build
+        // method never asked again and the slot stayed empty for good.
+        _requestedWidth = 0;
+        _retryTimer?.cancel();
+        _retryTimer = Timer(const Duration(seconds: 5), () {
+          if (mounted) _load(width);
+        });
+      }
+      return;
+    }
+
+    // Reserve the exact height before the ad exists, so the layout never
+    // shifts under the user's finger when it arrives.
+    setState(() => _size = size);
+
+    final String unitId = widget.adUnitId ?? AdsService.bannerAdUnitId;
+    AdsService.lastBannerUnitId = unitId;
+    AdsService.lastBannerSize = '${size.width}x${size.height}';
+    debugPrint('[Banner] loading $unitId ${size.width}x${size.height}');
+    if (unitId.startsWith(AdsService.demoPublisherPrefix)) {
+      debugPrint(
+        AdsService.useTestUnits
+            ? '[Banner] demo unit (AppConfig.useTestAdUnits = true)'
+            : '[Banner] *** DEMO UNIT WITH THE TEST SWITCH OFF — '
+                'stale build? ***',
+      );
+    }
+    final BannerAd ad = BannerAd(
+      size: size,
+      adUnitId: unitId,
+      request: const AdRequest(),
+      listener: BannerAdListener(
+        onPaidEvent: AdsService.reportPaid,
+        onAdLoaded: (Ad ad) {
+          debugPrint('[Banner] loaded ${ad.adUnitId}');
+          _loading = false;
+          if (!mounted) {
+            ad.dispose();
+            return;
+          }
+          _retries = 0;
+          _lastWhy = null;
+          setState(() => _ad = ad as BannerAd);
+        },
+        onAdFailedToLoad: (Ad ad, LoadAdError error) {
+          AppAnalytics.adFailedToLoad(
+            format: 'banner',
+            code: '${error.code}',
+            message: error.message,
+          );
+          debugPrint('[Banner] failed: $error');
+          AdsService.lastBannerError = '${error.code} ${error.message}';
+          ad.dispose();
+          _loading = false;
+          if (!mounted) return;
+          // No demo-unit swap. A no-fill is ordinary for a young ad unit;
+          // the answer is to ask the live unit again, backing off, and to
+          // leave the space empty if it keeps coming back unfilled.
+          _retries++;
+          // Fast while it might be a hiccup, then a slow steady cadence.
+          // It never stops for good: a no-fill now is not a no-fill in two
+          // minutes, and stopping for the session is why the banner was
+          // sometimes simply absent.
+          final Duration wait = _retries <= 3
+              ? Duration(seconds: 4 * _retries)
+              : const Duration(seconds: 60);
+          debugPrint('[Banner] retry #$_retries on the live unit '
+              'in ${wait.inSeconds}s');
+          _retryTimer?.cancel();
+          _retryTimer = Timer(wait, () {
+            if (mounted) _load(width);
+          });
+          setState(() {});
+        },
+        onAdImpression: (Ad ad) {
+          AppAnalytics.adShownEvent(
+            format: 'banner',
+            placement: 'bottom',
+            adUnitId: ad.adUnitId,
+          );
+        },
+      ),
+    );
+    await ad.load();
+  }
+
+  void _dropAd() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _ad?.dispose();
+    _ad = null;
+    _loading = false;
+    _retries = 0;
+    // Force the next layout to request a fresh size for whatever width it
+    // gets, rather than reusing a size measured before the ad was hidden.
+    _requestedWidth = 0;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Coming back to the app is the cheapest moment to recover a slot that
+    // is sitting empty after a run of no-fills.
+    if (state != AppLifecycleState.resumed) return;
+    if (_ad != null || _loading || _lastWidth < 32) return;
+    _retries = 0;
+    _requestedWidth = 0;
+    _retryTimer?.cancel();
+    _retryTimer = Timer(const Duration(milliseconds: 600), () {
+      if (mounted) _load(_lastWidth);
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _ad?.dispose();
+    _ad = null;
+    super.dispose();
+  }
+
+  /// Last reason the banner was not on screen. Logged once per change so a
+  /// single `adb logcat -s flutter` capture says exactly which gate is shut,
+  /// instead of leaving "the banner sometimes doesn't appear" to guesswork.
+  String? _lastWhy;
+
+  void _why(String reason) {
+    if (_lastWhy == reason) return;
+    _lastWhy = reason;
+    debugPrint('[Banner] NOT SHOWN: $reason');
+  }
+
+  Widget _blocked(String reason, Widget Function() fallback) {
+    _why(reason);
+    return fallback();
   }
 
   @override
   Widget build(BuildContext context) {
     final AdsService ads = context.watch<AdsService>();
-    if (!AdsService.isSupported || ads.adsMuted || !ads.bannerAdsEnabled) {
-      _wasMuted = true;
-      _requested = false;
-      return const SizedBox.shrink();
-    }
-    if (_wasMuted) {
-      _wasMuted = false;
-      _requested = false;
-    }
-    final AppPalette p = context.palette;
-    final BannerAd? banner = ads.banner;
-    final double height = banner != null
-        ? banner.size.height
-            .toDouble()
-            .clamp(AppConfig.bannerAdSlotHeight, 120)
-            .toDouble()
-        : AppConfig.bannerAdSlotHeight;
 
-    // Separated from the content by a soft shadow rather than a rule, so no
-    // hairline runs across the bottom of the app.
-    return Container(
-      decoration: BoxDecoration(
-        color: p.surface,
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: p.isDark
-                ? Colors.black.withOpacity(0.35)
-                : Colors.black.withOpacity(0.05),
-            blurRadius: 14,
-            offset: const Offset(0, -4),
+    // viewPadding, not padding: padding.bottom collapses to zero while the
+    // keyboard is open, and the banner would slide under the navigation bar
+    // for as long as the user was typing.
+    final double bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+
+    // This widget is the app's only bottom spacer — the app-level MediaQuery
+    // zeroes padding.bottom so pages can paint edge to edge. So when there is
+    // no banner (premium, ads off, paywall) it must still hold the system
+    // inset, or page content ends up under the navigation bar.
+    Widget insetOnly() => SizedBox(height: bottomInset, width: double.infinity);
+
+    if (!AdsService.isSupported) return _blocked('platform', insetOnly);
+    if (ads.adsMuted) {
+      return _blocked(
+        'adsMuted (premium=${ads.isPremium} master=${ads.adsMasterEnabled} '
+        'adFreeLeft=${ads.adsFreeRemaining.inSeconds}s)',
+        insetOnly,
+      );
+    }
+    if (!ads.bannerAdsEnabled) return _blocked('remote flag off', insetOnly);
+    if (ads.bannerHiddenForRoute) return _blocked('paywall route', insetOnly);
+
+    if (ads.bannerObscured) {
+      _wasObscured = true;
+      _why('a full-screen ad is up');
+      // Hide only. Destroying a filled live banner here is why Internal
+      // Testing came back with no bottom ad after App Open / interstitial.
+      return insetOnly();
+    }
+    if (_wasObscured) {
+      _wasObscured = false;
+    }
+
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double available = constraints.maxWidth;
+        final int width = available.isFinite ? available.floor() : 0;
+        if (width >= 32) _lastWidth = width;
+        if (!ads.sdkReady) _why('SDK not ready yet');
+        if (width < 32) _why('slot has no width ($width)');
+        if (ads.sdkReady && width >= 32 && width != _requestedWidth) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _load(width);
+          });
+        }
+
+        final AdSize? size = _size;
+        if (size == null) {
+          // Nothing to show yet: still hold the system inset so the page
+          // above it is not drawn under the navigation bar.
+          return insetOnly();
+        }
+        if (_ad == null && _retries > 0) {
+          // The unit has not filled yet. Holding an empty grey strip open
+          // looks broken; collapse to the system inset and expand again the
+          // moment an ad actually arrives. Retries keep running underneath.
+          _why('no fill yet (live-unit retry #$_retries)');
+          return insetOnly();
+        }
+
+        return Container(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          padding: EdgeInsets.only(bottom: bottomInset),
+          alignment: Alignment.center,
+          child: SizedBox(
+            // Exactly the ad's own box. Never animated, never clamped to
+            // something smaller than the size that was requested.
+            width: size.width.toDouble(),
+            height: size.height.toDouble(),
+            child: _ad == null ? const SizedBox.shrink() : AdWidget(ad: _ad!),
           ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          LayoutBuilder(
-            builder: (BuildContext context, BoxConstraints constraints) {
-              _requestIfNeeded(constraints.maxWidth.truncate(), ads);
-              return SizedBox(
-                height: height,
-                width: double.infinity,
-                child: ClipRect(
-                  child: banner == null
-                      ? const SizedBox.expand()
-                      : AdWidget(key: ObjectKey(banner), ad: banner),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

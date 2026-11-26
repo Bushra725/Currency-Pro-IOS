@@ -17,8 +17,8 @@ void main() {
 
   test('interstitial cooldown uses the Remote Config seconds', () {
     final RemoteConfigService remote = RemoteConfigService();
-    expect(remote.interstitialMinIntervalSec, 30);
-    expect(remote.interstitialGap, const Duration(seconds: 30));
+    expect(remote.interstitialMinIntervalSec, 0);
+    expect(remote.interstitialGap, Duration.zero);
     remote.interstitialMinIntervalSec = 75;
     expect(remote.interstitialGap, const Duration(seconds: 75));
   });
@@ -26,7 +26,9 @@ void main() {
   test('force update only blocks builds below the minimum versionCode', () {
     expect(RemoteConfigService.isForceUpdateRequired(205, 1), isFalse);
     expect(RemoteConfigService.isForceUpdateRequired(205, 205), isFalse);
-    expect(RemoteConfigService.isForceUpdateRequired(209, 1), isFalse);
-    expect(RemoteConfigService.isForceUpdateRequired(209, 209), isFalse);
-    expect(RemoteConfigService.isForceUpdateRequired(208, 209), isTrue);
-    expect(AppConfig.buildNumber, 209);
+    expect(RemoteConfigService.isForceUpdateRequired(213, 1), isFalse);
+    expect(RemoteConfigService.isForceUpdateRequired(213, 213), isFalse);
+    expect(RemoteConfigService.isForceUpdateRequired(212, 213), isTrue);
+    expect(AppConfig.buildNumber, 251);
+  });
+}

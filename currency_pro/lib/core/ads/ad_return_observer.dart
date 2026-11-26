@@ -81,6 +81,8 @@ class AdReturnObserver extends NavigatorObserver {
   void _trackHome(Route<dynamic>? route) {
     if (route is! PageRoute) return;
     _awayFromHome = !isHomeRoute(route);
+    // Lets AdsService keep the bottom banner off the paywall.
+    _ads.setCurrentRoute(route.settings.name);
   }
 
   void _rememberDwell(Route<dynamic> route) {
