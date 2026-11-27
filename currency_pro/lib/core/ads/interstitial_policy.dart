@@ -72,10 +72,26 @@ class InterstitialPolicy {
     Routes.tip,
   };
 
+  static const Set<String> _adFree = <String>{
+    Routes.premium,
+    Routes.settings,
+    Routes.theme,
+    Routes.language,
+    Routes.about,
+    'premium_diagnostics',
+  };
+
   static bool isHome(String? name) => name != null && _homeNames.contains(name);
 
-  static bool isMainScreen(String? name) =>
-      name != null && mainScreens.contains(name);
+  static bool isAdFree(String? name) => name != null && _adFree.contains(name);
+
+  static bool isMainScreen(String? name) {
+    if (name == null || name.isEmpty) return false;
+    if (isHome(name) || isAdFree(name)) return false;
+    if (mainScreens.contains(name)) return true;
+    // Unit-converter categories use `/unit-length` style names.
+    return name.startsWith('/unit-');
+  }
 
   /// Maps a real navigation onto a placement, or null.
   static InterstitialPlacement? placementFor({
@@ -83,7 +99,7 @@ class InterstitialPolicy {
     required String? toName,
   }) {
     if (toName == null || toName == fromName) return null;
-    if (!mainScreens.contains(toName)) return null;
+    if (!isMainScreen(toName)) return null;
     return InterstitialPlacement.openMainScreen;
   }
 

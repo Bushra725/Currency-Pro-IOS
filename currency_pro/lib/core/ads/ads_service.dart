@@ -967,21 +967,7 @@ class AdsService extends ChangeNotifier {
       await initialize();
     }
     if (!_android) {
-      try {
-        await _iosChannel.invokeMethod<void>('prepareAppOpen');
-      } catch (e) {
-        debugPrint('iOS app open prepare failed: $e');
-      }
-      final DateTime iosDeadline = DateTime.now().add(timeout);
-      while (DateTime.now().isBefore(iosDeadline)) {
-        try {
-          final bool ready =
-              await _iosChannel.invokeMethod<bool>('isAppOpenReady') ?? false;
-          if (ready) return;
-        } catch (_) {}
-        await Future<void>.delayed(const Duration(milliseconds: 80));
-      }
-      return;
+      await _iosInvoke('pinWindow');
     }
     unawaited(loadAppOpen());
     final DateTime deadline = DateTime.now().add(timeout);
@@ -1028,28 +1014,18 @@ class AdsService extends ChangeNotifier {
     _allowColdStartAppOpen = true;
     _coldStartAppOpenUntil =
         DateTime.now().add(const Duration(seconds: 25));
-    if (_android) {
-      // Claim the full-screen slot *before* the wait. Previously this was set
-      // only after waitUntilAppOpenReady returned, so for those 8 seconds
-      // nothing marked an App Open as in flight and an interstitial offered
-      // in that window could be presented underneath / on top of it.
-      _pendingAppOpenShow = true;
-    }
+    // Claim the full-screen slot *before* the wait on both platforms so an
+    // interstitial cannot steal the first impression.
+    _pendingAppOpenShow = true;
     await waitUntilAppOpenReady(const Duration(seconds: 8));
     if (!_android) {
       debugPrint(
         '[AppOpen] iOS cold start muted=$adsMuted premium=$_premium '
-        'appOpenEnabled=$appOpenAdsEnabled',
+        'appOpenEnabled=$appOpenAdsEnabled unit=$appOpenAdUnitId',
       );
       await _syncIosMuted();
-      // Presenting in the same frame as splash teardown fails on iOS
-      // (no view controller in the window yet).
       await Future<void>.delayed(const Duration(milliseconds: 400));
       await _iosInvoke('pinWindow');
-      _holdSlotForNativeAppOpen();
-      await _iosInvoke('showAppOpen');
-      _releaseInlineAdsHold();
-      return;
     }
     _pendingAppOpenShow = true;
     try {
@@ -1147,7 +1123,6 @@ class AdsService extends ChangeNotifier {
   /// NOT count as background, which is exactly what we want.
   /// iOS resume ads are decided natively (NativeAppOpenAd.handleBecomeActive).
   void _onNativeAppState(AppState state) {
-    if (!_android) return;
     if (state == AppState.background) {
       _seenAppBackground = true;
       markBackgrounded();
@@ -1161,7 +1136,6 @@ class AdsService extends ChangeNotifier {
   /// Flutter lifecycle backup for resume App Open. AppStateEventNotifier
   /// does not fire on every Android device / OS version.
   Future<void> onHostResumed() async {
-    if (!_android) return;
     // Flutter can emit resumed while AdActivity is still launching. Keep
     // the slot for a few seconds; MainActivity.onResume is the real "ad
     // is gone" signal.
@@ -1366,7 +1340,7 @@ class AdsService extends ChangeNotifier {
     } else {
       await _stopRewardedPreloader();
     }
-    if (appOpenAdsEnabled && _android) {
+    if (appOpenAdsEnabled) {
       await _ensureAppOpenPreloader();
     } else {
       await _stopAppOpenPreloader();
@@ -1384,12 +1358,7 @@ class AdsService extends ChangeNotifier {
       return;
     }
     if (!_android) {
-      await _iosInvoke('configureInterstitial', <String, Object>{
-        'enabled': interstitialAdsEnabled && !adsMuted,
-        'unitId': interstitialAdUnitId,
-      });
-      await _iosInvoke('prepareInterstitial');
-      return;
+      await _iosInvoke('pinWindow');
     }
     if (_interstitialPreloaderStarted) return;
     _interstitialPreloaderStarted = true;
@@ -1496,7 +1465,9 @@ class AdsService extends ChangeNotifier {
 
   Future<void> _ensureAppOpenPreloader() async {
     if (!isSupported || !_sdkReady || adsMuted || !appOpenAdsEnabled) return;
-    if (!_android) return;
+    if (!_android) {
+      await _iosInvoke('pinWindow');
+    }
     if (_appOpenPreloaderStarted) return;
     _appOpenPreloaderStarted = true;
     debugPrint(
@@ -1599,15 +1570,8 @@ class AdsService extends ChangeNotifier {
 
   Future<void> loadAppOpen() async {
     if (!isSupported || adsMuted || !appOpenAdsEnabled) return;
-    if (!_android) {
-      try {
-        await _iosChannel.invokeMethod<void>('prepareAppOpen');
-      } catch (e) {
-        debugPrint('iOS app open load failed: $e');
-      }
-      return;
-    }
     if (!_sdkReady) return;
+    if (!_android) await _iosInvoke('pinWindow');
     await _ensureAppOpenPreloader();
   }
 
@@ -1803,16 +1767,7 @@ class AdsService extends ChangeNotifier {
   }
 
   Future<void> showAppOpenIfEligible() async {
-    if (!_android) {
-      try {
-        _holdSlotForNativeAppOpen();
-        await _iosChannel.invokeMethod<void>('showAppOpen');
-      } catch (e) {
-        debugPrint('iOS app open resume failed: $e');
-        _releaseFullscreenSlot(_slotAppOpen);
-      }
-      return;
-    }
+    if (!_android) await _iosInvoke('pinWindow');
     _pendingAppOpenShow = true;
     await _tryPresentAppOpen();
   }
@@ -1910,6 +1865,7 @@ class AdsService extends ChangeNotifier {
   /// Returns true once `show()` has actually been handed to the SDK, so the
   /// caller knows whether the full-screen slot is now owned by a live ad.
   Future<bool> _presentAppOpen(AppOpenAd ad) async {
+    if (!_android) await _iosInvoke('pinWindow');
     if (_wouldOverlapNow(includeAppOpenLock: false, owner: _slotAppOpen)) {
       debugPrint(
         '[AppOpen] present skipped overlap showing=$_showingFullscreen '
@@ -2137,10 +2093,7 @@ class AdsService extends ChangeNotifier {
   }
 
   Future<void> _showInterstitial() async {
-    if (!_android) {
-      await _showIosNativeInterstitial();
-      return;
-    }
+    if (!_android) await _iosInvoke('pinWindow');
     if (_interstitialShowLock ||
         _wouldOverlapNow(
           includeInterstitialLock: false,
@@ -2237,6 +2190,7 @@ class AdsService extends ChangeNotifier {
         },
       );
 
+      if (!_android) await _iosInvoke('pinWindow');
       debugPrint('[Inter] show() called');
       // If the SDK never reports back (seen on iOS when it cannot find a
       // view controller to present from), don't leave _showingFullscreen
@@ -2307,9 +2261,6 @@ class AdsService extends ChangeNotifier {
     if (!_android) {
       await _syncIosMuted();
       await _iosInvoke('pinWindow');
-      _holdSlotForNativeAppOpen();
-      await _iosInvoke('showAppOpen');
-      return;
     }
     _pendingAppOpenShow = true;
     await _tryPresentAppOpen();

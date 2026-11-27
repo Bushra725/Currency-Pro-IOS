@@ -69,6 +69,13 @@ void main() {
       InterstitialPlacement.openMainScreen,
     );
     expect(
+      InterstitialPolicy.placementFor(
+        fromName: Routes.converters,
+        toName: '/unit-length',
+      ),
+      InterstitialPlacement.openMainScreen,
+    );
+    expect(
       InterstitialPolicy.mainScreens.length,
       22,
     );

@@ -12,15 +12,12 @@ class SceneDelegate: FlutterSceneDelegate {
     super.scene(scene, willConnectTo: session, options: connectionOptions)
     AdsHost.pinFlutterWindow(scene)
     NativeAppOpenAd.shared.attach(scene)
-    NativeAppOpenAd.shared.startIfNeeded()
-    NativeInterstitialAd.shared.startIfNeeded()
   }
 
   override func sceneDidBecomeActive(_ scene: UIScene) {
     super.sceneDidBecomeActive(scene)
     AdsHost.pinFlutterWindow(scene)
     NativeAppOpenAd.shared.attach(scene)
-    NativeAppOpenAd.shared.handleBecomeActive()
   }
 
   override func sceneDidEnterBackground(_ scene: UIScene) {
