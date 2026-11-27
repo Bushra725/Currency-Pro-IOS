@@ -96,7 +96,9 @@ void main() {
       RemoteConfigService.nativeAdsEnabledKey,
       RemoteConfigService.appOpenAdsEnabledKey,
       RemoteConfigService.rewardedAdsEnabledKey,
+      RemoteConfigService.interstitialCooldownMsKey,
       RemoteConfigService.interstitialMinIntervalSecKey,
+      RemoteConfigService.interstitialPerSessionKey,
       RemoteConfigService.ratesRefreshMinutesKey,
       RemoteConfigService.forceUpdateVersionKey,
       RemoteConfigService.maintenanceModeKey,
@@ -106,8 +108,13 @@ void main() {
 
   test('interstitial cooldown and session cap are shared Dart policy', () {
     expect(RemoteConfigService.defaults['app_open_min_interval_sec'], 10);
+    expect(RemoteConfigService.defaults['interstitial_cooldown_ms'], 0);
     expect(RemoteConfigService.defaults['interstitial_min_interval_sec'], 0);
     expect(InterstitialPolicy.defaultTimeFloor, Duration.zero);
-    expect(InterstitialPolicy.sessionCap, 4);
+    expect(InterstitialPolicy.defaultSessionCap, 12);
+    expect(
+      RemoteConfigService.defaults[RemoteConfigService.interstitialPerSessionKey],
+      12,
+    );
   });
 }

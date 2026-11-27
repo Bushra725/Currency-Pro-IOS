@@ -5,6 +5,7 @@ import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:firebase_in_app_messaging/firebase_in_app_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../app_config.dart';
 
@@ -158,10 +159,15 @@ class AppAnalytics {
         await FirebaseInAppMessaging.instance.setMessagesSuppressed(false);
         final String fid = await FirebaseInstallations.instance.getId();
         debugPrint(
-          '[IAM] Starting InAppMessaging runtime with Installation ID $fid',
+          '[Firebase/InAppMessaging] Starting InAppMessaging runtime '
+          'with Firebase Installation ID $fid',
         );
+        await FirebaseInAppMessaging.instance.triggerEvent('app_launch');
         if (kDebugMode) {
-          debugPrint('[IAM] Setting this device as a test device');
+          debugPrint(
+            '[Firebase/InAppMessaging] debug build — publish a test '
+            'campaign in Firebase In-App Messaging to mark this device',
+          );
         }
       } catch (e) {
         debugPrint('In-App Messaging init failed: $e');
@@ -830,6 +836,20 @@ class AppAnalytics {
     } catch (e) {
       debugPrint('Crashlytics record failed: $e');
     }
+  }
+
+  /// Official Crashlytics test crash. iOS uses native `fatalError` so the
+  /// dSYM upload script can symbolicate. Android uses the Flutter plugin.
+  /// Disconnect the debugger, tap Crash, then relaunch to send the report.
+  static Future<void> forceTestCrash() async {
+    debugPrint('[Crashlytics] forcing test crash');
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      const MethodChannel channel =
+          MethodChannel('com.theoccess.currencypro/crashlytics');
+      await channel.invokeMethod<void>('testCrash');
+      return;
+    }
+    FirebaseCrashlytics.instance.crash();
   }
 
   /// Tests listen here to check which events fire (Firebase is not

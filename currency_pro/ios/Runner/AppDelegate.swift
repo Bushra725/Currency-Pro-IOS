@@ -2,6 +2,7 @@ import AppTrackingTransparency
 import FirebaseCore
 import FirebaseCrashlytics
 import FirebaseInAppMessaging
+// FirebaseApp.configure() is the official Crashlytics / IAM / RC entry.
 import Flutter
 import UIKit
 import UserNotifications

@@ -17,9 +17,11 @@ class RemoteConfigService extends ChangeNotifier {
   static const String nativeAdsEnabledKey = 'native_ads_enabled';
   static const String appOpenAdsEnabledKey = 'app_open_ads_enabled';
   static const String rewardedAdsEnabledKey = 'rewarded_ads_enabled';
+  static const String interstitialCooldownMsKey = 'interstitial_cooldown_ms';
   static const String interstitialMinIntervalSecKey =
       'interstitial_min_interval_sec';
   static const String interstitialFrequencyKey = 'interstitial_frequency';
+  static const String interstitialPerSessionKey = 'interstitial_per_session';
   // Cooldowns (seconds) and ad pacing. Same keys drive Android (Dart) and
   // iOS (native App Open presenter, synced over the ads channel).
   static const String appOpenMinIntervalSecKey = 'app_open_min_interval_sec';
@@ -44,13 +46,15 @@ class RemoteConfigService extends ChangeNotifier {
     nativeAdsEnabledKey: true,
     appOpenAdsEnabledKey: true,
     rewardedAdsEnabledKey: true,
+    interstitialCooldownMsKey: 0,
     interstitialMinIntervalSecKey: 0,
     interstitialFrequencyKey: 3,
+    interstitialPerSessionKey: 12,
     appOpenMinIntervalSecKey: 10,
     appOpenMinBackgroundSecKey: 2,
     appOpenResumeEnabledKey: true,
     interstitialEveryNScreensKey: 1,
-    interstitialAfterAppOpenSecKey: 8,
+    interstitialAfterAppOpenSecKey: 0,
     rewardedAdFreeMinutesKey: 60,
     pushEnabledKey: true,
     forceUpdateVersionKey: 1,
@@ -65,13 +69,15 @@ class RemoteConfigService extends ChangeNotifier {
   bool nativeAdsEnabled = true;
   bool appOpenAdsEnabled = true;
   bool rewardedAdsEnabled = true;
+  int interstitialCooldownMs = 0;
   int interstitialMinIntervalSec = 0;
   int interstitialFrequency = 3;
+  int interstitialPerSession = 12;
   int appOpenMinIntervalSec = 10;
   int appOpenMinBackgroundSec = 2;
   bool appOpenResumeEnabled = true;
   int interstitialEveryNScreens = 1;
-  int interstitialAfterAppOpenSec = 8;
+  int interstitialAfterAppOpenSec = 0;
   int rewardedAdFreeMinutes = 60;
   bool pushEnabled = true;
   int forceUpdateVersion = 1;
@@ -88,10 +94,12 @@ class RemoteConfigService extends ChangeNotifier {
         minutes: ratesRefreshMinutes.clamp(1, 1440),
       );
 
-  /// Cooldown between two interstitials. App default is 0 so Firebase
-  /// `interstitial_min_interval_sec` is the only wait (0–3600s).
+  bool _cooldownMsRemote = false;
+
+  /// Cooldown between two interstitials. Driven only by Firebase
+  /// `interstitial_cooldown_ms` (milliseconds). 0 = no wait.
   Duration get interstitialGap => Duration(
-        seconds: interstitialMinIntervalSec.clamp(0, 3600),
+        milliseconds: interstitialCooldownMs.clamp(0, 3600000),
       );
 
   /// Cooldown between two App Open ads.
@@ -110,8 +118,21 @@ class RemoteConfigService extends ChangeNotifier {
         seconds: interstitialAfterAppOpenSec.clamp(0, 3600),
       );
 
-  /// Show an interstitial on every Nth eligible screen change.
-  int get interstitialEvery => interstitialEveryNScreens.clamp(1, 50);
+  bool _everyNScreensRemote = false;
+  bool _frequencyRemote = false;
+
+  /// Show an interstitial on every Nth eligible screen open.
+  /// `interstitial_every_n_screens` wins when published; otherwise
+  /// `interstitial_frequency` (older name). In-app default is every screen.
+  int get interstitialEvery {
+    if (_everyNScreensRemote) {
+      return interstitialEveryNScreens.clamp(1, 50);
+    }
+    if (_frequencyRemote) {
+      return interstitialFrequency.clamp(1, 50);
+    }
+    return 1;
+  }
 
   /// Ad-free time after watching a rewarded video.
   Duration get rewardedAdFree => Duration(
@@ -140,10 +161,12 @@ class RemoteConfigService extends ChangeNotifier {
       await rc.ensureInitialized();
       await rc.setConfigSettings(
         RemoteConfigSettings(
-          fetchTimeout: const Duration(seconds: 30),
-          minimumFetchInterval: force || !kReleaseMode
-              ? Duration.zero
-              : const Duration(minutes: 5),
+          fetchTimeout: const Duration(minutes: 1),
+          // Zero so a console publish is on the next launch. Realtime
+          // [onConfigUpdated] still applies while the app stays open.
+          // Do not use the sample 1h / 5min interval — that hid ads_enabled
+          // and interstitial_cooldown_ms during testing.
+          minimumFetchInterval: Duration.zero,
         ),
       );
       await rc.setDefaults(defaults);
@@ -166,10 +189,17 @@ class RemoteConfigService extends ChangeNotifier {
       debugPrint(
         '[RC] status=${rc.lastFetchStatus} activated=$activated '
         'last=${rc.lastFetchTime} '
-        'interstitial_min_interval_sec=$interstitialMinIntervalSec '
-        'ads=$adsEnabled banner=$bannerAdsEnabled '
-        'interstitial=$interstitialAdsEnabled native=$nativeAdsEnabled '
-        'appOpen=$appOpenAdsEnabled',
+        'ads_enabled=$adsEnabled '
+        'banner=$bannerAdsEnabled interstitial=$interstitialAdsEnabled '
+        'native=$nativeAdsEnabled appOpen=$appOpenAdsEnabled '
+        'interstitial_cooldown_ms=$interstitialCooldownMs '
+        '(${interstitialGap.inSeconds}s) '
+        'app_open_min_interval_sec=$appOpenMinIntervalSec '
+        'app_open_min_background_sec=$appOpenMinBackgroundSec '
+        'interstitial_after_app_open_sec=$interstitialAfterAppOpenSec '
+        'interstitial_per_session=$interstitialPerSession '
+        'interstitial_every_n=$interstitialEvery '
+        'rewarded=$rewardedAdsEnabled push=$pushEnabled',
       );
       AppAnalytics.remoteConfig(
         maintenance: maintenanceMode,
@@ -192,7 +222,10 @@ class RemoteConfigService extends ChangeNotifier {
         lastFetchError = null;
         debugPrint(
           '[RC] realtime update keys=${event.updatedKeys} '
-          'interstitial_min_interval_sec=$interstitialMinIntervalSec',
+          'ads_enabled=$adsEnabled '
+          'interstitial_cooldown_ms=$interstitialCooldownMs '
+          '(${interstitialGap.inSeconds}s) '
+          'app_open_min_interval_sec=$appOpenMinIntervalSec',
         );
         notifyListeners();
       } catch (e) {
@@ -208,45 +241,99 @@ class RemoteConfigService extends ChangeNotifier {
     nativeAdsEnabled = _remoteBool(rc, nativeAdsEnabledKey, true);
     appOpenAdsEnabled = _remoteBool(rc, appOpenAdsEnabledKey, true);
     rewardedAdsEnabled = _remoteBool(rc, rewardedAdsEnabledKey, true);
+    interstitialCooldownMs = _remoteInt(rc, interstitialCooldownMsKey, 0);
+    _cooldownMsRemote = _isRemote(rc, interstitialCooldownMsKey);
+    if (_cooldownMsRemote) {
+      final int raw = interstitialCooldownMs;
+      interstitialCooldownMs = normalizeCooldownMs(raw);
+      if (interstitialCooldownMs != raw) {
+        debugPrint(
+          '[RC] interstitial_cooldown_ms=$raw looks like seconds; '
+          'using ${interstitialCooldownMs}ms',
+        );
+      }
+    }
     interstitialMinIntervalSec =
         _remoteInt(rc, interstitialMinIntervalSecKey, 0);
     interstitialFrequency = _remoteInt(rc, interstitialFrequencyKey, 3);
+    _frequencyRemote = _isRemote(rc, interstitialFrequencyKey);
+    interstitialPerSession = _remoteInt(rc, interstitialPerSessionKey, 12);
+    interstitialEveryNScreens = _remoteInt(rc, interstitialEveryNScreensKey, 1);
+    _everyNScreensRemote = _isRemote(rc, interstitialEveryNScreensKey);
     appOpenMinIntervalSec = _remoteInt(rc, appOpenMinIntervalSecKey, 10);
-    // Old console default was 60s, which made App Open look broken.
-    if (appOpenMinIntervalSec >= 60) {
-      appOpenMinIntervalSec = 10;
-    }
     appOpenMinBackgroundSec = _remoteInt(rc, appOpenMinBackgroundSecKey, 2);
     appOpenResumeEnabled = _remoteBool(rc, appOpenResumeEnabledKey, true);
-    interstitialEveryNScreens = _remoteInt(rc, interstitialEveryNScreensKey, 1);
     interstitialAfterAppOpenSec =
-        _remoteInt(rc, interstitialAfterAppOpenSecKey, 8);
+        _remoteInt(rc, interstitialAfterAppOpenSecKey, 0);
     rewardedAdFreeMinutes = _remoteInt(rc, rewardedAdFreeMinutesKey, 60);
     pushEnabled = _remoteBool(rc, pushEnabledKey, true);
-    forceUpdateVersion = rc.getInt(forceUpdateVersionKey);
-    ratesRefreshMinutes = rc.getInt(ratesRefreshMinutesKey);
-    maintenanceMode = rc.getBool(maintenanceModeKey);
+    forceUpdateVersion = _remoteInt(rc, forceUpdateVersionKey, 1);
+    ratesRefreshMinutes = _remoteInt(rc, ratesRefreshMinutesKey, 5);
+    maintenanceMode = _remoteBool(rc, maintenanceModeKey, false);
     final String message = rc.getString(maintenanceMessageKey);
     if (message.trim().isNotEmpty) maintenanceMessage = message;
   }
 
-  /// Same as [_remoteBool] for numbers: a key that is missing in the console
-  /// keeps the in-app default instead of becoming 0.
+  static bool _isRemote(FirebaseRemoteConfig rc, String key) =>
+      rc.getValue(key).source == ValueSource.valueRemote;
+
+  /// Console Number, String ("30"), or a default from [setDefaults].
+  /// Prefer the string form, then [RemoteConfigValue.asInt] — an empty
+  /// string used to make every cooldown fall back to the in-app default.
   static int _remoteInt(FirebaseRemoteConfig rc, String key, int fallback) {
     final RemoteConfigValue value = rc.getValue(key);
-    if (value.source != ValueSource.valueRemote) return fallback;
+    if (value.source == ValueSource.valueStatic) return fallback;
+    final int? parsed = int.tryParse(value.asString().trim());
+    if (parsed != null) return parsed;
     return value.asInt();
   }
 
-  /// Missing Remote Config keys must stay on the in-app default. `getBool`
-  /// returns false for an unset key, which was turning app-open ads off.
+  /// Console Boolean, String ("false" / "0"), or a default from [setDefaults].
+  /// Firebase Boolean `false` often has an empty `asString()`, which used
+  /// to hit [parseRemoteBool]'s fallback and keep the flag ON — that is
+  /// why `banner_ads_enabled=false` (and the other bools) did nothing.
   static bool _remoteBool(
     FirebaseRemoteConfig rc,
     String key,
     bool fallback,
   ) {
     final RemoteConfigValue value = rc.getValue(key);
-    if (value.source != ValueSource.valueRemote) return fallback;
+    if (value.source == ValueSource.valueStatic) return fallback;
+    final String raw = value.asString().trim();
+    if (raw.isNotEmpty) {
+      final String v = raw.toLowerCase();
+      const Set<String> off = <String>{'false', '0', 'no', 'off', 'f', 'n'};
+      const Set<String> on = <String>{'true', '1', 'yes', 'on', 't', 'y'};
+      if (off.contains(v)) return false;
+      if (on.contains(v)) return true;
+    }
     return value.asBool();
+  }
+
+  /// Parses a Remote Config string/number/bool payload.
+  @visibleForTesting
+  static bool parseRemoteBool(String raw, {required bool fallback}) {
+    final String v = raw.trim().toLowerCase();
+    if (v.isEmpty) return fallback;
+    const Set<String> off = <String>{'false', '0', 'no', 'off', 'f', 'n'};
+    const Set<String> on = <String>{'true', '1', 'yes', 'on', 't', 'y'};
+    if (off.contains(v)) return false;
+    if (on.contains(v)) return true;
+    return fallback;
+  }
+
+  /// Values below 1000 on an `_ms` key are treated as seconds.
+  @visibleForTesting
+  static int normalizeCooldownMs(int raw) {
+    if (raw > 0 && raw < 1000) return raw * 1000;
+    return raw.clamp(0, 3600000);
+  }
+
+  /// Parses a Remote Config number that may have been stored as a string.
+  @visibleForTesting
+  static int parseRemoteInt(String raw, {required int fallback}) {
+    final String v = raw.trim();
+    if (v.isEmpty) return fallback;
+    return int.tryParse(v) ?? fallback;
   }
 }

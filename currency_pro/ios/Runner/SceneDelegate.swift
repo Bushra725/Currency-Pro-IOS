@@ -66,9 +66,9 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
   // Remote Config (defaults match RemoteConfigService.defaults).
   private var enabled = true
   private var resumeEnabled = true
-  private var cooldown: TimeInterval = 10
+  private var cooldown: TimeInterval = 0
   private var minBackground: TimeInterval = 2
-  private var gapAfterFullscreen: TimeInterval = 8
+  private var gapAfterFullscreen: TimeInterval = 0
 
   private var ad: AppOpenAd?
   private var loading = false
@@ -311,8 +311,8 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
       }
       return
     }
-    if !bypassLaunchGaps, let closed = lastFullscreenClosed {
-      let wait = max(3, gapAfterFullscreen) - Date().timeIntervalSince(closed)
+    if !bypassLaunchGaps, gapAfterFullscreen > 0, let closed = lastFullscreenClosed {
+      let wait = gapAfterFullscreen - Date().timeIntervalSince(closed)
       if wait > 0 {
         NSLog("[AppOpen] waiting %.1fs after another ad", wait)
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
@@ -399,12 +399,13 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
   }
 
   func adDidRecordImpression(_ ad: FullScreenPresentingAd) {
-    lastShown = Date()
     NSLog("[AppOpen] impression")
   }
 
   func adDidDismissFullScreenContent(_ ad: FullScreenPresentingAd) {
     NSLog("[AppOpen] dismissed")
+    // Cooldown starts when the ad is closed, not when it starts playing.
+    lastShown = Date()
     showing = false
     didPresent = false
     lastFullscreenClosed = Date()

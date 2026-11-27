@@ -77,6 +77,13 @@ class _BottomAdSlotState extends State<BottomAdSlot>
 
     final AnchoredAdaptiveBannerAdSize? size =
         await AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(width);
+    if (!mounted ||
+        context.read<AdsService>().adsMuted ||
+        !context.read<AdsService>().bannerAdsEnabled) {
+      _loading = false;
+      _requestedWidth = 0;
+      return;
+    }
     if (size == null || !mounted) {
       _loading = false;
       if (mounted) {
@@ -117,6 +124,11 @@ class _BottomAdSlotState extends State<BottomAdSlot>
           debugPrint('[Banner] loaded ${ad.adUnitId}');
           _loading = false;
           if (!mounted) {
+            ad.dispose();
+            return;
+          }
+          final AdsService ads = context.read<AdsService>();
+          if (ads.adsMuted || !ads.bannerAdsEnabled) {
             ad.dispose();
             return;
           }
@@ -178,12 +190,24 @@ class _BottomAdSlotState extends State<BottomAdSlot>
     _requestedWidth = 0;
   }
 
+  void _scheduleDrop() {
+    if (_ad == null && !_loading) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_ad == null && !_loading) return;
+      _dropAd();
+      setState(() {});
+    });
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Coming back to the app is the cheapest moment to recover a slot that
     // is sitting empty after a run of no-fills.
     if (state != AppLifecycleState.resumed) return;
     if (_ad != null || _loading || _lastWidth < 32) return;
+    final AdsService ads = context.read<AdsService>();
+    if (ads.adsMuted || !ads.bannerAdsEnabled) return;
     _retries = 0;
     _requestedWidth = 0;
     _retryTimer?.cancel();
@@ -235,25 +259,18 @@ class _BottomAdSlotState extends State<BottomAdSlot>
 
     if (!AdsService.isSupported) return _blocked('platform', insetOnly);
     if (ads.adsMuted) {
+      _scheduleDrop();
       return _blocked(
         'adsMuted (premium=${ads.isPremium} master=${ads.adsMasterEnabled} '
         'adFreeLeft=${ads.adsFreeRemaining.inSeconds}s)',
         insetOnly,
       );
     }
-    if (!ads.bannerAdsEnabled) return _blocked('remote flag off', insetOnly);
+    if (!ads.bannerAdsEnabled) {
+      _scheduleDrop();
+      return _blocked('remote banner_ads_enabled=false', insetOnly);
+    }
     if (ads.bannerHiddenForRoute) return _blocked('paywall route', insetOnly);
-
-    if (ads.bannerObscured) {
-      _wasObscured = true;
-      _why('a full-screen ad is up');
-      // Hide only. Destroying a filled live banner here is why Internal
-      // Testing came back with no bottom ad after App Open / interstitial.
-      return insetOnly();
-    }
-    if (_wasObscured) {
-      _wasObscured = false;
-    }
 
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
@@ -266,6 +283,15 @@ class _BottomAdSlotState extends State<BottomAdSlot>
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) _load(width);
           });
+        }
+
+        if (ads.bannerObscured) {
+          _wasObscured = true;
+          _why('a full-screen ad is up');
+          return insetOnly();
+        }
+        if (_wasObscured) {
+          _wasObscured = false;
         }
 
         final AdSize? size = _size;

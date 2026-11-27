@@ -363,6 +363,13 @@ class _PaywallPageState extends State<PaywallPage> {
                             },
                             child: const Text('Clear ad-free timer'),
                           ),
+                        OutlinedButton(
+                          onPressed: () {
+                            AppAnalytics.tap('premium_diagnostics_crash');
+                            unawaited(AppAnalytics.forceTestCrash());
+                          },
+                          child: const Text('Crash'),
+                        ),
                       ],
                     ),
                   ],

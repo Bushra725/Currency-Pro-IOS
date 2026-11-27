@@ -1,34 +1,39 @@
 import '../../routes.dart';
 
-/// The only moments an interstitial may be offered.
+/// Moments an interstitial may be offered.
 enum InterstitialPlacement {
-  exitTrendChart,
-  exitRateList,
-  exitProfile,
-  exitTravel,
-  simulationResult,
-  hubToTool,
+  /// Opening one of the main feature screens from the drawer or a push.
+  openMainScreen,
 }
 
 /// Session gates shared by every interstitial placement.
 ///
-/// Hub → tool skips the first tool open. Simulation skips the first result
-/// dismiss. The wait between shows comes from Firebase Remote Config
-/// (`interstitial_min_interval_sec`). App default is 0.
+/// The wait between shows comes from Firebase Remote Config
+/// (`interstitial_cooldown_ms`). The cap comes from
+/// `interstitial_per_session`.
 class InterstitialPolicy {
-  InterstitialPolicy({Duration? timeFloor})
-      : timeFloor = timeFloor ?? defaultTimeFloor;
+  InterstitialPolicy({Duration? timeFloor, int? sessionCap, int? everyN})
+      : timeFloor = timeFloor ?? defaultTimeFloor,
+        sessionCap = sessionCap ?? defaultSessionCap,
+        everyN = everyN ?? defaultEveryN;
 
   static const Duration defaultTimeFloor = Duration.zero;
   static const Duration duplicateGuard = Duration(seconds: 2);
-  static const int sessionCap = 4;
+  static const int defaultSessionCap = 12;
+  static const int defaultEveryN = 1;
 
   Duration timeFloor;
 
+  /// Max interstitial impressions this process. 0 = no cap.
+  /// Driven by Remote Config `interstitial_per_session`.
+  int sessionCap;
+
+  /// Show on every Nth eligible open. Remote Config
+  /// `interstitial_every_n_screens` / `interstitial_frequency`.
+  int everyN;
+
   int eligibleEvents = 0;
   int shownThisSession = 0;
-  int hubToToolNavigations = 0;
-  int simulationResultDismisses = 0;
   DateTime? lastShownAt;
   DateTime? lastAttemptAt;
   String? lastSkipReason;
@@ -37,88 +42,44 @@ class InterstitialPolicy {
     Routes.home,
   };
 
-  static const Set<String> _hubNames = <String>{
+  /// Drawer feature screens that show an interstitial on open.
+  /// Home is excluded so cold-start App Open is not stacked.
+  /// Premium / settings / language / theme / about stay ad-free.
+  static const Set<String> mainScreens = <String>{
+    Routes.multi,
+    Routes.charts,
+    Routes.assets,
+    Routes.rateList,
+    Routes.simulation,
+    Routes.adjustment,
+    Routes.profile,
+    Routes.alerts,
+    Routes.travel,
     Routes.calculators,
     Routes.converters,
-  };
-
-  static const Set<String> _hubTools = <String>{
-    Routes.scientific,
-    Routes.age,
-    Routes.dateDiff,
-    Routes.discount,
-    Routes.percentage,
-    Routes.bmi,
-    Routes.loan,
-    Routes.tip,
-    Routes.height,
-    Routes.numberBase,
-  };
-
-  static const Set<String> dwellScreens = <String>{
-    Routes.charts,
-    Routes.rateList,
-    Routes.profile,
-    Routes.travel,
+    Routes.clock,
   };
 
   static bool isHome(String? name) => name != null && _homeNames.contains(name);
 
-  static bool isHub(String? name) => name != null && _hubNames.contains(name);
+  static bool isMainScreen(String? name) =>
+      name != null && mainScreens.contains(name);
 
-  static bool isDwell(String? name) =>
-      name != null && dwellScreens.contains(name);
-
-  static bool isHubTool(String? name) {
-    if (name == null) return false;
-    if (_hubTools.contains(name)) return true;
-    return name.startsWith('/unit-');
-  }
-
-  /// Maps a real navigation onto one of the six placements, or null.
-  /// The four dwell screens only fire when returning to real-time currency.
+  /// Maps a real navigation onto a placement, or null.
   static InterstitialPlacement? placementFor({
     required String? fromName,
     required String? toName,
   }) {
-    if (fromName == Routes.charts && isHome(toName)) {
-      return InterstitialPlacement.exitTrendChart;
-    }
-    if (fromName == Routes.rateList && isHome(toName)) {
-      return InterstitialPlacement.exitRateList;
-    }
-    if (fromName == Routes.profile && isHome(toName)) {
-      return InterstitialPlacement.exitProfile;
-    }
-    if (fromName == Routes.travel && isHome(toName)) {
-      return InterstitialPlacement.exitTravel;
-    }
-    if (isHub(fromName) && isHubTool(toName)) {
-      return InterstitialPlacement.hubToTool;
-    }
-    return null;
+    if (toName == null || toName == fromName) return null;
+    if (!mainScreens.contains(toName)) return null;
+    return InterstitialPlacement.openMainScreen;
   }
 
   /// Records [placement] and returns whether an ad may be shown now.
   bool noteEligible(InterstitialPlacement placement, DateTime now) {
     lastSkipReason = null;
 
-    if (placement == InterstitialPlacement.hubToTool) {
-      hubToToolNavigations++;
-      if (hubToToolNavigations < 2) {
-        lastSkipReason = 'hub_first';
-        return false;
-      }
-    }
-    if (placement == InterstitialPlacement.simulationResult) {
-      simulationResultDismisses++;
-      if (simulationResultDismisses < 2) {
-        lastSkipReason = 'sim_first_dismiss';
-        return false;
-      }
-    }
-
-    if (shownThisSession >= sessionCap) {
+    if (sessionCap > 0 && shownThisSession >= sessionCap) {
       lastSkipReason = 'session_cap';
       return false;
     }
@@ -134,6 +95,11 @@ class InterstitialPolicy {
 
     eligibleEvents++;
     lastAttemptAt = now;
+    final int n = everyN < 1 ? 1 : everyN;
+    if (n > 1 && eligibleEvents % n != 0) {
+      lastSkipReason = 'every_n';
+      return false;
+    }
     return true;
   }
 

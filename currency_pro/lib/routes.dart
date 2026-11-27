@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'core/ads/interstitial_exit.dart';
-import 'core/ads/interstitial_policy.dart';
 import 'core/analytics/analytics_page.dart';
 import 'features/alerts/rate_alert_page.dart';
 import 'features/calculators/age_calculator_page.dart';
@@ -109,47 +107,20 @@ class Routes {
   static Widget _screen(String name, Widget child) =>
       AnalyticsPage(name: name, child: child);
 
-  static Widget _dwell(InterstitialPlacement placement, Widget child) =>
-      InterstitialExitScope(placement: placement, child: child);
-
   static Map<String, WidgetBuilder> table() => <String, WidgetBuilder>{
         home: (_) => _screen('converter', const ConverterPage()),
         multi: (_) => _screen('multi_currency', const MultiCurrencyPage()),
-        charts: (_) => _screen(
-              'trend_chart',
-              _dwell(
-                InterstitialPlacement.exitTrendChart,
-                const TrendChartPage(),
-              ),
-            ),
+        charts: (_) => _screen('trend_chart', const TrendChartPage()),
         assets: (_) => _screen('metals', const MetalsPage()),
-        rateList: (_) => _screen(
-              'rate_list',
-              _dwell(
-                InterstitialPlacement.exitRateList,
-                const RateListPage(),
-              ),
-            ),
+        rateList: (_) => _screen('rate_list', const RateListPage()),
         simulation: (_) => _screen('simulation', const SimulationPage()),
         adjustment: (_) =>
             _screen('rate_adjustment', const RateAdjustmentPage()),
         alerts: (_) => _screen('rate_alerts', const RateAlertPage()),
-        travel: (_) => _screen(
-              'travel_budget',
-              _dwell(
-                InterstitialPlacement.exitTravel,
-                const TravelBudgetPage(),
-              ),
-            ),
+        travel: (_) => _screen('travel_budget', const TravelBudgetPage()),
         clock: (_) => _screen('world_clock', const WorldClockPage()),
         tip: (_) => _screen('tip_calculator', const TipCalculatorPage()),
-        profile: (_) => _screen(
-              'currency_profile',
-              _dwell(
-                InterstitialPlacement.exitProfile,
-                const CurrencyProfilePage(),
-              ),
-            ),
+        profile: (_) => _screen('currency_profile', const CurrencyProfilePage()),
         calculators: (_) =>
             _screen('calculators', const CalculatorHubPage()),
         scientific: (_) =>

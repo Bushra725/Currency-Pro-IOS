@@ -6,6 +6,7 @@ plugins {
     id("com.google.firebase.crashlytics")
 }
 
+import java.util.Base64
 import java.util.Properties
 
 val keystoreProperties = Properties()
@@ -14,9 +15,27 @@ if (keystorePropertiesFile.exists()) {
     keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
 }
 
+fun dartDefines(): Map<String, String> {
+    val raw = project.findProperty("dart-defines") as? String ?: return emptyMap()
+    return raw.split(",")
+        .mapNotNull { encoded ->
+            val decoded =
+                try {
+                    String(Base64.getDecoder().decode(encoded), Charsets.UTF_8)
+                } catch (_: Exception) {
+                    return@mapNotNull null
+                }
+            val idx = decoded.indexOf('=')
+            if (idx <= 0) null else decoded.substring(0, idx) to decoded.substring(idx + 1)
+        }
+        .toMap()
+}
+
+val useNextGenSdk = dartDefines()["USE_NEXT_GEN_SDK"] == "true"
+
 android {
     namespace = "com.theoccess.currencypro"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = maxOf(flutter.compileSdkVersion, 36)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -27,7 +46,7 @@ android {
 
     defaultConfig {
         applicationId = "com.mai.calculator.currency.converter.app"
-        minSdk = flutter.minSdkVersion
+        minSdk = maxOf(flutter.minSdkVersion, 24)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
@@ -80,6 +99,13 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+if (useNextGenSdk) {
+    configurations.configureEach {
+        exclude(group = "com.google.android.gms", module = "play-services-ads")
+        exclude(group = "com.google.android.gms", module = "play-services-ads-lite")
+    }
 }
 
 dependencies {

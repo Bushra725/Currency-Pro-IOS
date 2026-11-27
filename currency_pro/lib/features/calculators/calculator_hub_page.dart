@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/ads/ads_service.dart';
-import '../../core/ads/interstitial_policy.dart';
 import '../../core/ads/native_ad_card.dart';
 import '../../core/analytics/app_analytics.dart';
 import '../../core/analytics/screen_tracker.dart';
@@ -90,13 +88,6 @@ class CalculatorHubPage extends StatelessWidget {
                   (Route<dynamic> r) => false,
                 );
                 return;
-              }
-              if (e.route != Routes.converters) {
-                try {
-                  context.read<AdsService>().offerInterstitial(
-                        InterstitialPlacement.hubToTool,
-                      );
-                } catch (_) {}
               }
               Navigator.of(context).pushNamed(e.route);
             },

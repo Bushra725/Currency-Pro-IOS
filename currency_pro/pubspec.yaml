@@ -3,7 +3,7 @@ description: >-
   CurrencyPro — real-time currency converter with Bitcoin, gold and silver,
   plus a full suite of unit converters and everyday calculators.
 publish_to: "none"
-version: 1.6.30+251
+version: 1.6.30+264
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
@@ -18,7 +18,7 @@ dependencies:
   shared_preferences: ^2.3.2
   intl: ^0.20.3
   share_plus: ^10.1.4
-  google_mobile_ads: ^9.1.0
+  google_mobile_ads: ^9.2.0
   adjust_sdk: ^5.8.1
   firebase_core: ^4.2.1
   firebase_remote_config: ^6.1.1

@@ -15,6 +15,10 @@
 -keep class io.flutter.plugins.googlemobileads.** { *; }
 -dontwarn com.google.android.gms.ads.**
 -dontwarn com.google.android.ump.**
+# GMA Next-Gen SDK (ads-mobile-sdk). Classic play-services-ads keeps above
+# still apply when a build is compiled without USE_NEXT_GEN_SDK.
+-keep class com.google.android.libraries.ads.mobile.sdk.** { *; }
+-dontwarn com.google.android.libraries.ads.mobile.sdk.**
 
 # Play Billing / in-app purchases (monthly, yearly, lifetime).
 -keep class com.android.billingclient.** { *; }

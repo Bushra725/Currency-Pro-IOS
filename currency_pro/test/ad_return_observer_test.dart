@@ -57,7 +57,9 @@ void main() {
           Routes.profile: (_) => const Scaffold(body: Text('profile')),
           Routes.travel: (_) => const Scaffold(body: Text('travel')),
           Routes.calculators: (_) => const Scaffold(body: Text('calculators')),
+          Routes.converters: (_) => const Scaffold(body: Text('converters')),
           Routes.scientific: (_) => const Scaffold(body: Text('scientific')),
+          Routes.premium: (_) => const Scaffold(body: Text('premium')),
         },
       ),
     );
@@ -74,7 +76,7 @@ void main() {
     expect(ads.returns, 0);
   });
 
-  testWidgets('opening a feature does not request an interstitial',
+  testWidgets('opening a main screen requests an interstitial',
       (WidgetTester tester) async {
     await pumpApp(tester);
     await tester.pumpAndSettle();
@@ -84,11 +86,14 @@ void main() {
     await settleOffer(tester);
 
     expect(find.text('multi'), findsOneWidget);
-    expect(ads.returns, 0);
+    expect(ads.returns, 1);
+    expect(ads.placements, <InterstitialPlacement>[
+      InterstitialPlacement.openMainScreen,
+    ]);
     expect(observer.awayFromHome, isTrue);
   });
 
-  testWidgets('trend chart → real-time currency offers an interstitial',
+  testWidgets('trend chart open offers; returning home does not',
       (WidgetTester tester) async {
     await pumpApp(tester);
     await tester.pumpAndSettle();
@@ -96,7 +101,7 @@ void main() {
     nav.currentState!.pushNamed(Routes.charts);
     await tester.pump();
     await settleOffer(tester);
-    expect(ads.returns, 0);
+    expect(ads.returns, 1);
 
     nav.currentState!.pop();
     await tester.pump();
@@ -104,100 +109,51 @@ void main() {
 
     expect(ads.returns, 1);
     expect(ads.placements, <InterstitialPlacement>[
-      InterstitialPlacement.exitTrendChart,
+      InterstitialPlacement.openMainScreen,
     ]);
   });
 
-  testWidgets('drawer replace of trend chart with home still offers',
+  testWidgets('drawer replace onto a main screen offers',
       (WidgetTester tester) async {
     await pumpApp(tester);
     await tester.pumpAndSettle();
 
-    nav.currentState!.pushNamed(Routes.charts);
-    await tester.pump();
     nav.currentState!.pushNamedAndRemoveUntil(
-      Routes.home,
-      (Route<dynamic> route) => false,
-    );
-    await tester.pump();
-    await settleOffer(tester);
-
-    expect(ads.placements, contains(InterstitialPlacement.exitTrendChart));
-  });
-
-  testWidgets('trend chart → hub does not offer', (WidgetTester tester) async {
-    await pumpApp(tester);
-    await tester.pumpAndSettle();
-
-    nav.currentState!.pushNamed(Routes.charts);
-    await tester.pump();
-    nav.currentState!.pushNamedAndRemoveUntil(
-      Routes.calculators,
+      Routes.travel,
       (Route<dynamic> route) => route.isFirst,
     );
     await tester.pump();
     await settleOffer(tester);
 
+    expect(ads.placements, contains(InterstitialPlacement.openMainScreen));
+  });
+
+  testWidgets('premium and settings do not offer', (WidgetTester tester) async {
+    await pumpApp(tester);
+    await tester.pumpAndSettle();
+
+    nav.currentState!.pushNamed(Routes.premium);
+    await tester.pump();
+    await settleOffer(tester);
+
     expect(ads.returns, 0);
   });
 
-  testWidgets('rate list / profile / travel → home offer; hub does not',
+  testWidgets('hub to tool does not offer another interstitial',
       (WidgetTester tester) async {
     await pumpApp(tester);
     await tester.pumpAndSettle();
 
-    nav.currentState!.pushNamed(Routes.rateList);
-    await tester.pump();
-    nav.currentState!.pushNamedAndRemoveUntil(
-      Routes.calculators,
-      (Route<dynamic> route) => route.isFirst,
-    );
+    nav.currentState!.pushNamed(Routes.calculators);
     await tester.pump();
     await settleOffer(tester);
-    expect(ads.returns, 0);
-
-    nav.currentState!.pushNamedAndRemoveUntil(
-      Routes.home,
-      (Route<dynamic> route) => false,
-    );
-    await tester.pump();
-    await settleOffer(tester);
-    expect(ads.returns, 0);
-
-    nav.currentState!.pushNamed(Routes.rateList);
-    await tester.pump();
-    nav.currentState!.pop();
-    await tester.pump();
-    await settleOffer(tester);
-    expect(ads.placements.last, InterstitialPlacement.exitRateList);
-
-    nav.currentState!.pushNamed(Routes.profile);
-    await tester.pump();
-    nav.currentState!.pop();
-    await tester.pump();
-    await settleOffer(tester);
-    expect(ads.placements.last, InterstitialPlacement.exitProfile);
-
-    nav.currentState!.pushNamed(Routes.travel);
-    await tester.pump();
-    nav.currentState!.pop();
-    await tester.pump();
-    await settleOffer(tester);
-    expect(ads.placements.last, InterstitialPlacement.exitTravel);
-  });
-
-  testWidgets('hub to tool is offered from the first navigation onward',
-      (WidgetTester tester) async {
-    await pumpApp(tester, initial: Routes.calculators);
-    await tester.pumpAndSettle();
+    expect(ads.returns, 1);
 
     nav.currentState!.pushNamed(Routes.scientific);
     await tester.pump();
     await settleOffer(tester);
 
-    expect(ads.placements, <InterstitialPlacement>[
-      InterstitialPlacement.hubToTool,
-    ]);
+    expect(ads.returns, 1);
   });
 
   test('home route helper matches converter paths', () {

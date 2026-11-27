@@ -12,8 +12,14 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var adsHostChannel: MethodChannel? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        adsHostChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            ADS_HOST_CHANNEL,
+        )
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             HAPTICS_CHANNEL,
@@ -46,6 +52,13 @@ class MainActivity : FlutterActivity() {
                 result.notImplemented()
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // AdActivity covering us is gone. Dart uses this to unstick a
+        // missed onAdDismissed so banner / native / later App Open work.
+        adsHostChannel?.invokeMethod("activityResumed", null)
     }
 
     /// USB / files / unknown installer. Play Internal and production both
@@ -129,5 +142,6 @@ class MainActivity : FlutterActivity() {
         private const val HAPTICS_CHANNEL = "com.theoccess.currencypro/haptics"
         private const val LINKS_CHANNEL = "com.theoccess.currencypro/links"
         private const val STORE_CHANNEL = "com.theoccess.currencypro/store"
+        private const val ADS_HOST_CHANNEL = "com.theoccess.currencypro/ads_host"
     }
 }

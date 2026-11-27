@@ -209,16 +209,16 @@ class _NativeAdCardState extends State<NativeAdCard> {
       _failed = false;
       _retriedSample = false;
     }
-    // Hide the platform view during a live full-screen ad so it cannot
-    // draw on top. Do not dispose — destroying a filled native is why
-    // some screens came back empty after App Open.
-    if (ads.overlayAdsHidden) {
-      return const SizedBox.shrink();
-    }
     if (ads.sdkReady && _ad == null && !_failed && !_loading) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _ensureLoaded();
       });
+    }
+    // Hide the platform view during a live full-screen ad so it cannot
+    // draw on top. Load still runs above so Internal Testing is not left
+    // with an empty card after the first App Open.
+    if (ads.overlayAdsHidden) {
+      return const SizedBox.shrink();
     }
     if (_failed || _ad == null || !_loaded) {
       return const SizedBox.shrink();

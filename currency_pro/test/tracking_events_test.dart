@@ -369,18 +369,19 @@ void main() {
       expect(d['app_open_min_background_sec'], 2);
       expect(d['app_open_resume_enabled'], isTrue);
       expect(d['interstitial_every_n_screens'], 1);
-      expect(d['interstitial_after_app_open_sec'], 8);
+      expect(d['interstitial_after_app_open_sec'], 0);
+      expect(d['interstitial_per_session'], 12);
       expect(d['rewarded_ad_free_minutes'], 60);
       expect(d['push_enabled'], isTrue);
     });
 
     test('pacing values are clamped to safe ranges', () {
       final RemoteConfigService rc = RemoteConfigService()
-        ..interstitialMinIntervalSec = 1
+        ..interstitialCooldownMs = 1000
         ..interstitialEveryNScreens = 0
         ..rewardedAdFreeMinutes = 0
         ..appOpenMinIntervalSec = -5;
-      expect(rc.interstitialGap, const Duration(seconds: 1));
+      expect(rc.interstitialGap, const Duration(milliseconds: 1000));
       expect(rc.interstitialEvery, 1);
       expect(rc.rewardedAdFree, const Duration(minutes: 1));
       expect(rc.appOpenGap, Duration.zero);

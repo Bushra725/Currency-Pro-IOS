@@ -1,4 +1,5 @@
 import 'package:currency_pro/core/ads/interstitial_policy.dart';
+import 'package:currency_pro/core/remote/remote_config_service.dart';
 import 'package:currency_pro/routes.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -10,82 +11,65 @@ void main() {
     policy = InterstitialPolicy();
   });
 
-  test('maps dwell exits only onto real-time currency, plus hub→tool', () {
-    expect(
-      InterstitialPolicy.placementFor(
-        fromName: Routes.charts,
-        toName: Routes.home,
-      ),
-      InterstitialPlacement.exitTrendChart,
-    );
-    expect(
-      InterstitialPolicy.placementFor(
-        fromName: Routes.charts,
-        toName: Routes.calculators,
-      ),
-      isNull,
-    );
-    expect(
-      InterstitialPolicy.placementFor(
-        fromName: Routes.rateList,
-        toName: Routes.home,
-      ),
-      InterstitialPlacement.exitRateList,
-    );
-    expect(
-      InterstitialPolicy.placementFor(
-        fromName: Routes.rateList,
-        toName: Routes.calculators,
-      ),
-      isNull,
-    );
-    expect(
-      InterstitialPolicy.placementFor(
-        fromName: Routes.profile,
-        toName: Routes.home,
-      ),
-      InterstitialPlacement.exitProfile,
-    );
-    expect(
-      InterstitialPolicy.placementFor(
-        fromName: Routes.travel,
-        toName: Routes.home,
-      ),
-      InterstitialPlacement.exitTravel,
-    );
-    expect(
-      InterstitialPolicy.placementFor(
-        fromName: Routes.calculators,
-        toName: Routes.scientific,
-      ),
-      InterstitialPlacement.hubToTool,
-    );
-    expect(
-      InterstitialPolicy.placementFor(
-        fromName: Routes.converters,
-        toName: '/unit-length',
-      ),
-      InterstitialPlacement.hubToTool,
-    );
+  test('maps opening a main screen, not leaving it', () {
     expect(
       InterstitialPolicy.placementFor(
         fromName: Routes.home,
         toName: Routes.charts,
       ),
-      isNull,
+      InterstitialPlacement.openMainScreen,
     );
     expect(
       InterstitialPolicy.placementFor(
-        fromName: Routes.multi,
+        fromName: Routes.home,
+        toName: Routes.multi,
+      ),
+      InterstitialPlacement.openMainScreen,
+    );
+    expect(
+      InterstitialPolicy.placementFor(
+        fromName: Routes.home,
+        toName: Routes.travel,
+      ),
+      InterstitialPlacement.openMainScreen,
+    );
+    expect(
+      InterstitialPolicy.placementFor(
+        fromName: Routes.home,
+        toName: Routes.converters,
+      ),
+      InterstitialPlacement.openMainScreen,
+    );
+    expect(
+      InterstitialPolicy.placementFor(
+        fromName: Routes.charts,
         toName: Routes.home,
       ),
       isNull,
     );
+    expect(
+      InterstitialPolicy.placementFor(
+        fromName: Routes.home,
+        toName: Routes.premium,
+      ),
+      isNull,
+    );
+    expect(
+      InterstitialPolicy.placementFor(
+        fromName: Routes.home,
+        toName: Routes.settings,
+      ),
+      isNull,
+    );
+    expect(
+      InterstitialPolicy.mainScreens.length,
+      12,
+    );
   });
 
-  test('first dwell-exit is eligible immediately', () {
+  test('first main-screen open is eligible immediately', () {
     expect(
-      policy.noteEligible(InterstitialPlacement.exitTrendChart, t0),
+      policy.noteEligible(InterstitialPlacement.openMainScreen, t0),
       isTrue,
     );
     expect(policy.eligibleEvents, 1);
@@ -93,12 +77,12 @@ void main() {
 
   test('blocks a duplicate offer within 2s', () {
     expect(
-      policy.noteEligible(InterstitialPlacement.exitTrendChart, t0),
+      policy.noteEligible(InterstitialPlacement.openMainScreen, t0),
       isTrue,
     );
     expect(
       policy.noteEligible(
-        InterstitialPlacement.exitRateList,
+        InterstitialPlacement.openMainScreen,
         t0.add(const Duration(seconds: 1)),
       ),
       isFalse,
@@ -110,13 +94,13 @@ void main() {
     final InterstitialPolicy remotePolicy =
         InterstitialPolicy(timeFloor: const Duration(seconds: 30));
     expect(
-      remotePolicy.noteEligible(InterstitialPlacement.exitTrendChart, t0),
+      remotePolicy.noteEligible(InterstitialPlacement.openMainScreen, t0),
       isTrue,
     );
     remotePolicy.markShown(t0);
     expect(
       remotePolicy.noteEligible(
-        InterstitialPlacement.exitRateList,
+        InterstitialPlacement.openMainScreen,
         t0.add(const Duration(seconds: 20)),
       ),
       isFalse,
@@ -124,98 +108,73 @@ void main() {
     expect(remotePolicy.lastSkipReason, 'time_floor');
     expect(
       remotePolicy.noteEligible(
-        InterstitialPlacement.exitTravel,
+        InterstitialPlacement.openMainScreen,
         t0.add(const Duration(seconds: 30)),
       ),
       isTrue,
     );
   });
 
-  test('uses a custom Remote Config cooldown when provided', () {
-    final InterstitialPolicy remotePolicy =
-        InterstitialPolicy(timeFloor: const Duration(seconds: 75));
-    expect(
-      remotePolicy.noteEligible(InterstitialPlacement.exitTrendChart, t0),
-      isTrue,
-    );
-    remotePolicy.markShown(t0);
-    expect(
-      remotePolicy.noteEligible(
-        InterstitialPlacement.exitRateList,
-        t0.add(const Duration(seconds: 40)),
-      ),
-      isFalse,
-    );
-    expect(
-      remotePolicy.noteEligible(
-        InterstitialPlacement.exitTravel,
-        t0.add(const Duration(seconds: 75)),
-      ),
-      isTrue,
-    );
-  });
-
-  test('caps at 4 shows per session', () {
+  test('caps at interstitial_per_session shows', () {
+    final InterstitialPolicy capped = InterstitialPolicy(sessionCap: 12);
     DateTime now = t0;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 12; i++) {
       expect(
-        policy.noteEligible(InterstitialPlacement.exitProfile, now),
+        capped.noteEligible(InterstitialPlacement.openMainScreen, now),
         isTrue,
         reason: 'show #$i',
       );
-      policy.markShown(now);
-      now = now.add(const Duration(seconds: 75));
+      capped.markShown(now);
+      now = now.add(const Duration(seconds: 3));
     }
     expect(
-      policy.noteEligible(InterstitialPlacement.exitTrendChart, now),
+      capped.noteEligible(InterstitialPlacement.openMainScreen, now),
       isFalse,
     );
-    expect(policy.lastSkipReason, 'session_cap');
-    expect(policy.shownThisSession, 4);
+    expect(capped.lastSkipReason, 'session_cap');
+    expect(capped.shownThisSession, 12);
+    expect(
+      RemoteConfigService.defaults[RemoteConfigService.interstitialPerSessionKey],
+      12,
+    );
   });
 
-  test('hub→tool never fires on the first navigation', () {
+  test('session cap of 0 is unlimited', () {
+    final InterstitialPolicy unlimited = InterstitialPolicy(sessionCap: 0);
+    DateTime now = t0;
+    for (int i = 0; i < 20; i++) {
+      expect(
+        unlimited.noteEligible(InterstitialPlacement.openMainScreen, now),
+        isTrue,
+      );
+      unlimited.markShown(now);
+      now = now.add(const Duration(seconds: 3));
+    }
+    expect(unlimited.shownThisSession, 20);
+  });
+
+  test('interstitial_every_n_screens shows only on the Nth open', () {
+    final InterstitialPolicy everyThird = InterstitialPolicy(everyN: 3);
     expect(
-      policy.noteEligible(InterstitialPlacement.hubToTool, t0),
+      everyThird.noteEligible(InterstitialPlacement.openMainScreen, t0),
       isFalse,
     );
-    expect(policy.lastSkipReason, 'hub_first');
-    expect(policy.eligibleEvents, 0);
-    expect(policy.hubToToolNavigations, 1);
-
+    expect(everyThird.lastSkipReason, 'every_n');
     expect(
-      policy.noteEligible(
-        InterstitialPlacement.hubToTool,
+      everyThird.noteEligible(
+        InterstitialPlacement.openMainScreen,
         t0.add(const Duration(seconds: 3)),
+      ),
+      isFalse,
+    );
+    expect(
+      everyThird.noteEligible(
+        InterstitialPlacement.openMainScreen,
+        t0.add(const Duration(seconds: 6)),
       ),
       isTrue,
     );
-  });
-
-  test('simulation result only becomes eligible on the second dismiss', () {
-    expect(
-      policy.noteEligible(InterstitialPlacement.simulationResult, t0),
-      isFalse,
-    );
-    expect(policy.lastSkipReason, 'sim_first_dismiss');
-    expect(policy.eligibleEvents, 0);
-
-    expect(
-      policy.noteEligible(
-        InterstitialPlacement.simulationResult,
-        t0.add(const Duration(seconds: 3)),
-      ),
-      isTrue,
-    );
-  });
-
-  test('debug zero floor still allows the first dwell-exit', () {
-    final InterstitialPolicy debugPolicy =
-        InterstitialPolicy(timeFloor: Duration.zero);
-    expect(
-      debugPolicy.noteEligible(InterstitialPlacement.exitTravel, t0),
-      isTrue,
-    );
+    expect(everyThird.eligibleEvents, 3);
   });
 
   test('seeded last show restores the cooldown without a session count', () {
@@ -226,7 +185,7 @@ void main() {
     expect(remotePolicy.cooldownLeftAt(t0.add(const Duration(seconds: 10))), 20);
     expect(
       remotePolicy.noteEligible(
-        InterstitialPlacement.exitTrendChart,
+        InterstitialPlacement.openMainScreen,
         t0.add(const Duration(seconds: 10)),
       ),
       isFalse,
@@ -234,7 +193,7 @@ void main() {
     expect(remotePolicy.lastSkipReason, 'time_floor');
     expect(
       remotePolicy.noteEligible(
-        InterstitialPlacement.exitTrendChart,
+        InterstitialPlacement.openMainScreen,
         t0.add(const Duration(seconds: 30)),
       ),
       isTrue,

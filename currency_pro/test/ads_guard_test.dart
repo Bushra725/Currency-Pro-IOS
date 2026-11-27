@@ -159,6 +159,169 @@ void main() {
       );
     });
 
+    test('Next-Gen Preload API owns fullscreen request timing', () {
+      final String src = _codeOnly(_read('lib/core/ads/ads_service.dart'));
+      expect(src.contains('InterstitialAdPreloader.start'), isTrue);
+      expect(src.contains('AppOpenAdPreloader.start'), isTrue);
+      expect(src.contains('RewardedAdPreloader.start'), isTrue);
+      expect(src.contains('preloadBufferSize = 1'), isTrue);
+      expect(RegExp(r'\bInterstitialAd\.load\(').hasMatch(src), isFalse);
+      expect(RegExp(r'\bAppOpenAd\.load\(').hasMatch(src), isFalse);
+      expect(RegExp(r'\bRewardedAd\.load\(').hasMatch(src), isFalse);
+    });
+
+    test('a missed App Open dismiss cannot hide ads for the session', () {
+      final String ads = _codeOnly(_read('lib/core/ads/ads_service.dart'));
+      expect(
+        ads.contains('_releaseStuckFullscreenIfHostVisible'),
+        isTrue,
+        reason: 'Play Internal left presented=true after the first App Open, '
+            'which hid the banner and blocked every later full-screen ad.',
+      );
+      expect(
+        ads.contains('presented fullscreen expired'),
+        isTrue,
+        reason: '_clearStaleFullscreen must expire a confirmed impression, '
+            'not keep it forever because onAdDismissed never ran.',
+      );
+      expect(
+        ads.contains('onAndroidActivityResumed'),
+        isTrue,
+        reason: 'MainActivity.onResume is the signal that AdActivity is gone.',
+      );
+      final String activity =
+          _read('android/app/src/main/kotlin/com/theoccess/currencypro/MainActivity.kt');
+      expect(
+        activity.contains('activityResumed'),
+        isTrue,
+        reason: 'Kotlin must ping Dart when MainActivity is visible again.',
+      );
+    });
+
+    test('banner and native still load while a full-screen ad is up', () {
+      final String banner = _codeOnly(_read('lib/core/ads/bottom_ad_slot.dart'));
+      final String bannerBuild =
+          banner.substring(banner.indexOf('Widget build('));
+      expect(
+        bannerBuild.indexOf('_load(width)') <
+            bannerBuild.indexOf('bannerObscured'),
+        isTrue,
+        reason: 'If bannerObscured returns before LayoutBuilder _load, the '
+            'first App Open leaves the bottom banner empty for the session.',
+      );
+      final String native = _codeOnly(_read('lib/core/ads/native_ad_card.dart'));
+      final String nativeBuild =
+          native.substring(native.indexOf('Widget build('));
+      expect(
+        nativeBuild.indexOf('_ensureLoaded()') <
+            nativeBuild.indexOf('overlayAdsHidden'),
+        isTrue,
+        reason: 'Native must request while overlay-hidden so Rate Alert / '
+            'hubs are not empty after the first App Open.',
+      );
+    });
+
+    test('ads_enabled is a real master switch', () {
+      final String src = _codeOnly(_read('lib/core/ads/ads_service.dart'));
+      final RegExpMatch? getter = RegExp(
+        r'bool get adsMasterEnabled[\s\S]*?\n  bool get interstitialAdsEnabled',
+      ).firstMatch(src);
+      expect(getter, isNotNull, reason: 'adsMasterEnabled getter is missing.');
+      final String body = getter!.group(0)!;
+      expect(
+        body.contains('kReleaseMode'),
+        isFalse,
+        reason: 'Debug used to force ads on, so ads_enabled=false did nothing.',
+      );
+      expect(
+        body.contains('||'),
+        isFalse,
+        reason: 'ORing format flags made ads_enabled=false keep serving ads.',
+      );
+      expect(
+        src.contains('adsMasterEnabled && _remote.bannerAdsEnabled'),
+        isTrue,
+        reason: 'banner_ads_enabled must be able to hide the bottom banner.',
+      );
+      final String banner = _codeOnly(_read('lib/core/ads/bottom_ad_slot.dart'));
+      expect(
+        banner.contains('banner_ads_enabled=false'),
+        isTrue,
+        reason: 'BottomAdSlot must hide and drop the banner when the flag is off.',
+      );
+      expect(
+        banner.contains('_scheduleDrop()'),
+        isTrue,
+        reason: 'A loaded banner must be disposed when Remote Config turns it off.',
+      );
+    });
+
+    test('interstitial wait comes from interstitial_cooldown_ms', () {
+      final String rc =
+          _codeOnly(_read('lib/core/remote/remote_config_service.dart'));
+      expect(
+        rc.contains("interstitial_cooldown_ms'"),
+        isTrue,
+        reason: 'The console key is interstitial_cooldown_ms, not a '
+            'hardcoded 10s timer.',
+      );
+      final String ads = _codeOnly(_read('lib/core/ads/ads_service.dart'));
+      expect(
+        ads.contains('includeClosedGap: false'),
+        isTrue,
+        reason: 'The App Open gap must not masquerade as the interstitial '
+            'cooldown.',
+      );
+      final int showed = ads.indexOf(
+        'onAdShowedFullScreenContent: (InterstitialAd ad)',
+      );
+      final int dismissed = ads.indexOf(
+        'onAdDismissedFullScreenContent: (InterstitialAd ad)',
+      );
+      final int stamp = ads.indexOf('_stampInterstitialShown', showed);
+      expect(showed, greaterThanOrEqualTo(0));
+      expect(dismissed, greaterThan(showed));
+      expect(
+        stamp,
+        greaterThan(dismissed),
+        reason: 'interstitial_cooldown_ms must start when the ad is closed, '
+            'not when it starts playing.',
+      );
+      expect(
+        rc.contains('interstitialAfterAppOpenSecKey: 0'),
+        isTrue,
+        reason: 'interstitial_after_app_open_sec must default to 0, not 8/10s.',
+      );
+      final String ios = _read('ios/Runner/SceneDelegate.swift');
+      expect(
+        ios.contains('private var cooldown: TimeInterval = 0'),
+        isTrue,
+        reason: 'iOS App Open must not hardcode a 10s cooldown before RC loads.',
+      );
+      expect(
+        ios.contains('max(3, gapAfterFullscreen)'),
+        isFalse,
+        reason: 'iOS must not force a 3s wait after a full-screen ad.',
+      );
+    });
+
+    test('Remote Config cooldowns are not remapped', () {
+      final String rc =
+          _codeOnly(_read('lib/core/remote/remote_config_service.dart'));
+      expect(
+        rc.contains('appOpenMinIntervalSec >= 60'),
+        isFalse,
+        reason: 'Values >= 60s were rewritten to 10s, so the console cooldown '
+            'never applied.',
+      );
+      expect(
+        _codeOnly(_read('lib/core/ads/ads_service.dart'))
+            .contains('!_allowColdStartAppOpen &&'),
+        isFalse,
+        reason: 'Cold start used to skip app_open_min_interval_sec.',
+      );
+    });
+
     test('the sample-unit fallback has not been reintroduced', () {
       final String src = _codeOnly(_read('lib/core/ads/ads_service.dart'));
       for (final String gone in <String>[
