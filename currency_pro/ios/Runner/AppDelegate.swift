@@ -54,12 +54,23 @@ enum AdsTracking {
   }
 }
 
+enum AdsBridge {
+  static var channel: FlutterMethodChannel?
+
+  static func send(_ method: String, _ arguments: Any? = nil) {
+    DispatchQueue.main.async {
+      channel?.invokeMethod(method, arguments: arguments)
+    }
+  }
+}
+
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    Self.enableFirebaseDebugIfNeeded()
     if FirebaseApp.app() == nil {
       FirebaseApp.configure()
     }
@@ -124,34 +135,77 @@ enum AdsTracking {
     }
   }
 
+  /// DebugView needs these UserDefaults *before* FirebaseApp.configure().
+  /// Xcode already passes -FIRDebugEnabled; TestFlight uses the QA button.
+  static func enableFirebaseDebugIfNeeded() {
+    let args = ProcessInfo.processInfo.arguments
+    let flagged = args.contains("-FIRDebugEnabled")
+      || args.contains("-FIRAnalyticsDebugEnabled")
+      || UserDefaults.standard.bool(forKey: "currencypro.firebase.debugview")
+    #if DEBUG
+    let debugBuild = true
+    #else
+    let debugBuild = false
+    #endif
+    if debugBuild || flagged {
+      UserDefaults.standard.set(true, forKey: "/google/firebase/debug_mode")
+      UserDefaults.standard.set(true, forKey: "/google/measurement/debug_mode")
+    }
+  }
+
   private func registerAds(_ messenger: FlutterBinaryMessenger) {
-    FlutterMethodChannel(
+    let channel = FlutterMethodChannel(
       name: "com.theoccess.currencypro/ads",
       binaryMessenger: messenger
-    ).setMethodCallHandler { call, result in
+    )
+    AdsBridge.channel = channel
+    channel.setMethodCallHandler { call, result in
       switch call.method {
       case "requestTracking":
         AdsTracking.request { status in
           result(status)
         }
+      case "pinWindow":
+        AdsHost.pinFlutterWindow()
+        result(nil)
       case "prepareAppOpen":
         NativeAppOpenAd.shared.startIfNeeded()
         result(nil)
       case "isAppOpenReady":
         result(NativeAppOpenAd.shared.isReady)
       case "showAppOpen":
+        AdsHost.pinFlutterWindow()
         NativeAppOpenAd.shared.enableAndShow()
         result(nil)
       case "setAdsMuted":
-        NativeAppOpenAd.shared.muted = Self.adsBool(call.arguments)
+        let muted = Self.adsBool(call.arguments)
+        NativeAppOpenAd.shared.muted = muted
+        NativeInterstitialAd.shared.muted = muted
         result(nil)
       case "configureAppOpen":
         if let args = call.arguments as? [String: Any] {
           NativeAppOpenAd.shared.configure(args)
         }
         result(nil)
+      case "configureInterstitial":
+        if let args = call.arguments as? [String: Any] {
+          NativeInterstitialAd.shared.configure(args)
+        }
+        result(nil)
+      case "prepareInterstitial":
+        NativeInterstitialAd.shared.prepare()
+        result(nil)
+      case "showInterstitial":
+        AdsHost.pinFlutterWindow()
+        NativeInterstitialAd.shared.enableAndShow()
+        result(nil)
       case "setFullscreenBusy":
         NativeAppOpenAd.shared.setFullscreenBusy(Self.adsBool(call.arguments))
+        result(nil)
+      case "enableDebugView":
+        UserDefaults.standard.set(true, forKey: "currencypro.firebase.debugview")
+        UserDefaults.standard.set(true, forKey: "/google/firebase/debug_mode")
+        UserDefaults.standard.set(true, forKey: "/google/measurement/debug_mode")
         result(nil)
       default:
         result(FlutterMethodNotImplemented)

@@ -62,8 +62,15 @@ void main() {
       isNull,
     );
     expect(
+      InterstitialPolicy.placementFor(
+        fromName: Routes.calculators,
+        toName: Routes.scientific,
+      ),
+      InterstitialPlacement.openMainScreen,
+    );
+    expect(
       InterstitialPolicy.mainScreens.length,
-      12,
+      22,
     );
   });
 

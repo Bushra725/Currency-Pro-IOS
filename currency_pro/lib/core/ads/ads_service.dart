@@ -237,14 +237,15 @@ class AdsService extends ChangeNotifier {
     _fullscreenOwnerSince = null;
   }
 
-  /// iOS presents App Open from native code and never calls back into Dart,
-  /// so Dart cannot know when it closes. Hold the slot for a window that
-  /// comfortably covers one impression, so a Dart interstitial can't be
-  /// launched over a native App Open that is still on screen.
+  /// iOS presents App Open from native code. Hold the slot until native
+  /// reports presented/dismissed, with a short fallback if it never does.
   void _holdSlotForNativeAppOpen() {
     if (!_claimFullscreenSlot(_slotAppOpen)) return;
-    Future<void>.delayed(const Duration(seconds: 20), () {
-      _releaseFullscreenSlot(_slotAppOpen);
+    Future<void>.delayed(const Duration(seconds: 12), () {
+      if (_fullscreenOwner == _slotAppOpen && !_showingFullscreen) {
+        debugPrint('[AppOpen] native never presented; releasing slot');
+        _releaseFullscreenSlot(_slotAppOpen);
+      }
     });
   }
 
@@ -540,15 +541,112 @@ class AdsService extends ChangeNotifier {
   static const MethodChannel _hostChannel =
       MethodChannel('com.theoccess.currencypro/ads_host');
   bool _hostChannelBound = false;
+  bool _iosAdsChannelBound = false;
 
   void _bindHostChannel() {
-    if (!_android || _hostChannelBound) return;
-    _hostChannelBound = true;
-    _hostChannel.setMethodCallHandler((MethodCall call) async {
-      if (call.method == 'activityResumed') {
-        onAndroidActivityResumed();
+    if (_android) {
+      if (_hostChannelBound) return;
+      _hostChannelBound = true;
+      _hostChannel.setMethodCallHandler((MethodCall call) async {
+        if (call.method == 'activityResumed') {
+          onAndroidActivityResumed();
+        }
+      });
+      return;
+    }
+    _bindIosAdsChannel();
+  }
+
+  void _bindIosAdsChannel() {
+    if (_android || _iosAdsChannelBound) return;
+    _iosAdsChannelBound = true;
+    _iosChannel.setMethodCallHandler((MethodCall call) async {
+      switch (call.method) {
+        case 'appOpenPresented':
+          _onNativeAppOpenPresented();
+          break;
+        case 'appOpenDismissed':
+          _onNativeAppOpenDismissed();
+          break;
+        case 'appOpenFailed':
+          _onNativeAppOpenFailed();
+          break;
+        case 'interstitialPresented':
+          _onNativeInterstitialPresented();
+          break;
+        case 'interstitialDismissed':
+          _onNativeInterstitialDismissed();
+          break;
+        case 'interstitialFailed':
+          _onNativeInterstitialFailed();
+          break;
       }
     });
+  }
+
+  void _onNativeAppOpenPresented() {
+    debugPrint('[AppOpen] native presented');
+    _showingFullscreen = true;
+    _fullscreenPresented = true;
+    _fullscreenOwner = _slotAppOpen;
+    _fullscreenOwnerSince = DateTime.now();
+    _coldStartAppOpenUntil = null;
+    AppAnalytics.adShownEvent(
+      format: 'app_open',
+      placement: 'app_open',
+      adUnitId: appOpenAdUnitId,
+    );
+  }
+
+  void _onNativeAppOpenDismissed() {
+    debugPrint('[AppOpen] native dismissed');
+    final DateTime at = DateTime.now();
+    _lastAppOpenAt = at;
+    _lastFullscreenAt = at;
+    _saveStamp(PrefsService.kLastAppOpenAt, at);
+    _showingFullscreen = false;
+    _fullscreenPresented = false;
+    _releaseFullscreenSlot(_slotAppOpen);
+    _releaseInlineAdsHold();
+    notifyListeners();
+  }
+
+  void _onNativeAppOpenFailed() {
+    debugPrint('[AppOpen] native failed to present');
+    _showingFullscreen = false;
+    _releaseFullscreenSlot(_slotAppOpen);
+    _releaseInlineAdsHold();
+  }
+
+  void _onNativeInterstitialPresented() {
+    debugPrint('[Inter] native presented');
+    _showingFullscreen = true;
+    _fullscreenPresented = true;
+    _fullscreenOwner = _slotInterstitial;
+    _fullscreenOwnerSince = DateTime.now();
+    AppAnalytics.adShownEvent(
+      format: 'interstitial',
+      placement: _offeredPlacement?.name ?? 'navigation',
+      adUnitId: interstitialAdUnitId,
+    );
+  }
+
+  void _onNativeInterstitialDismissed() {
+    debugPrint('[Inter] native dismissed');
+    _stampInterstitialShown(DateTime.now());
+    _showingFullscreen = false;
+    _fullscreenPresented = false;
+    _releaseFullscreenSlot(_slotInterstitial);
+    _releaseInlineAdsHold();
+    unawaited(loadInterstitial());
+  }
+
+  void _onNativeInterstitialFailed() {
+    debugPrint('[Inter] native failed to present');
+    _showingFullscreen = false;
+    _releaseFullscreenSlot(_slotInterstitial);
+    _releaseInlineAdsHold();
+    unawaited(loadInterstitial());
   }
 
   /// MainActivity is in front. An AdActivity that was covering us is gone,
@@ -578,6 +676,11 @@ class AdsService extends ChangeNotifier {
       'cooldownSec': _remote.appOpenGap.inSeconds,
       'minBackgroundSec': _remote.appOpenMinBackground.inSeconds,
       'gapAfterFullscreenSec': _remote.gapAfterAppOpen.inSeconds,
+      'unitId': appOpenAdUnitId,
+    });
+    await _iosInvoke('configureInterstitial', <String, Object>{
+      'enabled': interstitialAdsEnabled && !adsMuted,
+      'unitId': interstitialAdUnitId,
     });
   }
 
@@ -942,6 +1045,7 @@ class AdsService extends ChangeNotifier {
       // Presenting in the same frame as splash teardown fails on iOS
       // (no view controller in the window yet).
       await Future<void>.delayed(const Duration(milliseconds: 400));
+      await _iosInvoke('pinWindow');
       _holdSlotForNativeAppOpen();
       await _iosInvoke('showAppOpen');
       _releaseInlineAdsHold();
@@ -1277,6 +1381,14 @@ class AdsService extends ChangeNotifier {
 
   Future<void> _ensureInterstitialPreloader() async {
     if (!isSupported || !_sdkReady || adsMuted || !interstitialAdsEnabled) {
+      return;
+    }
+    if (!_android) {
+      await _iosInvoke('configureInterstitial', <String, Object>{
+        'enabled': interstitialAdsEnabled && !adsMuted,
+        'unitId': interstitialAdUnitId,
+      });
+      await _iosInvoke('prepareInterstitial');
       return;
     }
     if (_interstitialPreloaderStarted) return;
@@ -2025,6 +2137,10 @@ class AdsService extends ChangeNotifier {
   }
 
   Future<void> _showInterstitial() async {
+    if (!_android) {
+      await _showIosNativeInterstitial();
+      return;
+    }
     if (_interstitialShowLock ||
         _wouldOverlapNow(
           includeInterstitialLock: false,
@@ -2148,6 +2264,70 @@ class AdsService extends ChangeNotifier {
       // dismissed / failed callback frees it when the ad is really gone.
       if (!dispatched) _releaseFullscreenSlot(_slotInterstitial);
     }
+  }
+
+  Future<void> _showIosNativeInterstitial() async {
+    if (_interstitialShowLock ||
+        _wouldOverlapNow(
+          includeInterstitialLock: false,
+          includeClosedGap: false,
+        )) {
+      debugPrint('[Inter] skipped iOS show: overlap or already in flight');
+      return;
+    }
+    if (!_claimFullscreenSlot(_slotInterstitial)) {
+      debugPrint('[Inter] skipped iOS show: slot held by $_fullscreenOwner');
+      unawaited(loadInterstitial());
+      return;
+    }
+    _interstitialShowLock = true;
+    try {
+      await _iosInvoke('pinWindow');
+      await _iosInvoke('configureInterstitial', <String, Object>{
+        'enabled': interstitialAdsEnabled && !adsMuted,
+        'unitId': interstitialAdUnitId,
+      });
+      debugPrint('[Inter] iOS native show() called unit=$interstitialAdUnitId');
+      await _iosInvoke('showInterstitial');
+    } catch (e) {
+      debugPrint('[Inter] iOS native show failed: $e');
+      _releaseFullscreenSlot(_slotInterstitial);
+    } finally {
+      _interstitialShowLock = false;
+    }
+  }
+
+  /// QA: present App Open now, bypassing the cold-start / resume gates.
+  Future<void> debugShowAppOpen() async {
+    _homeReady = true;
+    _enabled = true;
+    if (!_sdkReady) {
+      await initialize();
+    }
+    if (!_android) {
+      await _syncIosMuted();
+      await _iosInvoke('pinWindow');
+      _holdSlotForNativeAppOpen();
+      await _iosInvoke('showAppOpen');
+      return;
+    }
+    _pendingAppOpenShow = true;
+    await _tryPresentAppOpen();
+  }
+
+  /// QA: present an interstitial now, bypassing every-N / cooldown policy.
+  Future<void> debugShowInterstitial() async {
+    _homeReady = true;
+    _enabled = true;
+    if (!_sdkReady) {
+      await initialize();
+    }
+    await _showInterstitial();
+  }
+
+  Future<void> enableIosDebugView() async {
+    if (_android) return;
+    await _iosInvoke('enableDebugView');
   }
 
   Future<void> _showRewardedInterstitial() async {

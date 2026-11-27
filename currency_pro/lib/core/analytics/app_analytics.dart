@@ -841,6 +841,34 @@ class AppAnalytics {
   /// Official Crashlytics test crash. iOS uses native `fatalError` so the
   /// dSYM upload script can symbolicate. Android uses the Flutter plugin.
   /// Disconnect the debugger, tap Crash, then relaunch to send the report.
+  static Future<void> pingDebugView() async {
+    debugPrint('[Analytics] debugview_ping');
+    log('debugview_ping', <String, Object>{
+      'platform': defaultTargetPlatform.name,
+      'build': AppConfig.buildNumber,
+    });
+  }
+
+  static Future<void> triggerTestInAppMessage() async {
+    debugPrint('[IAM] triggerEvent test_iam');
+    try {
+      await FirebaseInAppMessaging.instance.triggerEvent('test_iam');
+    } catch (e) {
+      debugPrint('IAM test trigger failed: $e');
+    }
+  }
+
+  static Future<void> enableIosDebugView() async {
+    if (defaultTargetPlatform != TargetPlatform.iOS) return;
+    const MethodChannel channel =
+        MethodChannel('com.theoccess.currencypro/ads');
+    await channel.invokeMethod<void>('enableDebugView');
+    debugPrint(
+      '[Analytics] iOS DebugView flags set. Relaunch once if events '
+      'do not appear in Firebase DebugView.',
+    );
+  }
+
   static Future<void> forceTestCrash() async {
     debugPrint('[Crashlytics] forcing test crash');
     if (defaultTargetPlatform == TargetPlatform.iOS) {

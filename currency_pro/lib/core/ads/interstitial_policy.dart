@@ -42,9 +42,11 @@ class InterstitialPolicy {
     Routes.home,
   };
 
-  /// Drawer feature screens that show an interstitial on open.
+  /// Feature screens that show an interstitial on open.
   /// Home is excluded so cold-start App Open is not stacked.
   /// Premium / settings / language / theme / about stay ad-free.
+  /// Child calculator and converter tools are included so iOS matches
+  /// Android: every feature screen, not only the hubs.
   static const Set<String> mainScreens = <String>{
     Routes.multi,
     Routes.charts,
@@ -58,6 +60,16 @@ class InterstitialPolicy {
     Routes.calculators,
     Routes.converters,
     Routes.clock,
+    Routes.scientific,
+    Routes.age,
+    Routes.dateDiff,
+    Routes.discount,
+    Routes.bmi,
+    Routes.loan,
+    Routes.percentage,
+    Routes.height,
+    Routes.numberBase,
+    Routes.tip,
   };
 
   static bool isHome(String? name) => name != null && _homeNames.contains(name);

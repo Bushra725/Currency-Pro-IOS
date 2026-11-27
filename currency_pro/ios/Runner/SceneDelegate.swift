@@ -10,24 +10,15 @@ class SceneDelegate: FlutterSceneDelegate {
     options connectionOptions: UIScene.ConnectionOptions
   ) {
     super.scene(scene, willConnectTo: session, options: connectionOptions)
-    // UIScene apps leave AppDelegate.window nil. The AdMob Flutter plugin
-    // presents interstitial / rewarded ads with
-    // presentFromRootViewController:nil, which looks for the app's main
-    // window, so point it at the scene's window.
-    if let appDelegate = UIApplication.shared.delegate as? FlutterAppDelegate,
-      appDelegate.window == nil,
-      let sceneWindow = (scene as? UIWindowScene)?.windows.first(where: {
-        $0.rootViewController is FlutterViewController
-      })
-    {
-      appDelegate.window = sceneWindow
-    }
+    AdsHost.pinFlutterWindow(scene)
     NativeAppOpenAd.shared.attach(scene)
     NativeAppOpenAd.shared.startIfNeeded()
+    NativeInterstitialAd.shared.startIfNeeded()
   }
 
   override func sceneDidBecomeActive(_ scene: UIScene) {
     super.sceneDidBecomeActive(scene)
+    AdsHost.pinFlutterWindow(scene)
     NativeAppOpenAd.shared.attach(scene)
     NativeAppOpenAd.shared.handleBecomeActive()
   }
@@ -35,6 +26,62 @@ class SceneDelegate: FlutterSceneDelegate {
   override func sceneDidEnterBackground(_ scene: UIScene) {
     super.sceneDidEnterBackground(scene)
     NativeAppOpenAd.shared.handleBackground()
+  }
+}
+
+/// Pins the Flutter window so AdMob can present full-screen ads from a
+/// UIScene app (AppDelegate.window is otherwise nil).
+enum AdsHost {
+  static func pinFlutterWindow(_ scene: UIScene? = nil) {
+    let windowScene =
+      (scene as? UIWindowScene)
+      ?? UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .first(where: { $0.activationState == .foregroundActive })
+      ?? UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }.first
+    let sceneWindow =
+      windowScene?.windows.first(where: { $0.rootViewController is FlutterViewController })
+      ?? windowScene?.keyWindow
+      ?? windowScene?.windows.first
+    guard let sceneWindow else { return }
+    if let appDelegate = UIApplication.shared.delegate as? FlutterAppDelegate {
+      appDelegate.window = sceneWindow
+    }
+  }
+
+  static func topViewController() -> UIViewController? {
+    pinFlutterWindow()
+    let windowScene =
+      UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .first(where: { $0.activationState == .foregroundActive })
+      ?? UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }.first
+    var controller =
+      windowScene?.windows.first(where: { $0.rootViewController is FlutterViewController })?
+      .rootViewController
+      ?? windowScene?.keyWindow?.rootViewController
+      ?? windowScene?.windows.first?.rootViewController
+    while let presented = controller?.presentedViewController,
+      !presented.isBeingDismissed
+    {
+      controller = presented
+    }
+    return controller
+  }
+
+  static func adsBool(_ value: Any?) -> Bool? {
+    if value == nil { return nil }
+    if let b = value as? Bool { return b }
+    if let n = value as? NSNumber { return n.boolValue }
+    return nil
+  }
+
+  static func adsInt(_ value: Any?) -> Int? {
+    if let v = value as? Int { return v }
+    if let n = value as? NSNumber { return n.intValue }
+    return nil
   }
 }
 
@@ -95,14 +142,19 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
 
   private let liveUnitId = "ca-app-pub-9297250663056879/5823343673"
   private let sampleUnitId = "ca-app-pub-3940256099942544/5575463023"
+  /// Dart [AdsService.appOpenAdUnitId] wins so iOS test/live matches Android.
+  private var configuredUnitId: String?
 
   private var isProductionAppStore: Bool {
     Bundle.main.appStoreReceiptURL?.lastPathComponent == "receipt"
   }
 
-  /// Live units only on a real App Store install. Xcode and TestFlight
-  /// builds use Google's demo unit, which always fills.
+  /// Dart unit id when configureAppOpen ran; otherwise the same DEBUG /
+  /// TestFlight sample vs App Store live split as before.
   private var unitId: String {
+    if let configuredUnitId, !configuredUnitId.isEmpty {
+      return configuredUnitId
+    }
     #if DEBUG
       return sampleUnitId
     #else
@@ -133,37 +185,27 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
   // MARK: - Configuration from Dart
 
   func configure(_ args: [String: Any]) {
-    if let v = Self.adsBool(args["enabled"]) { enabled = v }
-    if let v = Self.adsBool(args["resumeEnabled"]) { resumeEnabled = v }
-    if let v = Self.adsInt(args["cooldownSec"]) { cooldown = TimeInterval(max(0, v)) }
-    if let v = Self.adsInt(args["minBackgroundSec"]) {
+    if let v = AdsHost.adsBool(args["enabled"]) { enabled = v }
+    if let v = AdsHost.adsBool(args["resumeEnabled"]) { resumeEnabled = v }
+    if let v = AdsHost.adsInt(args["cooldownSec"]) { cooldown = TimeInterval(max(0, v)) }
+    if let v = AdsHost.adsInt(args["minBackgroundSec"]) {
       minBackground = TimeInterval(max(0, v))
     }
-    if let v = Self.adsInt(args["gapAfterFullscreenSec"]) {
+    if let v = AdsHost.adsInt(args["gapAfterFullscreenSec"]) {
       gapAfterFullscreen = TimeInterval(max(0, v))
     }
+    if let id = args["unitId"] as? String, !id.isEmpty {
+      configuredUnitId = id
+    }
     NSLog(
-      "[AppOpen] config enabled=%d resume=%d cooldown=%.0f minBackground=%.0f gap=%.0f muted=%d",
+      "[AppOpen] config enabled=%d resume=%d cooldown=%.0f minBackground=%.0f gap=%.0f muted=%d unit=%@",
       enabled ? 1 : 0, resumeEnabled ? 1 : 0, cooldown, minBackground,
-      gapAfterFullscreen, muted ? 1 : 0)
+      gapAfterFullscreen, muted ? 1 : 0, unitId)
     if enabled && !blocked && ad == nil { load() }
   }
 
   func setFullscreenBusy(_ busy: Bool) {
     fullscreenBusy = busy
-  }
-
-  private static func adsBool(_ value: Any?) -> Bool? {
-    if value == nil { return nil }
-    if let b = value as? Bool { return b }
-    if let n = value as? NSNumber { return n.boolValue }
-    return nil
-  }
-
-  private static func adsInt(_ value: Any?) -> Int? {
-    if let v = value as? Int { return v }
-    if let n = value as? NSNumber { return n.intValue }
-    return nil
   }
 
   // MARK: - Scene lifecycle
@@ -335,7 +377,8 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
     if let scene {
       attach(scene)
     }
-    guard let presenter = topViewController(), presenter.view.window != nil else {
+    AdsHost.pinFlutterWindow(scene)
+    guard let presenter = AdsHost.topViewController(), presenter.view.window != nil else {
       NSLog("[AppOpen] no view controller yet, retrying")
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
         self?.tryShow()
@@ -366,28 +409,6 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
 
   private var didPresent = false
 
-  private func topViewController() -> UIViewController? {
-    var controller = window?.rootViewController
-    if controller == nil {
-      let windowScene =
-        scene
-        ?? UIApplication.shared.connectedScenes
-        .compactMap { $0 as? UIWindowScene }
-        .first(where: { $0.activationState == .foregroundActive })
-      controller =
-        windowScene?.windows.first(where: { $0.rootViewController is FlutterViewController })?
-        .rootViewController
-        ?? windowScene?.keyWindow?.rootViewController
-        ?? windowScene?.windows.first?.rootViewController
-    }
-    while let presented = controller?.presentedViewController,
-      !presented.isBeingDismissed
-    {
-      controller = presented
-    }
-    return controller
-  }
-
   // MARK: - FullScreenContentDelegate
 
   func adWillPresentFullScreenContent(_ ad: FullScreenPresentingAd) {
@@ -396,6 +417,7 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
     requestedUntil = nil
     bypassLaunchGaps = false
     NSLog("[AppOpen] will present")
+    AdsBridge.send("appOpenPresented")
   }
 
   func adDidRecordImpression(_ ad: FullScreenPresentingAd) {
@@ -412,6 +434,7 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
     requestedUntil = nil
     self.ad = nil
     isReady = false
+    AdsBridge.send("appOpenDismissed")
     load()
   }
 
@@ -424,6 +447,7 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
     didPresent = false
     self.ad = nil
     isReady = false
+    AdsBridge.send("appOpenFailed")
     if let until = requestedUntil, Date() < until {
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
         self?.load()
@@ -431,5 +455,150 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
     } else {
       load()
     }
+  }
+}
+
+/// Flutter's InterstitialAd.show() cannot find a view controller on UIScene
+/// iOS. Load and present from the same Flutter VC as App Open, using the
+/// unit id Dart sends (iOS test or live, matching Android placement).
+final class NativeInterstitialAd: NSObject, FullScreenContentDelegate {
+  static let shared = NativeInterstitialAd()
+
+  var muted = false
+  private var enabled = true
+  private var unitId = "ca-app-pub-3940256099942544/4411468910"
+  private var ad: InterstitialAd?
+  private var loading = false
+  private var showing = false
+  private var started = false
+  private var sdkStarted = false
+  private var requestedUntil: Date?
+  private var retryCount = 0
+
+  func configure(_ args: [String: Any]) {
+    if let v = AdsHost.adsBool(args["enabled"]) { enabled = v }
+    if let id = args["unitId"] as? String, !id.isEmpty {
+      unitId = id
+    }
+    NSLog("[Inter] config enabled=%d muted=%d unit=%@", enabled ? 1 : 0, muted ? 1 : 0, unitId)
+    if enabled && !muted && ad == nil { load() }
+  }
+
+  func startIfNeeded() {
+    guard !started else { return }
+    started = true
+    AdsTracking.request { _ in
+      self.startSdk()
+      if self.ad == nil { self.load() }
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+      guard let self, !self.sdkStarted else { return }
+      self.startSdk()
+    }
+  }
+
+  func prepare() {
+    startIfNeeded()
+    if ad == nil { load() }
+  }
+
+  func enableAndShow() {
+    startIfNeeded()
+    requestedUntil = Date().addingTimeInterval(60)
+    tryShow()
+  }
+
+  private var blocked: Bool { muted || !enabled }
+
+  private func startSdk() {
+    guard !sdkStarted else { return }
+    sdkStarted = true
+    MobileAds.shared.start { _ in
+      NSLog("[Inter] SDK started")
+      self.load()
+    }
+  }
+
+  func load() {
+    if blocked || loading || ad != nil || !sdkStarted { return }
+    loading = true
+    NSLog("[Inter] loading %@", unitId)
+    Task { @MainActor [weak self] in
+      guard let self else { return }
+      do {
+        let loaded = try await InterstitialAd.load(with: unitId, request: Request())
+        self.loading = false
+        self.retryCount = 0
+        loaded.fullScreenContentDelegate = self
+        self.ad = loaded
+        NSLog("[Inter] loaded")
+        self.tryShow()
+      } catch {
+        self.loading = false
+        self.retryCount += 1
+        let delay = min(60.0, Double(self.retryCount) * 8.0)
+        NSLog("[Inter] load failed (%@); retry in %.0fs", error.localizedDescription, delay)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self.load() }
+      }
+    }
+  }
+
+  private func tryShow() {
+    guard let until = requestedUntil else { return }
+    if Date() > until {
+      requestedUntil = nil
+      NSLog("[Inter] request expired before the ad loaded")
+      AdsBridge.send("interstitialFailed")
+      return
+    }
+    if blocked || showing { return }
+    AdsHost.pinFlutterWindow()
+    guard let ad else {
+      load()
+      return
+    }
+    guard let presenter = AdsHost.topViewController(), presenter.view.window != nil else {
+      NSLog("[Inter] no view controller yet, retrying")
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+        self?.tryShow()
+      }
+      return
+    }
+    if presenter.isBeingDismissed || presenter.isBeingPresented {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+        self?.tryShow()
+      }
+      return
+    }
+    showing = true
+    NSLog("[Inter] presenting from %@", String(describing: type(of: presenter)))
+    ad.present(from: presenter)
+  }
+
+  func adWillPresentFullScreenContent(_ ad: FullScreenPresentingAd) {
+    showing = true
+    requestedUntil = nil
+    NSLog("[Inter] will present")
+    AdsBridge.send("interstitialPresented")
+  }
+
+  func adDidDismissFullScreenContent(_ ad: FullScreenPresentingAd) {
+    NSLog("[Inter] dismissed")
+    showing = false
+    requestedUntil = nil
+    self.ad = nil
+    AdsBridge.send("interstitialDismissed")
+    load()
+  }
+
+  func ad(
+    _ ad: FullScreenPresentingAd,
+    didFailToPresentFullScreenContentWithError error: Error
+  ) {
+    NSLog("[Inter] show failed: %@", error.localizedDescription)
+    showing = false
+    self.ad = nil
+    AdsBridge.send("interstitialFailed")
+    load()
   }
 }

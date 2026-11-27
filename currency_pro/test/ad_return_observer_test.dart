@@ -139,7 +139,7 @@ void main() {
     expect(ads.returns, 0);
   });
 
-  testWidgets('hub to tool does not offer another interstitial',
+  testWidgets('hub to tool offers an interstitial like Android',
       (WidgetTester tester) async {
     await pumpApp(tester);
     await tester.pumpAndSettle();
@@ -149,11 +149,15 @@ void main() {
     await settleOffer(tester);
     expect(ads.returns, 1);
 
+    // AdReturnObserver drops the same placement within 200ms of wall time.
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    });
     nav.currentState!.pushNamed(Routes.scientific);
     await tester.pump();
     await settleOffer(tester);
 
-    expect(ads.returns, 1);
+    expect(ads.returns, 2);
   });
 
   test('home route helper matches converter paths', () {

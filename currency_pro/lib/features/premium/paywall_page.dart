@@ -9,6 +9,7 @@ import '../../core/analytics/app_analytics.dart';
 import '../../core/analytics/screen_tracker.dart';
 import '../../core/app_config.dart';
 import '../../core/notifications/local_notification_service.dart';
+import '../../core/remote/remote_config_service.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/links.dart';
@@ -258,6 +259,73 @@ class _PaywallPageState extends State<PaywallPage> {
               style: TextStyle(fontSize: 12.5, color: p.textPrimary),
             ),
           ],
+          const SizedBox(height: 20),
+          const SectionLabel('FIREBASE / ADS QA (temporary)'),
+          SectionCard(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: <Widget>[
+                OutlinedButton(
+                  onPressed: () async {
+                    await AppAnalytics.enableIosDebugView();
+                    await AppAnalytics.pingDebugView();
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'DebugView ping sent. On iOS, relaunch once if the device is not listed.',
+                        ),
+                      ),
+                    );
+                  },
+                  child: const Text('DebugView ping'),
+                ),
+                OutlinedButton(
+                  onPressed: () async {
+                    await AppAnalytics.triggerTestInAppMessage();
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Triggered IAM event test_iam'),
+                      ),
+                    );
+                  },
+                  child: const Text('Test IAM'),
+                ),
+                OutlinedButton(
+                  onPressed: () async {
+                    await context.read<RemoteConfigService>().load(force: true);
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Remote Config fetched')),
+                    );
+                  },
+                  child: const Text('Fetch Remote Config'),
+                ),
+                OutlinedButton(
+                  onPressed: () {
+                    unawaited(context.read<AdsService>().debugShowAppOpen());
+                  },
+                  child: const Text('Show App Open'),
+                ),
+                OutlinedButton(
+                  onPressed: () {
+                    unawaited(
+                      context.read<AdsService>().debugShowInterstitial(),
+                    );
+                  },
+                  child: const Text('Show Interstitial'),
+                ),
+                OutlinedButton(
+                  onPressed: () {
+                    unawaited(AppAnalytics.forceTestCrash());
+                  },
+                  child: const Text('Crash'),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -363,6 +431,44 @@ class _PaywallPageState extends State<PaywallPage> {
                             },
                             child: const Text('Clear ad-free timer'),
                           ),
+                        OutlinedButton(
+                          onPressed: () async {
+                            await AppAnalytics.enableIosDebugView();
+                            await AppAnalytics.pingDebugView();
+                          },
+                          child: const Text('DebugView ping'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () {
+                            unawaited(AppAnalytics.triggerTestInAppMessage());
+                          },
+                          child: const Text('Test IAM'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () async {
+                            await context
+                                .read<RemoteConfigService>()
+                                .load(force: true);
+                            setSheet(() {});
+                          },
+                          child: const Text('Fetch RC'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () {
+                            unawaited(
+                              context.read<AdsService>().debugShowAppOpen(),
+                            );
+                          },
+                          child: const Text('App Open'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () {
+                            unawaited(
+                              context.read<AdsService>().debugShowInterstitial(),
+                            );
+                          },
+                          child: const Text('Interstitial'),
+                        ),
                         OutlinedButton(
                           onPressed: () {
                             AppAnalytics.tap('premium_diagnostics_crash');
