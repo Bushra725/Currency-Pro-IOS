@@ -2,6 +2,7 @@ import AppTrackingTransparency
 import FirebaseCore
 import FirebaseCrashlytics
 import FirebaseInAppMessaging
+import GoogleMobileAds
 // FirebaseApp.configure() is the official Crashlytics / IAM / RC entry.
 import Flutter
 import UIKit
@@ -64,6 +65,123 @@ enum AdsBridge {
   }
 }
 
+/// Firebase In-App Messaging on Flutter UIScene iOS.
+///
+/// The SPM product must be `FirebaseInAppMessaging-Beta` (default UI +
+/// resource bundle). `GADDelayAppMeasurementInit` also holds Analytics
+/// until Mobile Ads starts, so IAM campaigns never fetch otherwise.
+/// Display is wrapped so the Flutter window is key before the SDK presents.
+final class IamHost: NSObject, InAppMessagingDisplay, InAppMessagingDisplayDelegate {
+  static let shared = IamHost()
+
+  private var defaultDisplay: InAppMessagingDisplay?
+  private weak var sdkDelegate: InAppMessagingDisplayDelegate?
+  private var currentMessage: InAppMessagingDisplayMessage?
+
+  func start() {
+    let iam = InAppMessaging.inAppMessaging()
+    iam.automaticDataCollectionEnabled = true
+    iam.messageDisplaySuppressed = false
+    iam.delegate = self
+    if defaultDisplay == nil, !(iam.messageDisplayComponent is IamHost) {
+      defaultDisplay = iam.messageDisplayComponent
+    }
+    iam.messageDisplayComponent = self
+    NSLog("[IAM] started hasDefaultDisplay=%d", defaultDisplay != nil ? 1 : 0)
+  }
+
+  func onForeground() {
+    AdsHost.pinFlutterWindow()
+    if let appDelegate = UIApplication.shared.delegate as? FlutterAppDelegate {
+      appDelegate.window?.makeKeyAndVisible()
+    }
+    InAppMessaging.inAppMessaging().messageDisplaySuppressed = false
+  }
+
+  func trigger(_ event: String) {
+    onForeground()
+    NSLog("[IAM] triggerEvent %@", event)
+    InAppMessaging.inAppMessaging().triggerEvent(event)
+  }
+
+  func displayMessage(
+    _ messageForDisplay: InAppMessagingDisplayMessage,
+    displayDelegate: InAppMessagingDisplayDelegate
+  ) {
+    onForeground()
+    currentMessage = messageForDisplay
+    sdkDelegate = displayDelegate
+    NSLog("[IAM] display type=%ld", messageForDisplay.type.rawValue)
+    if let defaultDisplay {
+      defaultDisplay.displayMessage(
+        messageForDisplay,
+        displayDelegate: displayDelegate
+      )
+      return
+    }
+    presentFallback(messageForDisplay, displayDelegate: displayDelegate)
+  }
+
+  func displayError(for inAppMessage: InAppMessagingDisplayMessage, error: Error) {
+    NSLog("[IAM] display error: %@", error.localizedDescription)
+    if let sdkDelegate {
+      presentFallback(inAppMessage, displayDelegate: sdkDelegate)
+    }
+  }
+
+  private func clearPending() {
+    currentMessage = nil
+    sdkDelegate = nil
+  }
+
+  private func copy(from message: InAppMessagingDisplayMessage) -> (String, String) {
+    if let modal = message as? InAppMessagingModalDisplay {
+      return (modal.title, modal.bodyText ?? "")
+    }
+    if let card = message as? InAppMessagingCardDisplay {
+      return (card.title, card.body ?? "")
+    }
+    if let banner = message as? InAppMessagingBannerDisplay {
+      return (banner.title, banner.bodyText ?? "")
+    }
+    return ("CurrencyPro", "")
+  }
+
+  private func presentFallback(
+    _ message: InAppMessagingDisplayMessage,
+    displayDelegate: InAppMessagingDisplayDelegate
+  ) {
+    AdsHost.pinFlutterWindow()
+    guard let presenter = AdsHost.topViewController() else {
+      NSLog("[IAM] fallback skipped: no presenter")
+      displayDelegate.displayError?(
+        for: message,
+        error: NSError(
+          domain: "currencypro.iam",
+          code: 1,
+          userInfo: [NSLocalizedDescriptionKey: "No view controller for IAM"]
+        )
+      )
+      return
+    }
+    let text = copy(from: message)
+    let alert = UIAlertController(
+      title: text.0.isEmpty ? "CurrencyPro" : text.0,
+      message: text.1,
+      preferredStyle: .alert
+    )
+    alert.addAction(
+      UIAlertAction(title: "OK", style: .default) { _ in
+        displayDelegate.messageDismissed?(message, dismissType: .typeUserTapClose)
+        self.clearPending()
+      }
+    )
+    presenter.present(alert, animated: true) {
+      displayDelegate.impressionDetected?(for: message)
+    }
+  }
+}
+
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   override func application(
@@ -75,8 +193,12 @@ enum AdsBridge {
       FirebaseApp.configure()
     }
     Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(true)
-    InAppMessaging.inAppMessaging().automaticDataCollectionEnabled = true
-    InAppMessaging.inAppMessaging().messageDisplaySuppressed = false
+    IamHost.shared.start()
+    // GADDelayAppMeasurementInit also delays Firebase Analytics. IAM
+    // campaigns only fetch after Mobile Ads starts.
+    MobileAds.shared.start { _ in
+      NSLog("[IAM] MobileAds started — Analytics/IAM can fetch")
+    }
     // Firebase Messaging and flutter_local_notifications both need
     // notification callbacks; FlutterAppDelegate forwards them to every
     // plugin when it is the notification center delegate.
@@ -206,6 +328,10 @@ enum AdsBridge {
         UserDefaults.standard.set(true, forKey: "currencypro.firebase.debugview")
         UserDefaults.standard.set(true, forKey: "/google/firebase/debug_mode")
         UserDefaults.standard.set(true, forKey: "/google/measurement/debug_mode")
+        result(nil)
+      case "triggerInAppMessage":
+        let event = (call.arguments as? String) ?? "test_iam"
+        IamHost.shared.trigger(event)
         result(nil)
       default:
         result(FlutterMethodNotImplemented)

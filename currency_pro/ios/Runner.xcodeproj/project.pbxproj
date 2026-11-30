@@ -16,7 +16,7 @@
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 		F8B91C202E9C4B7A9D12F013 /* FirebaseCrashlytics in Frameworks */ = {isa = PBXBuildFile; productRef = F8B91C202E9C4B7A9D12F011 /* FirebaseCrashlytics */; };
 		F8B91C202E9C4B7A9D12F014 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = F8B91C202E9C4B7A9D12F012 /* FirebaseCore */; };
-		F8B91C202E9C4B7A9D12F015 /* FirebaseInAppMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = F8B91C202E9C4B7A9D12F016 /* FirebaseInAppMessaging */; };
+		F8B91C202E9C4B7A9D12F015 /* FirebaseInAppMessaging-Beta in Frameworks */ = {isa = PBXBuildFile; productRef = F8B91C202E9C4B7A9D12F016 /* FirebaseInAppMessaging-Beta */; };
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
@@ -87,7 +87,7 @@
 				78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */,
 				F8B91C202E9C4B7A9D12F013 /* FirebaseCrashlytics in Frameworks */,
 				F8B91C202E9C4B7A9D12F014 /* FirebaseCore in Frameworks */,
-				F8B91C202E9C4B7A9D12F015 /* FirebaseInAppMessaging in Frameworks */,
+				F8B91C202E9C4B7A9D12F015 /* FirebaseInAppMessaging-Beta in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -198,7 +198,7 @@
 				78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */,
 				F8B91C202E9C4B7A9D12F011 /* FirebaseCrashlytics */,
 				F8B91C202E9C4B7A9D12F012 /* FirebaseCore */,
-				F8B91C202E9C4B7A9D12F016 /* FirebaseInAppMessaging */,
+				F8B91C202E9C4B7A9D12F016 /* FirebaseInAppMessaging-Beta */,
 			);
 			productName = Runner;
 			productReference = 97C146EE1CF9000F007C117D /* Runner.app */;
@@ -759,10 +759,10 @@
 			package = F8B91C202E9C4B7A9D12F010 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseCore;
 		};
-		F8B91C202E9C4B7A9D12F016 /* FirebaseInAppMessaging */ = {
+		F8B91C202E9C4B7A9D12F016 /* FirebaseInAppMessaging-Beta */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = F8B91C202E9C4B7A9D12F010 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
-			productName = FirebaseInAppMessaging;
+			productName = FirebaseInAppMessaging-Beta;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

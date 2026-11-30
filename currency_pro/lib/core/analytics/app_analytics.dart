@@ -167,6 +167,7 @@ class AppAnalytics {
           '[Firebase/InAppMessaging] Starting InAppMessaging runtime '
           'with Firebase Installation ID $fid',
         );
+        log('app_launch');
         await FirebaseInAppMessaging.instance.triggerEvent('app_launch');
         if (kDebugMode) {
           debugPrint(
@@ -871,7 +872,16 @@ class AppAnalytics {
   static Future<void> triggerTestInAppMessage() async {
     debugPrint('[IAM] triggerEvent test_iam');
     try {
+      await FirebaseInAppMessaging.instance
+          .setAutomaticDataCollectionEnabled(true);
+      await FirebaseInAppMessaging.instance.setMessagesSuppressed(false);
+      log('test_iam');
       await FirebaseInAppMessaging.instance.triggerEvent('test_iam');
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        const MethodChannel channel =
+            MethodChannel('com.theoccess.currencypro/ads');
+        await channel.invokeMethod<void>('triggerInAppMessage', 'test_iam');
+      }
     } catch (e) {
       debugPrint('IAM test trigger failed: $e');
     }

@@ -18,6 +18,7 @@ class SceneDelegate: FlutterSceneDelegate {
     super.sceneDidBecomeActive(scene)
     AdsHost.pinFlutterWindow(scene)
     NativeAppOpenAd.shared.attach(scene)
+    IamHost.shared.onForeground()
   }
 
   override func sceneDidEnterBackground(_ scene: UIScene) {

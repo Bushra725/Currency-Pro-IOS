@@ -39,6 +39,12 @@ class QaAdsBar extends StatelessWidget {
           const SizedBox(width: 6),
           _chip(context, 'FIAM', () {
             unawaited(AppAnalytics.triggerTestInAppMessage());
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                duration: Duration(seconds: 4),
+                content: Text('FIAM: triggered test_iam'),
+              ),
+            );
           }),
           const SizedBox(width: 6),
           _chip(context, 'CD ${ads.remoteInterstitialCooldownMs}ms', () async {
