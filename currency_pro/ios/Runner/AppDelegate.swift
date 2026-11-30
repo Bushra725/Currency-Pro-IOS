@@ -67,12 +67,10 @@ enum AdsBridge {
 
 /// Firebase In-App Messaging on Flutter UIScene iOS.
 ///
-/// Two iOS-only failures blocked Test-on-device:
-/// 1. After the first fetch the SDK waits 24h, so a FID pasted into the
-///    console never arrives. Debug/TestFlight force Testing Instance mode
-///    so every foreground fetches.
-/// 2. The default IAM UI opens a second `UIWindowLevelNormal` window that
-///    sits behind Flutter. Campaigns are rendered on the Flutter VC instead.
+/// Test-on-device used to crash on the next launch: the SDK calls
+/// `displayMessage` off the main thread and we presented on the Flutter
+/// view controller before the engine had a window. Campaigns now show on a
+/// dedicated alert-level window after a short delay.
 final class IamHost: NSObject, InAppMessagingDisplay {
   static let shared = IamHost()
 
@@ -80,8 +78,7 @@ final class IamHost: NSObject, InAppMessagingDisplay {
   private static let sdkModeKey = "firebase-iam-sdk-mode"
   private static let autoCollectKey = "firebase-iam-sdk-auto-data-collection"
 
-  private weak var sdkDelegate: InAppMessagingDisplayDelegate?
-  private var presenting = false
+  private var overlayWindow: UIWindow?
 
   static func prepareBeforeFirebase() {
     let defaults = UserDefaults.standard
@@ -103,14 +100,10 @@ final class IamHost: NSObject, InAppMessagingDisplay {
     iam.automaticDataCollectionEnabled = true
     iam.messageDisplaySuppressed = false
     iam.messageDisplayComponent = self
-    NSLog("[IAM] display hooked to Flutter window")
+    NSLog("[IAM] display hooked")
   }
 
   func onForeground() {
-    AdsHost.pinFlutterWindow()
-    if let appDelegate = UIApplication.shared.delegate as? FlutterAppDelegate {
-      appDelegate.window?.makeKeyAndVisible()
-    }
     let iam = InAppMessaging.inAppMessaging()
     iam.messageDisplaySuppressed = false
     iam.messageDisplayComponent = self
@@ -126,76 +119,85 @@ final class IamHost: NSObject, InAppMessagingDisplay {
     _ messageForDisplay: InAppMessagingDisplayMessage,
     displayDelegate: InAppMessagingDisplayDelegate
   ) {
-    NSLog("[IAM] display type=%ld", messageForDisplay.type.rawValue)
-    sdkDelegate = displayDelegate
-    presentOnFlutter(messageForDisplay, displayDelegate: displayDelegate, tries: 0)
+    NSLog("[IAM] display %@", String(describing: type(of: messageForDisplay)))
+    DispatchQueue.main.async { [weak self] in
+      self?.showOverlay(
+        messageForDisplay,
+        displayDelegate: displayDelegate,
+        tries: 0
+      )
+    }
   }
 
   private func copy(from message: InAppMessagingDisplayMessage) -> (String, String) {
     if let modal = message as? InAppMessagingModalDisplay {
-      return (modal.title, modal.bodyText ?? "")
+      return (Self.nonEmpty(modal.title), modal.bodyText ?? "")
     }
     if let card = message as? InAppMessagingCardDisplay {
-      return (card.title, card.body ?? "")
+      return (Self.nonEmpty(card.title), card.body ?? "")
     }
     if let banner = message as? InAppMessagingBannerDisplay {
-      return (banner.title, banner.bodyText ?? "")
+      return (Self.nonEmpty(banner.title), banner.bodyText ?? "")
     }
     return ("CurrencyPro", "In-app message")
   }
 
-  private func presentOnFlutter(
+  private static func nonEmpty(_ value: String?) -> String {
+    let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    return trimmed.isEmpty ? "CurrencyPro" : trimmed
+  }
+
+  private func showOverlay(
     _ message: InAppMessagingDisplayMessage,
     displayDelegate: InAppMessagingDisplayDelegate,
     tries: Int
   ) {
-    AdsHost.pinFlutterWindow()
-    guard let presenter = AdsHost.topViewController(), presenter.view.window != nil else {
+    if overlayWindow != nil { return }
+    let scene =
+      UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .first(where: { $0.activationState == .foregroundActive })
+      ?? UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }.first
+    guard let scene else {
       if tries < 20 {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-          self?.presentOnFlutter(message, displayDelegate: displayDelegate, tries: tries + 1)
+          self?.showOverlay(message, displayDelegate: displayDelegate, tries: tries + 1)
         }
-        return
       }
-      NSLog("[IAM] no Flutter presenter after retries")
-      displayDelegate.displayError?(
-        for: message,
-        error: NSError(
-          domain: "currencypro.iam",
-          code: 1,
-          userInfo: [NSLocalizedDescriptionKey: "No Flutter view controller"]
-        )
-      )
       return
     }
-    if presenter.presentedViewController != nil || presenter.isBeingPresented
-      || presenter.isBeingDismissed
-    {
-      if tries < 20 {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-          self?.presentOnFlutter(message, displayDelegate: displayDelegate, tries: tries + 1)
-        }
-        return
-      }
-    }
-    if presenting { return }
-    presenting = true
+    let host = UIViewController()
+    host.view.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+    let window = UIWindow(windowScene: scene)
+    window.windowLevel = UIWindow.Level.alert + 1
+    window.backgroundColor = .clear
+    window.rootViewController = host
+    overlayWindow = window
+    window.makeKeyAndVisible()
     let text = copy(from: message)
     let alert = UIAlertController(
-      title: text.0.isEmpty ? "CurrencyPro" : text.0,
+      title: text.0,
       message: text.1,
       preferredStyle: .alert
     )
     alert.addAction(
       UIAlertAction(title: "OK", style: .default) { [weak self] _ in
         displayDelegate.messageDismissed?(message, dismissType: .typeUserTapClose)
-        self?.presenting = false
-        self?.sdkDelegate = nil
+        self?.teardownOverlay()
       }
     )
-    presenter.present(alert, animated: true) {
-      displayDelegate.impressionDetected?(for: message)
+    DispatchQueue.main.async {
+      host.present(alert, animated: true) {
+        displayDelegate.impressionDetected?(for: message)
+      }
     }
+  }
+
+  private func teardownOverlay() {
+    overlayWindow?.isHidden = true
+    overlayWindow?.rootViewController = nil
+    overlayWindow = nil
   }
 }
 
