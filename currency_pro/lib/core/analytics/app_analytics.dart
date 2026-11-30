@@ -129,6 +129,10 @@ class AppAnalytics {
   static FirebaseCrashlytics? _crashlytics;
   static FirebaseAnalyticsObserver? navigatorObserver;
 
+  /// Last Firebase Installation ID. Used to send an In-App Messaging test
+  /// to this device from the Firebase console.
+  static String? lastInstallationId;
+
   static bool get _supported =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
@@ -158,6 +162,7 @@ class AppAnalytics {
             .setAutomaticDataCollectionEnabled(true);
         await FirebaseInAppMessaging.instance.setMessagesSuppressed(false);
         final String fid = await FirebaseInstallations.instance.getId();
+        lastInstallationId = fid;
         debugPrint(
           '[Firebase/InAppMessaging] Starting InAppMessaging runtime '
           'with Firebase Installation ID $fid',
@@ -841,6 +846,20 @@ class AppAnalytics {
   /// Official Crashlytics test crash. iOS uses native `fatalError` so the
   /// dSYM upload script can symbolicate. Android uses the Flutter plugin.
   /// Disconnect the debugger, tap Crash, then relaunch to send the report.
+  static Future<String?> installationId() async {
+    try {
+      final String fid = await FirebaseInstallations.instance.getId();
+      lastInstallationId = fid;
+      debugPrint(
+        '[Firebase/InAppMessaging] Installation ID $fid',
+      );
+      return fid;
+    } catch (e) {
+      debugPrint('Installation ID failed: $e');
+      return lastInstallationId;
+    }
+  }
+
   static Future<void> pingDebugView() async {
     debugPrint('[Analytics] debugview_ping');
     log('debugview_ping', <String, Object>{

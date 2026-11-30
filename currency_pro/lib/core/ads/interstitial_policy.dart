@@ -142,6 +142,12 @@ class InterstitialPolicy {
     lastShownAt = at;
   }
 
+  void clearLastShown() {
+    lastShownAt = null;
+    lastAttemptAt = null;
+    lastSkipReason = null;
+  }
+
   int cooldownLeftAt(DateTime now) {
     if (lastShownAt == null) return 0;
     final Duration left = timeFloor - now.difference(lastShownAt!);

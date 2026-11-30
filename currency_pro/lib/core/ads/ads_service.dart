@@ -303,7 +303,16 @@ class AdsService extends ChangeNotifier {
 
   /// Wait between two interstitial shows. Driven by Remote Config
   /// `interstitial_cooldown_ms`. App default is 0.
-  Duration get interstitialCooldown => _remote.interstitialGap;
+  /// [_qaCooldownOverride] lets the temporary QA buttons force a 20s wait
+  /// when the console value is still 0.
+  Duration? _qaCooldownOverride;
+
+  Duration get interstitialCooldown =>
+      _qaCooldownOverride ?? _remote.interstitialGap;
+
+  int get interstitialCooldownMs => interstitialCooldown.inMilliseconds;
+
+  bool get qaCooldownOverrideActive => _qaCooldownOverride != null;
 
   void _syncInterstitialFloor() {
     _interstitialPolicy.timeFloor = interstitialCooldown;
@@ -2274,6 +2283,45 @@ class AdsService extends ChangeNotifier {
       await initialize();
     }
     await _showInterstitial();
+  }
+
+  /// QA: same path as opening a feature screen, so `interstitial_cooldown_ms`
+  /// is applied. Use this to test the cooldown; [debugShowInterstitial]
+  /// skips it.
+  Future<void> debugOfferInterstitial() async {
+    _homeReady = true;
+    _enabled = true;
+    if (!_sdkReady) {
+      await initialize();
+    }
+    await offerInterstitial(InterstitialPlacement.openMainScreen);
+  }
+
+  int get remoteInterstitialCooldownMs => _remote.interstitialCooldownMs;
+
+  /// Pretend an interstitial just closed so the wait starts now. If Remote
+  /// Config is still 0, uses 20s so the gate is visible without a console
+  /// publish.
+  void debugApplyTestCooldown({Duration duration = const Duration(seconds: 20)}) {
+    if (_remote.interstitialGap == Duration.zero) {
+      _qaCooldownOverride = duration;
+    }
+    _syncInterstitialFloor();
+    _stampInterstitialShown(DateTime.now());
+    debugPrint(
+      '[Inter] QA cooldown applied ms=$interstitialCooldownMs '
+      'left=${interstitialCooldownRemainingSec}s',
+    );
+  }
+
+  Future<void> debugClearInterstitialCooldown() async {
+    _qaCooldownOverride = null;
+    _lastInterstitialAt = null;
+    _interstitialPolicy.clearLastShown();
+    await _prefs.remove(PrefsService.kLastInterstitialAt);
+    _syncInterstitialFloor();
+    debugPrint('[Inter] QA cooldown cleared');
+    notifyListeners();
   }
 
   Future<void> enableIosDebugView() async {
