@@ -67,27 +67,43 @@ enum AdsBridge {
 
 /// Firebase In-App Messaging on Flutter UIScene iOS.
 ///
-/// The SPM product must be `FirebaseInAppMessaging-Beta` (default UI +
-/// resource bundle). `GADDelayAppMeasurementInit` also holds Analytics
-/// until Mobile Ads starts, so IAM campaigns never fetch otherwise.
-/// Display is wrapped so the Flutter window is key before the SDK presents.
-final class IamHost: NSObject, InAppMessagingDisplay, InAppMessagingDisplayDelegate {
+/// Two iOS-only failures blocked Test-on-device:
+/// 1. After the first fetch the SDK waits 24h, so a FID pasted into the
+///    console never arrives. Debug/TestFlight force Testing Instance mode
+///    so every foreground fetches.
+/// 2. The default IAM UI opens a second `UIWindowLevelNormal` window that
+///    sits behind Flutter. Campaigns are rendered on the Flutter VC instead.
+final class IamHost: NSObject, InAppMessagingDisplay {
   static let shared = IamHost()
 
-  private var defaultDisplay: InAppMessagingDisplay?
+  /// FIRIAMSDKModeTesting. Must be written before `FirebaseApp.configure()`.
+  private static let sdkModeKey = "firebase-iam-sdk-mode"
+  private static let autoCollectKey = "firebase-iam-sdk-auto-data-collection"
+
   private weak var sdkDelegate: InAppMessagingDisplayDelegate?
-  private var currentMessage: InAppMessagingDisplayMessage?
+  private var presenting = false
+
+  static func prepareBeforeFirebase() {
+    let defaults = UserDefaults.standard
+    defaults.set(true, forKey: autoCollectKey)
+    if !isAppStoreProduction {
+      // 1 = Testing Instance — fetch on every foreground (not once a day).
+      defaults.set(1, forKey: sdkModeKey)
+      NSLog("[IAM] testing fetch mode on (Debug/TestFlight)")
+    }
+    defaults.synchronize()
+  }
+
+  private static var isAppStoreProduction: Bool {
+    Bundle.main.appStoreReceiptURL?.lastPathComponent == "receipt"
+  }
 
   func start() {
     let iam = InAppMessaging.inAppMessaging()
     iam.automaticDataCollectionEnabled = true
     iam.messageDisplaySuppressed = false
-    iam.delegate = self
-    if defaultDisplay == nil, !(iam.messageDisplayComponent is IamHost) {
-      defaultDisplay = iam.messageDisplayComponent
-    }
     iam.messageDisplayComponent = self
-    NSLog("[IAM] started hasDefaultDisplay=%d", defaultDisplay != nil ? 1 : 0)
+    NSLog("[IAM] display hooked to Flutter window")
   }
 
   func onForeground() {
@@ -95,7 +111,9 @@ final class IamHost: NSObject, InAppMessagingDisplay, InAppMessagingDisplayDeleg
     if let appDelegate = UIApplication.shared.delegate as? FlutterAppDelegate {
       appDelegate.window?.makeKeyAndVisible()
     }
-    InAppMessaging.inAppMessaging().messageDisplaySuppressed = false
+    let iam = InAppMessaging.inAppMessaging()
+    iam.messageDisplaySuppressed = false
+    iam.messageDisplayComponent = self
   }
 
   func trigger(_ event: String) {
@@ -108,30 +126,9 @@ final class IamHost: NSObject, InAppMessagingDisplay, InAppMessagingDisplayDeleg
     _ messageForDisplay: InAppMessagingDisplayMessage,
     displayDelegate: InAppMessagingDisplayDelegate
   ) {
-    onForeground()
-    currentMessage = messageForDisplay
-    sdkDelegate = displayDelegate
     NSLog("[IAM] display type=%ld", messageForDisplay.type.rawValue)
-    if let defaultDisplay {
-      defaultDisplay.displayMessage(
-        messageForDisplay,
-        displayDelegate: displayDelegate
-      )
-      return
-    }
-    presentFallback(messageForDisplay, displayDelegate: displayDelegate)
-  }
-
-  func displayError(for inAppMessage: InAppMessagingDisplayMessage, error: Error) {
-    NSLog("[IAM] display error: %@", error.localizedDescription)
-    if let sdkDelegate {
-      presentFallback(inAppMessage, displayDelegate: sdkDelegate)
-    }
-  }
-
-  private func clearPending() {
-    currentMessage = nil
-    sdkDelegate = nil
+    sdkDelegate = displayDelegate
+    presentOnFlutter(messageForDisplay, displayDelegate: displayDelegate, tries: 0)
   }
 
   private func copy(from message: InAppMessagingDisplayMessage) -> (String, String) {
@@ -144,26 +141,45 @@ final class IamHost: NSObject, InAppMessagingDisplay, InAppMessagingDisplayDeleg
     if let banner = message as? InAppMessagingBannerDisplay {
       return (banner.title, banner.bodyText ?? "")
     }
-    return ("CurrencyPro", "")
+    return ("CurrencyPro", "In-app message")
   }
 
-  private func presentFallback(
+  private func presentOnFlutter(
     _ message: InAppMessagingDisplayMessage,
-    displayDelegate: InAppMessagingDisplayDelegate
+    displayDelegate: InAppMessagingDisplayDelegate,
+    tries: Int
   ) {
     AdsHost.pinFlutterWindow()
-    guard let presenter = AdsHost.topViewController() else {
-      NSLog("[IAM] fallback skipped: no presenter")
+    guard let presenter = AdsHost.topViewController(), presenter.view.window != nil else {
+      if tries < 20 {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+          self?.presentOnFlutter(message, displayDelegate: displayDelegate, tries: tries + 1)
+        }
+        return
+      }
+      NSLog("[IAM] no Flutter presenter after retries")
       displayDelegate.displayError?(
         for: message,
         error: NSError(
           domain: "currencypro.iam",
           code: 1,
-          userInfo: [NSLocalizedDescriptionKey: "No view controller for IAM"]
+          userInfo: [NSLocalizedDescriptionKey: "No Flutter view controller"]
         )
       )
       return
     }
+    if presenter.presentedViewController != nil || presenter.isBeingPresented
+      || presenter.isBeingDismissed
+    {
+      if tries < 20 {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+          self?.presentOnFlutter(message, displayDelegate: displayDelegate, tries: tries + 1)
+        }
+        return
+      }
+    }
+    if presenting { return }
+    presenting = true
     let text = copy(from: message)
     let alert = UIAlertController(
       title: text.0.isEmpty ? "CurrencyPro" : text.0,
@@ -171,9 +187,10 @@ final class IamHost: NSObject, InAppMessagingDisplay, InAppMessagingDisplayDeleg
       preferredStyle: .alert
     )
     alert.addAction(
-      UIAlertAction(title: "OK", style: .default) { _ in
+      UIAlertAction(title: "OK", style: .default) { [weak self] _ in
         displayDelegate.messageDismissed?(message, dismissType: .typeUserTapClose)
-        self.clearPending()
+        self?.presenting = false
+        self?.sdkDelegate = nil
       }
     )
     presenter.present(alert, animated: true) {
@@ -189,15 +206,19 @@ final class IamHost: NSObject, InAppMessagingDisplay, InAppMessagingDisplayDeleg
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     Self.enableFirebaseDebugIfNeeded()
+    IamHost.prepareBeforeFirebase()
+    // GADDelayAppMeasurementInit also delays Firebase Analytics. Start
+    // Mobile Ads first so IAM can fetch campaigns at configure time.
+    MobileAds.shared.start { _ in
+      NSLog("[IAM] MobileAds started — Analytics/IAM can fetch")
+    }
     if FirebaseApp.app() == nil {
       FirebaseApp.configure()
     }
     Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(true)
     IamHost.shared.start()
-    // GADDelayAppMeasurementInit also delays Firebase Analytics. IAM
-    // campaigns only fetch after Mobile Ads starts.
-    MobileAds.shared.start { _ in
-      NSLog("[IAM] MobileAds started — Analytics/IAM can fetch")
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+      IamHost.shared.start()
     }
     // Firebase Messaging and flutter_local_notifications both need
     // notification callbacks; FlutterAppDelegate forwards them to every

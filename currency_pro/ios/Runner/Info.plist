@@ -87,6 +87,8 @@
 	<string>ca-app-pub-9297250663056879~5715532468</string>
 	<key>GADDelayAppMeasurementInit</key>
 	<true/>
+	<key>FirebaseInAppMessagingAutomaticDataCollectionEnabled</key>
+	<true/>
 	<key>AdjustAppToken</key>
 	<string>3xsqwfivifi8</string>
 	<key>AdjustStartTrialEvent</key>

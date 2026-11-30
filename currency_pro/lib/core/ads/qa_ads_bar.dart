@@ -41,8 +41,10 @@ class QaAdsBar extends StatelessWidget {
             unawaited(AppAnalytics.triggerTestInAppMessage());
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
-                duration: Duration(seconds: 4),
-                content: Text('FIAM: triggered test_iam'),
+                duration: Duration(seconds: 5),
+                content: Text(
+                  'FIAM: test_iam sent. For Test-on-device, tap FID, paste it in the iOS Firebase project, then force-quit and reopen.',
+                ),
               ),
             );
           }),
