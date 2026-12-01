@@ -89,19 +89,19 @@ void main() {
     expect(policy.eligibleEvents, 1);
   });
 
-  test('blocks a duplicate offer within 2s', () {
+  test('zero cooldown allows the next screen immediately', () {
     expect(
       policy.noteEligible(InterstitialPlacement.openMainScreen, t0),
       isTrue,
     );
+    policy.markShown(t0);
     expect(
       policy.noteEligible(
         InterstitialPlacement.openMainScreen,
-        t0.add(const Duration(seconds: 1)),
+        t0.add(const Duration(milliseconds: 1)),
       ),
-      isFalse,
+      isTrue,
     );
-    expect(policy.lastSkipReason, 'duplicate');
   });
 
   test('after a show, waits for the Remote Config floor', () {
@@ -124,6 +124,39 @@ void main() {
       remotePolicy.noteEligible(
         InterstitialPlacement.openMainScreen,
         t0.add(const Duration(seconds: 30)),
+      ),
+      isTrue,
+    );
+  });
+
+  test('session cap follows a live Remote Config value', () {
+    final InterstitialPolicy capped = InterstitialPolicy(sessionCap: 2);
+    expect(
+      capped.noteEligible(InterstitialPlacement.openMainScreen, t0),
+      isTrue,
+    );
+    capped.markShown(t0);
+    expect(
+      capped.noteEligible(
+        InterstitialPlacement.openMainScreen,
+        t0.add(const Duration(milliseconds: 10)),
+      ),
+      isTrue,
+    );
+    capped.markShown(t0.add(const Duration(milliseconds: 10)));
+    expect(
+      capped.noteEligible(
+        InterstitialPlacement.openMainScreen,
+        t0.add(const Duration(milliseconds: 20)),
+      ),
+      isFalse,
+    );
+    expect(capped.lastSkipReason, 'session_cap');
+    capped.sessionCap = 3;
+    expect(
+      capped.noteEligible(
+        InterstitialPlacement.openMainScreen,
+        t0.add(const Duration(milliseconds: 30)),
       ),
       isTrue,
     );

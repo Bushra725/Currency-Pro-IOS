@@ -99,6 +99,17 @@ void main() {
       );
     });
 
+    test('iOS pins a loaded banner to the screen bottom', () {
+      final String src = _codeOnly(_read('lib/core/ads/bottom_ad_slot.dart'));
+      expect(
+        src.contains('TargetPlatform.iOS ? 0 : systemInset'),
+        isTrue,
+        reason: 'iPhone home-indicator padding under the loaded banner is '
+            'the empty strip testers saw on iPhone 12. Android still uses '
+            'the nav-bar inset.',
+      );
+    });
+
     test('the banner sizes itself from its real layout width', () {
       final String src = _codeOnly(_read('lib/core/ads/bottom_ad_slot.dart'));
       expect(
@@ -302,6 +313,13 @@ void main() {
         ios.contains('max(3, gapAfterFullscreen)'),
         isFalse,
         reason: 'iOS must not force a 3s wait after a full-screen ad.',
+      );
+      expect(
+        _codeOnly(_read('lib/core/ads/interstitial_policy.dart'))
+            .contains('duplicateGuard = Duration.zero'),
+        isTrue,
+        reason: 'A 2s duplicateGuard waited between interstitials when '
+            'interstitial_cooldown_ms was 0.',
       );
     });
 

@@ -81,7 +81,9 @@ class QaAdsBar extends StatelessWidget {
               SnackBar(
                 content: Text(
                   'interstitial_cooldown_ms=${remote.interstitialCooldownMs}  '
-                  'left=${ads.interstitialCooldownRemainingSec}s',
+                  'left=${ads.interstitialCooldownRemainingSec}s  '
+                  'per_session=${remote.interstitialPerSession}  '
+                  'shown=${ads.interstitialShownThisSession}',
                 ),
               ),
             );

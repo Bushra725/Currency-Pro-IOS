@@ -1695,9 +1695,13 @@ class AdsService extends ChangeNotifier {
 
   /// Offer an interstitial when a main feature screen is opened.
   Future<void> offerInterstitial(InterstitialPlacement placement) async {
+    _syncInterstitialFloor();
     debugPrint('[Inter] requested (${placement.name}) homeReady=$_homeReady '
         'enabled=$_enabled muted=$adsMuted sdk=$_sdkReady '
-        'ready=${_interstitial != null} showing=$_showingFullscreen');
+        'ready=${_interstitial != null} showing=$_showingFullscreen '
+        'cooldown_ms=${_remote.interstitialCooldownMs} '
+        'per_session=${_interstitialPolicy.sessionCap} '
+        'shown=${_interstitialPolicy.shownThisSession}');
     _enabled = true;
     _homeReady = true;
     if (!_sdkReady) {
@@ -1855,12 +1859,15 @@ class AdsService extends ChangeNotifier {
     }
   }
 
-  Future<void> _waitUntilUiActive() async {
-    for (int i = 0; i < 25; i++) {
+  Future<void> _waitUntilUiActive({
+    Duration timeout = const Duration(seconds: 2),
+  }) async {
+    final DateTime deadline = DateTime.now().add(timeout);
+    while (DateTime.now().isBefore(deadline)) {
       final AppLifecycleState? state =
           WidgetsBinding.instance.lifecycleState;
       if (state == null || state == AppLifecycleState.resumed) return;
-      await Future<void>.delayed(const Duration(milliseconds: 80));
+      await Future<void>.delayed(const Duration(milliseconds: 40));
     }
   }
 
@@ -2127,8 +2134,9 @@ class AdsService extends ChangeNotifier {
         return;
       }
 
-      await _waitUntilUiActive();
-      await Future<void>.delayed(const Duration(milliseconds: 150));
+      await _waitUntilUiActive(
+        timeout: const Duration(milliseconds: 250),
+      );
       if (adsMuted ||
           _wouldOverlapNow(
             includeInterstitialLock: false,

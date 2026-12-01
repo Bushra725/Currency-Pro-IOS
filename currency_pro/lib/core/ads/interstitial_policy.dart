@@ -18,7 +18,10 @@ class InterstitialPolicy {
         everyN = everyN ?? defaultEveryN;
 
   static const Duration defaultTimeFloor = Duration.zero;
-  static const Duration duplicateGuard = Duration(seconds: 2);
+  /// Only debounce a double-fired navigation, not a cooldown. A 2s guard
+  /// was waiting between interstitials even when Remote Config cooldown
+  /// was 0.
+  static const Duration duplicateGuard = Duration.zero;
   static const int defaultSessionCap = 12;
   static const int defaultEveryN = 1;
 

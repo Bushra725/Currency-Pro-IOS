@@ -46,6 +46,7 @@ class NotificationPermission {
           AuthorizationStatus.authorized => 'granted',
           AuthorizationStatus.provisional => 'granted',
           AuthorizationStatus.denied => 'denied',
+          AuthorizationStatus.deniedPermanently => 'permanently_denied',
           AuthorizationStatus.notDetermined => 'denied',
         };
         debugPrint(
@@ -109,7 +110,8 @@ class NotificationPermission {
       if (defaultTargetPlatform == TargetPlatform.iOS) {
         final NotificationSettings settings =
             await FirebaseMessaging.instance.getNotificationSettings();
-        return settings.authorizationStatus == AuthorizationStatus.denied;
+        return settings.authorizationStatus == AuthorizationStatus.denied ||
+            settings.authorizationStatus == AuthorizationStatus.deniedPermanently;
       }
       return (await Permission.notification.status).isPermanentlyDenied;
     } catch (_) {

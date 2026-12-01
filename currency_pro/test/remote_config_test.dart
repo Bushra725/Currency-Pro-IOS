@@ -59,6 +59,8 @@ void main() {
       isTrue,
     );
     expect(RemoteConfigService.parseRemoteInt('120', fallback: 0), 120);
+    expect(RemoteConfigService.parseRemoteInt('2.0', fallback: 12), 2);
+    expect(RemoteConfigService.parseRemoteInt('3', fallback: 12), 3);
     expect(RemoteConfigService.parseRemoteInt('', fallback: 10), 10);
   });
 
@@ -68,6 +70,6 @@ void main() {
     expect(RemoteConfigService.isForceUpdateRequired(213, 1), isFalse);
     expect(RemoteConfigService.isForceUpdateRequired(213, 213), isFalse);
     expect(RemoteConfigService.isForceUpdateRequired(212, 213), isTrue);
-    expect(AppConfig.buildNumber, 274);
+    expect(AppConfig.buildNumber, 275);
   });
 }

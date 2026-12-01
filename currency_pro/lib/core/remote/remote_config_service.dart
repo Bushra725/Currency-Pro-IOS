@@ -225,6 +225,7 @@ class RemoteConfigService extends ChangeNotifier {
           'ads_enabled=$adsEnabled '
           'interstitial_cooldown_ms=$interstitialCooldownMs '
           '(${interstitialGap.inSeconds}s) '
+          'interstitial_per_session=$interstitialPerSession '
           'app_open_min_interval_sec=$appOpenMinIntervalSec',
         );
         notifyListeners();
@@ -283,9 +284,7 @@ class RemoteConfigService extends ChangeNotifier {
   static int _remoteInt(FirebaseRemoteConfig rc, String key, int fallback) {
     final RemoteConfigValue value = rc.getValue(key);
     if (value.source == ValueSource.valueStatic) return fallback;
-    final int? parsed = int.tryParse(value.asString().trim());
-    if (parsed != null) return parsed;
-    return value.asInt();
+    return parseRemoteInt(value.asString(), fallback: value.asInt());
   }
 
   /// Console Boolean, String ("false" / "0"), or a default from [setDefaults].
@@ -334,6 +333,6 @@ class RemoteConfigService extends ChangeNotifier {
   static int parseRemoteInt(String raw, {required int fallback}) {
     final String v = raw.trim();
     if (v.isEmpty) return fallback;
-    return int.tryParse(v) ?? fallback;
+    return int.tryParse(v) ?? double.tryParse(v)?.round() ?? fallback;
   }
 }

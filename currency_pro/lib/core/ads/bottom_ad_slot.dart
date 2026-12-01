@@ -20,8 +20,11 @@ import 'ads_service.dart';
 ///    handing the platform view a 363dp box is exactly what makes the SDK
 ///    refuse to draw.
 /// 2. The box handed to [AdWidget] is the ad's own size and nothing else —
-///    never animated, never shrunk. The bottom system inset is padding
-///    *underneath* the ad, so the navigation bar can never cover it.
+///    never animated, never shrunk. On Android the navigation-bar inset is
+///    padding *underneath* the ad so the bar never covers it. On iOS the
+///    home indicator is a thin overlay, so a loaded banner sits on the
+///    physical bottom — padding it by the full 34pt inset left a blank
+///    strip under the ad on iPhone 12 and similar.
 class BottomAdSlot extends StatefulWidget {
   const BottomAdSlot({
     super.key,
@@ -249,13 +252,19 @@ class _BottomAdSlotState extends State<BottomAdSlot>
     // viewPadding, not padding: padding.bottom collapses to zero while the
     // keyboard is open, and the banner would slide under the navigation bar
     // for as long as the user was typing.
-    final double bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+    final double systemInset = MediaQuery.viewPaddingOf(context).bottom;
+    // Android 15+ needs the full nav-bar inset under a loaded banner.
+    // iOS does not: the home indicator floats over the bottom of the
+    // screen, and padding the ad by that inset is the empty strip on
+    // iPhone 12.
+    final double bannerBottomPad =
+        defaultTargetPlatform == TargetPlatform.iOS ? 0 : systemInset;
 
     // This widget is the app's only bottom spacer — the app-level MediaQuery
     // zeroes padding.bottom so pages can paint edge to edge. So when there is
     // no banner (premium, ads off, paywall) it must still hold the system
     // inset, or page content ends up under the navigation bar.
-    Widget insetOnly() => SizedBox(height: bottomInset, width: double.infinity);
+    Widget insetOnly() => SizedBox(height: systemInset, width: double.infinity);
 
     if (!AdsService.isSupported) return _blocked('platform', insetOnly);
     if (ads.adsMuted) {
@@ -310,7 +319,7 @@ class _BottomAdSlotState extends State<BottomAdSlot>
 
         return Container(
           color: Theme.of(context).scaffoldBackgroundColor,
-          padding: EdgeInsets.only(bottom: bottomInset),
+          padding: EdgeInsets.only(bottom: bannerBottomPad),
           alignment: Alignment.center,
           child: SizedBox(
             // Exactly the ad's own box. Never animated, never clamped to
