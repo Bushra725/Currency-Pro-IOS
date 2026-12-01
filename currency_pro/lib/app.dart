@@ -151,6 +151,7 @@ class _CurrencyProAppState extends State<CurrencyProApp>
     }
     unawaited(_evaluateAlerts());
     unawaited(_syncLocalNotifications());
+    unawaited(PushService.instance.retryIfNeeded());
   }
 
   Future<void> _syncLocalNotifications() async {

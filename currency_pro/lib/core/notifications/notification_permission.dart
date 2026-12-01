@@ -1,3 +1,4 @@
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -22,9 +23,44 @@ class NotificationPermission {
   static Future<bool> request({String source = 'unknown'}) async {
     if (!isSupported) return false;
     AppAnalytics.notificationPromptShown(source: source);
-    PermissionStatus status;
+    bool granted;
+    String resultStatus;
     try {
-      status = await Permission.notification.request();
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        // permission_handler often no-ops on this SPM iOS app, so the
+        // Allow/Don't Allow sheet never appears. Firebase Messaging calls
+        // UNUserNotificationCenter.requestAuthorization, which does.
+        final NotificationSettings settings =
+            await FirebaseMessaging.instance.requestPermission(
+          alert: true,
+          badge: true,
+          sound: true,
+          announcement: false,
+          carPlay: false,
+          criticalAlert: false,
+          provisional: false,
+        );
+        granted = settings.authorizationStatus == AuthorizationStatus.authorized ||
+            settings.authorizationStatus == AuthorizationStatus.provisional;
+        resultStatus = switch (settings.authorizationStatus) {
+          AuthorizationStatus.authorized => 'granted',
+          AuthorizationStatus.provisional => 'granted',
+          AuthorizationStatus.denied => 'denied',
+          AuthorizationStatus.notDetermined => 'denied',
+        };
+        debugPrint(
+          '[Push] iOS notification prompt status='
+          '${settings.authorizationStatus}',
+        );
+      } else {
+        final PermissionStatus status = await Permission.notification.request();
+        granted = status.isGranted || status.isLimited;
+        resultStatus = granted
+            ? 'granted'
+            : status.isPermanentlyDenied
+                ? 'permanently_denied'
+                : 'denied';
+      }
     } catch (e) {
       debugPrint('Notification permission request failed: $e');
       AppAnalytics.notificationResult(status: 'error', source: source);
@@ -38,15 +74,7 @@ class NotificationPermission {
       );
       return false;
     }
-    final bool granted = status.isGranted || status.isLimited;
-    AppAnalytics.notificationResult(
-      status: granted
-          ? 'granted'
-          : status.isPermanentlyDenied
-              ? 'permanently_denied'
-              : 'denied',
-      source: source,
-    );
+    AppAnalytics.notificationResult(status: resultStatus, source: source);
     onResolved?.call(granted: granted, source: source);
     if (granted) {
       await PushService.instance.onPermissionGranted();
@@ -62,6 +90,12 @@ class NotificationPermission {
   static Future<bool> isGranted() async {
     if (!isSupported) return false;
     try {
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        final NotificationSettings settings =
+            await FirebaseMessaging.instance.getNotificationSettings();
+        return settings.authorizationStatus == AuthorizationStatus.authorized ||
+            settings.authorizationStatus == AuthorizationStatus.provisional;
+      }
       final PermissionStatus status = await Permission.notification.status;
       return status.isGranted || status.isLimited;
     } catch (_) {
@@ -72,6 +106,11 @@ class NotificationPermission {
   static Future<bool> isPermanentlyDenied() async {
     if (!isSupported) return false;
     try {
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        final NotificationSettings settings =
+            await FirebaseMessaging.instance.getNotificationSettings();
+        return settings.authorizationStatus == AuthorizationStatus.denied;
+      }
       return (await Permission.notification.status).isPermanentlyDenied;
     } catch (_) {
       return false;

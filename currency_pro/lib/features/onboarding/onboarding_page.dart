@@ -47,14 +47,17 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   Future<void> _finish({required bool requestPermission}) async {
     if (_busy) return;
-    setState(() => _busy = true);
     final SettingsProvider settings = context.read<SettingsProvider>();
     bool allowed = false;
     if (requestPermission) {
+      // Keep this screen up until the iOS Allow / Don't Allow sheet
+      // dismisses. Marking busy first hid the button and skipped the panel.
       allowed = await NotificationPermission.request(source: 'onboarding');
     } else {
       NotificationPermission.declinedInApp(source: 'onboarding');
     }
+    if (!mounted) return;
+    setState(() => _busy = true);
     await settings.setNotificationsEnabled(allowed);
     await settings.completeOnboarding();
     if (!mounted) return;

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../analytics/app_analytics.dart';
+import '../notifications/push_service.dart';
 import '../remote/remote_config_service.dart';
 import 'ads_service.dart';
 
@@ -45,6 +46,30 @@ class QaAdsBar extends StatelessWidget {
                 content: Text(
                   'FIAM: test_iam sent. For Test-on-device, tap FID, paste it in the iOS Firebase project, then force-quit and reopen.',
                 ),
+              ),
+            );
+          }),
+          const SizedBox(width: 6),
+          _chip(context, 'FCM', () async {
+            await PushService.instance.retryIfNeeded();
+            final String? token = await PushService.instance.fcmToken();
+            if (!context.mounted) return;
+            if (token == null || token.isEmpty) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'FCM: no token. Allow notifications, use a real iPhone, wait a few seconds, tap again.',
+                  ),
+                ),
+              );
+              return;
+            }
+            await Clipboard.setData(ClipboardData(text: token));
+            if (!context.mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                duration: const Duration(seconds: 8),
+                content: Text('FCM: $token'),
               ),
             );
           }),

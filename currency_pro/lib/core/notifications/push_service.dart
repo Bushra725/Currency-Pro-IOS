@@ -61,6 +61,8 @@ class PushService {
   bool _registered = false;
   String? _pendingRoute;
   String? _languageTopic;
+  Timer? _retry;
+  static String? lastFcmToken;
   final List<StreamSubscription<dynamic>> _subs =
       <StreamSubscription<dynamic>>[];
 
@@ -112,6 +114,10 @@ class PushService {
         await _register(languageCode: languageCode);
       } else {
         _languageTopic = 'lang_${_topicSafe(languageCode)}';
+        debugPrint(
+          '[Push] waiting for notification permission '
+          '(status=$status). Allow in onboarding or iOS Settings.',
+        );
       }
     } catch (e) {
       debugPrint('[Push] start failed: $e');
@@ -164,13 +170,47 @@ class PushService {
     }
   }
 
+  /// Retry after returning from Settings / a late APNs callback.
+  Future<void> retryIfNeeded() async {
+    if (!_supported || !_started || _registered) return;
+    final NotificationSettings settings =
+        await FirebaseMessaging.instance.getNotificationSettings();
+    if (settings.authorizationStatus == AuthorizationStatus.authorized ||
+        settings.authorizationStatus == AuthorizationStatus.provisional) {
+      await _register();
+    }
+  }
+
+  Future<String?> fcmToken() async {
+    try {
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        final String? apns = await FirebaseMessaging.instance.getAPNSToken();
+        if (apns == null) return lastFcmToken;
+      }
+      final String? token = await FirebaseMessaging.instance.getToken();
+      if (token != null) lastFcmToken = token;
+      return token ?? lastFcmToken;
+    } catch (e) {
+      debugPrint('[Push] token read failed: $e');
+      return lastFcmToken;
+    }
+  }
+
+  void _scheduleRetry() {
+    _retry?.cancel();
+    _retry = Timer(const Duration(seconds: 8), () {
+      unawaited(_register());
+    });
+  }
+
   Future<void> _register({String? languageCode}) async {
     if (_registered) return;
     final FirebaseMessaging fm = FirebaseMessaging.instance;
     if (defaultTargetPlatform == TargetPlatform.iOS) {
-      // FCM needs the APNs token first. It can take a moment after launch.
+      // FCM needs the APNs token first. UIScene apps often deliver it
+      // several seconds after launch.
       String? apns;
-      for (int i = 0; i < 10 && apns == null; i++) {
+      for (int i = 0; i < 30 && apns == null; i++) {
         apns = await fm.getAPNSToken();
         if (apns == null) {
           await Future<void>.delayed(const Duration(milliseconds: 500));
@@ -178,11 +218,13 @@ class PushService {
       }
       if (apns == null) {
         debugPrint(
-          '[Push] no APNs token. Check: Push Notifications capability in '
-          'Xcode, APNs key uploaded in Firebase, real device (not simulator).',
+          '[Push] no APNs token yet. Real device only; Push capability; '
+          'APNs key on iOS Firebase project (dev + production).',
         );
+        _scheduleRetry();
         return;
       }
+      debugPrint('[Push] APNs token ready');
     }
     final String? token = await fm.getToken();
     if (token == null) {
@@ -194,9 +236,13 @@ class PushService {
         category: 'push',
         deliveryStatus: 'no_token',
       );
+      _scheduleRetry();
       return;
     }
+    lastFcmToken = token;
     _registered = true;
+    _retry?.cancel();
+    _retry = null;
     // Copy this from the log to send a test push from Firebase Console →
     // Messaging → "Send test message".
     debugPrint('[Push] FCM token: $token');

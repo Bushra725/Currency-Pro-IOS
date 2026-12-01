@@ -222,11 +222,28 @@ final class IamHost: NSObject, InAppMessagingDisplay {
     DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
       IamHost.shared.start()
     }
-    // Firebase Messaging and flutter_local_notifications both need
-    // notification callbacks; FlutterAppDelegate forwards them to every
-    // plugin when it is the notification center delegate.
-    UNUserNotificationCenter.current().delegate = self
+    // UIScene registers Flutter plugins after this method returns. Apple
+    // requires the UNUserNotificationCenter delegate before launch ends,
+    // so Firebase Messaging must take it here (FlutterFire iOS example).
+    FLTFirebaseMessagingPlugin.configureNotificationCenterDelegate()
+    application.registerForRemoteNotifications()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  override func application(
+    _ application: UIApplication,
+    didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+  ) {
+    NSLog("[Push] APNs token %lu bytes", UInt(deviceToken.count))
+    super.application(application, didRegisterForRemoteNotificationsWithDeviceToken: deviceToken)
+  }
+
+  override func application(
+    _ application: UIApplication,
+    didFailToRegisterForRemoteNotificationsWithError error: Error
+  ) {
+    NSLog("[Push] APNs register failed: %@", error.localizedDescription)
+    super.application(application, didFailToRegisterForRemoteNotificationsWithError: error)
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
