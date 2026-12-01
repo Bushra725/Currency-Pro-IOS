@@ -33,6 +33,12 @@ void main() {
     test('RELEASE CHECK: AppConfig.useTestAdUnits must be false to ship', () {
       final String cfg = _codeOnly(_read('lib/core/app_config.dart'));
       expect(
+        cfg.contains('iosUseTestAdUnits = false'),
+        isTrue,
+        reason: 'iOS was still on Google demo units. Set '
+            'iosUseTestAdUnits = false for live AdMob.',
+      );
+      expect(
         cfg.contains('useTestAdUnits = false'),
         isTrue,
         reason: '\n\n'

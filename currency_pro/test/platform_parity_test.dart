@@ -9,9 +9,11 @@ void main() {
     expect(AppConfig.iosAdMobAppId,
         'ca-app-pub-9297250663056879~5715532468');
     expect(AppConfig.iosAppOpenAdUnitId,
-        'ca-app-pub-9297250663056879/5823343673');
+        'ca-app-pub-9297250663056879/6676762906');
     expect(AppConfig.iosBannerAdUnitId,
         'ca-app-pub-9297250663056879/2704345416');
+    expect(AppConfig.iosBannerAdUnitId2,
+        'ca-app-pub-9297250663056879/6459757598');
     expect(AppConfig.iosInterstitialAdUnitId,
         'ca-app-pub-9297250663056879/3151067978');
     expect(AppConfig.iosInterstitialAdUnitId2,

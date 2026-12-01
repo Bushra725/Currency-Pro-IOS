@@ -138,7 +138,7 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
   private static let coldStartRequestWindow: TimeInterval = 180
   private var bypassLaunchGaps = false
 
-  private let liveUnitId = "ca-app-pub-9297250663056879/5823343673"
+  private let liveUnitId = "ca-app-pub-9297250663056879/6676762906"
   private let sampleUnitId = "ca-app-pub-3940256099942544/5575463023"
   /// Dart [AdsService.appOpenAdUnitId] wins so iOS test/live matches Android.
   private var configuredUnitId: String?
@@ -464,7 +464,7 @@ final class NativeInterstitialAd: NSObject, FullScreenContentDelegate {
 
   var muted = false
   private var enabled = true
-  private var unitId = "ca-app-pub-3940256099942544/4411468910"
+  private var unitId = "ca-app-pub-9297250663056879/3151067978"
   private var ad: InterstitialAd?
   private var loading = false
   private var showing = false

@@ -395,6 +395,7 @@ class AdsService extends ChangeNotifier {
 
   bool _sdkReady = false;
   static int _iosInterstitialSlot = 0;
+  static int _iosBannerSlot = 0;
 
   /// Hide inline ads only while a full-screen creative is actually up.
   /// Holding this during an App Open *load* left the banner and native
@@ -792,13 +793,21 @@ class AdsService extends ChangeNotifier {
           ? AppConfig.androidRewardedInterstitialAdUnitId
           : AppConfig.iosRewardedInterstitialAdUnitId);
 
-  static String get bannerAdUnitId => useTestUnits
-      ? (_android
+  static String get bannerAdUnitId {
+    if (useTestUnits) {
+      return _android
           ? AppConfig.testBannerAdUnitId
-          : AppConfig.iosTestBannerAdUnitId)
-      : (_android
-          ? AppConfig.androidBannerAdUnitId
-          : AppConfig.iosBannerAdUnitId);
+          : AppConfig.iosTestBannerAdUnitId;
+    }
+    if (_android) return AppConfig.androidBannerAdUnitId;
+    return _iosBannerSlot.isEven
+        ? AppConfig.iosBannerAdUnitId
+        : AppConfig.iosBannerAdUnitId2;
+  }
+
+  static void rotateIosBannerUnit() {
+    if (!_android) _iosBannerSlot++;
+  }
 
   static String get nativeAdUnitId => useTestUnits
       ? (_android
@@ -2412,7 +2421,16 @@ class AdsService extends ChangeNotifier {
     _lastInterstitialAt = at;
     _interstitialPolicy.markShown(at);
     _saveStamp(PrefsService.kLastInterstitialAt, at);
+    if (!_android) {
+      _iosInterstitialSlot++;
+      unawaited(_restartIosInterstitialPreloader());
+    }
     notifyListeners();
+  }
+
+  Future<void> _restartIosInterstitialPreloader() async {
+    await _stopInterstitialPreloader();
+    await _ensureInterstitialPreloader();
   }
 
   bool _canShowFullscreen(Duration gap, {DateTime? last}) {

@@ -10,7 +10,7 @@ class AppConfig {
   static const String appName = 'CurrencyPro';
   static const String appVersion = '1.6.30';
   /// Play `versionCode` / iOS build number. Must match pubspec `+`.
-  static const int buildNumber = 275;
+  static const int buildNumber = 276;
   static const String supportEmail = 'app@theoccess.com';
   static const String githubRepo = 'https://github.com/theoccess/currency-pro';
   static const String privacyPolicyUrl =
@@ -286,6 +286,8 @@ class AppConfig {
       'ca-app-pub-9297250663056879/1893298457';
   static const String iosBannerAdUnitId =
       'ca-app-pub-9297250663056879/2704345416';
+  static const String iosBannerAdUnitId2 =
+      'ca-app-pub-9297250663056879/6459757598';
 
   static const String androidNativeAdUnitId =
       'ca-app-pub-9297250663056879/6411413373';
@@ -295,17 +297,16 @@ class AppConfig {
   static const String androidAppOpenAdUnitId =
       'ca-app-pub-9297250663056879/6954053441';
   static const String iosAppOpenAdUnitId =
-      'ca-app-pub-9297250663056879/5823343673';
+      'ca-app-pub-9297250663056879/6676762906';
 
   // ===================================================================
   //  TEMPORARY TEST SWITCH  —  set back to false before any store build
   // ===================================================================
   // true  → Google demo units (always fill) so we can verify every slot.
   // false → live production units. This is what ships.
-  // Android store builds stay live. iOS test/TestFlight uses demo units
-  // so App Open, banner and native fill while we verify slots.
+  // Android and iOS store builds both use live AdMob units.
   static const bool useTestAdUnits = false;
-  static const bool iosUseTestAdUnits = true;
+  static const bool iosUseTestAdUnits = false;
 
   static const String testBannerAdUnitId =
       'ca-app-pub-3940256099942544/6300978111';

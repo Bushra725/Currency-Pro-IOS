@@ -151,8 +151,8 @@ class _BottomAdSlotState extends State<BottomAdSlot>
           _loading = false;
           if (!mounted) return;
           // No demo-unit swap. A no-fill is ordinary for a young ad unit;
-          // the answer is to ask the live unit again, backing off, and to
-          // leave the space empty if it keeps coming back unfilled.
+          // try the other iOS banner unit, then retry the live pair.
+          AdsService.rotateIosBannerUnit();
           _retries++;
           // Fast while it might be a hiccup, then a slow steady cadence.
           // It never stops for good: a no-fill now is not a no-fill in two
