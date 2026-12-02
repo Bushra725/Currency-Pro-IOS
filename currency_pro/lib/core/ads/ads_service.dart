@@ -603,6 +603,10 @@ class AdsService extends ChangeNotifier {
 
   void _onNativeAppOpenDismissed() {
     debugPrint('[AppOpen] native dismissed');
+    AppAnalytics.adClosed(
+      format: 'app_open',
+      placement: AppAnalytics.adPlacementHomeScreenButton,
+    );
     final DateTime at = DateTime.now();
     _lastAppOpenAt = at;
     _lastFullscreenAt = at;
@@ -636,6 +640,10 @@ class AdsService extends ChangeNotifier {
 
   void _onNativeInterstitialDismissed() {
     debugPrint('[Inter] native dismissed');
+    AppAnalytics.adClosed(
+      format: 'interstitial',
+      placement: AppAnalytics.adPlacementHomeScreenButton,
+    );
     _stampInterstitialShown(DateTime.now());
     _showingFullscreen = false;
     _fullscreenPresented = false;
@@ -1773,6 +1781,10 @@ class AdsService extends ChangeNotifier {
     _offeredPlacement = placement;
     _screenChangesSinceAd = 0;
     _featureExits++;
+    AppAnalytics.adRequested(
+      format: 'interstitial',
+      placement: AppAnalytics.adPlacementHomeScreenButton,
+    );
     await _showInterstitial();
   }
 
@@ -1824,6 +1836,10 @@ class AdsService extends ChangeNotifier {
     }
     if (ad == null) {
       debugPrint('[AppOpen] not loaded yet; waiting for a retry');
+      AppAnalytics.adNotReady(
+        format: 'app_open',
+        placement: AppAnalytics.adPlacementHomeScreenButton,
+      );
       unawaited(loadAppOpen());
       return;
     }
@@ -1908,7 +1924,17 @@ class AdsService extends ChangeNotifier {
       _releaseFullscreenSlot(_slotAppOpen);
     });
 
+    AppAnalytics.adRequested(
+      format: 'app_open',
+      placement: AppAnalytics.adPlacementHomeScreenButton,
+    );
     ad.fullScreenContentCallback = FullScreenContentCallback<AppOpenAd>(
+        onAdClicked: (AppOpenAd ad) {
+        AppAnalytics.adClicked(
+          format: 'app_open',
+          placement: AppAnalytics.adPlacementHomeScreenButton,
+        );
+      },
         onAdShowedFullScreenContent: (AppOpenAd ad) {
         presented = true;
         _fullscreenPresented = true;
@@ -1925,6 +1951,10 @@ class AdsService extends ChangeNotifier {
       },
       onAdDismissedFullScreenContent: (AppOpenAd ad) {
         debugPrint('[AppOpen] dismissed');
+        AppAnalytics.adClosed(
+          format: 'app_open',
+          placement: AppAnalytics.adPlacementHomeScreenButton,
+        );
         ad.dispose();
         _showingFullscreen = false;
         _pendingInterstitialShow = false;
@@ -1991,7 +2021,17 @@ class AdsService extends ChangeNotifier {
       }
       ad ??= _rewarded;
     }
-    if (ad == null) return false;
+    AppAnalytics.adRequested(
+      format: 'rewarded',
+      placement: AppAnalytics.adPlacementHomeScreenButton,
+    );
+    if (ad == null) {
+      AppAnalytics.adNotReady(
+        format: 'rewarded',
+        placement: AppAnalytics.adPlacementHomeScreenButton,
+      );
+      return false;
+    }
 
     // Same single slot as every other full-screen format.
     if (!_claimFullscreenSlot(_slotRewarded)) {
@@ -2016,6 +2056,12 @@ class AdsService extends ChangeNotifier {
     });
 
     ad.fullScreenContentCallback = FullScreenContentCallback<RewardedAd>(
+      onAdClicked: (RewardedAd ad) {
+        AppAnalytics.adClicked(
+          format: 'rewarded',
+          placement: AppAnalytics.adPlacementHomeScreenButton,
+        );
+      },
       onAdShowedFullScreenContent: (RewardedAd ad) {
         presented = true;
         AppAnalytics.adShownEvent(
@@ -2025,6 +2071,10 @@ class AdsService extends ChangeNotifier {
         );
       },
       onAdDismissedFullScreenContent: (RewardedAd ad) {
+        AppAnalytics.adClosed(
+          format: 'rewarded',
+          placement: AppAnalytics.adPlacementHomeScreenButton,
+        );
         ad.dispose();
         _showingFullscreen = false;
         _releaseFullscreenSlot(_slotRewarded);
@@ -2139,6 +2189,10 @@ class AdsService extends ChangeNotifier {
       final InterstitialAd? ad = await _waitForInterstitial();
       if (ad == null) {
         debugPrint('[Inter] not loaded yet; will show if it loads in 20s');
+        AppAnalytics.adNotReady(
+          format: 'interstitial',
+          placement: AppAnalytics.adPlacementHomeScreenButton,
+        );
         unawaited(loadInterstitial());
         return;
       }
@@ -2172,6 +2226,12 @@ class AdsService extends ChangeNotifier {
       bool closed = false;
 
       ad.fullScreenContentCallback = FullScreenContentCallback<InterstitialAd>(
+        onAdClicked: (InterstitialAd ad) {
+          AppAnalytics.adClicked(
+            format: 'interstitial',
+            placement: AppAnalytics.adPlacementHomeScreenButton,
+          );
+        },
         onAdShowedFullScreenContent: (InterstitialAd ad) {
           presented = true;
           _fullscreenPresented = true;
@@ -2187,6 +2247,10 @@ class AdsService extends ChangeNotifier {
         onAdDismissedFullScreenContent: (InterstitialAd ad) {
           closed = true;
           debugPrint('[Inter] dismissed');
+          AppAnalytics.adClosed(
+            format: 'interstitial',
+            placement: AppAnalytics.adPlacementHomeScreenButton,
+          );
           // Cooldown starts when the user leaves the ad, not when it opens.
           _stampInterstitialShown(DateTime.now());
           ad.dispose();

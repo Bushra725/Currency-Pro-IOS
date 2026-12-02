@@ -31,6 +31,12 @@ class AppAnalytics {
   static const String adPaid = 'ad_paid';
   static const String adLoadFailed = 'ad_load_failed';
   static const String adShowFailed = 'ad_show_failed';
+  static const String dImpression = 'd_impression';
+  static const String customAdEvent = 'custom_ad_event';
+  static const String adPlacementHomeScreenButton = 'HOME_SCREEN_BUTTON';
+  static const String adNetworkAdmob = 'admob';
+  /// Session ad count sent as `level_number` (no game levels in this app).
+  static int adLevelNumber = 0;
   static const String rewardedAdCompleted = 'rewarded_ad_completed';
   static const String consentDenied = 'consent_denied';
   static const String featureOpenedEvent = 'feature_opened';
@@ -648,6 +654,13 @@ class AppAnalytics {
       'placement': placement,
       if (adUnitId != null && adUnitId.isNotEmpty) 'ad_unit': adUnitId,
     });
+    adLevelNumber++;
+    logCustomAdEvent(
+      format: format,
+      status: 'shown',
+      placement: placement,
+      levelNumber: adLevelNumber,
+    );
   }
 
   static void adFailedToLoad({
@@ -660,6 +673,12 @@ class AppAnalytics {
       if (code != null && code.isNotEmpty) 'error_code': _clip(code),
       if (message != null && message.isNotEmpty) 'reason': _clip(message),
     });
+    logCustomAdEvent(
+      format: format,
+      status: 'failed',
+      errorCode: code,
+      message: message,
+    );
   }
 
   static void adFailedToShow({
@@ -672,6 +691,113 @@ class AppAnalytics {
       if (code != null && code.isNotEmpty) 'error_code': _clip(code),
       if (message != null && message.isNotEmpty) 'reason': _clip(message),
     });
+    logCustomAdEvent(
+      format: format,
+      status: 'failed',
+      errorCode: code,
+      message: message,
+    );
+  }
+
+  static void adRequested({required String format, String? placement}) {
+    logCustomAdEvent(
+      format: format,
+      status: 'requested',
+      placement: placement,
+    );
+  }
+
+  static void adNotReady({required String format, String? placement}) {
+    logCustomAdEvent(
+      format: format,
+      status: 'not_ready',
+      placement: placement,
+      errorCode: '0',
+    );
+  }
+
+  static void adClicked({required String format, String? placement}) {
+    logCustomAdEvent(
+      format: format,
+      status: 'clicked',
+      placement: placement,
+    );
+  }
+
+  static void adClosed({required String format, String? placement}) {
+    logCustomAdEvent(
+      format: format,
+      status: 'closed',
+      placement: placement,
+    );
+  }
+
+  /// Fires both `d_impression` and `custom_ad_event` with the mediation
+  /// parameters. `error_code` is `none` when the ad is shown / clicked /
+  /// closed / requested.
+  static void logCustomAdEvent({
+    required String format,
+    required String status,
+    String? placement,
+    String? errorCode,
+    String? message,
+    int? levelNumber,
+  }) {
+    final String fmt = _customAdFormat(format);
+    final Map<String, Object> params = <String, Object>{
+      'ad_format': fmt,
+      'placement': placement == null || placement.isEmpty
+          ? adPlacementHomeScreenButton
+          : (placement == 'bottom' ||
+                  placement == 'navigation' ||
+                  placement == 'app_open' ||
+                  placement == 'hide_ads' ||
+                  placement == 'openMainScreen'
+              ? adPlacementHomeScreenButton
+              : placement),
+      'screen_name': currentScreen,
+      'ad_status': status,
+      'level_number': levelNumber ?? adLevelNumber,
+      'ad_network': adNetworkAdmob,
+      'error_code': _customAdErrorCode(
+        status: status,
+        code: errorCode,
+        message: message,
+      ),
+    };
+    log(dImpression, params);
+    log(customAdEvent, Map<String, Object>.from(params));
+  }
+
+  static String _customAdFormat(String format) {
+    switch (format) {
+      case 'rewarded_interstitial':
+        return 'rewarded';
+      case 'native':
+        return 'banner';
+      default:
+        return format;
+    }
+  }
+
+  static String _customAdErrorCode({
+    required String status,
+    String? code,
+    String? message,
+  }) {
+    if (status == 'shown' ||
+        status == 'clicked' ||
+        status == 'closed' ||
+        status == 'requested') {
+      return 'none';
+    }
+    final String raw = (code ?? '').trim().toLowerCase();
+    final String reason = (message ?? '').toLowerCase();
+    if (raw == '3' || reason.contains('no fill') || reason.contains('no_fill')) {
+      return raw == '3' ? '3' : 'no_fill';
+    }
+    if (raw == 'no_fill' || raw == 'nofill') return 'no_fill';
+    return '0';
   }
 
   static void rewardedCompleted({required String placement}) {

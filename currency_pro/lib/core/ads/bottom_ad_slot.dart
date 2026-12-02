@@ -109,6 +109,10 @@ class _BottomAdSlotState extends State<BottomAdSlot>
     AdsService.lastBannerUnitId = unitId;
     AdsService.lastBannerSize = '${size.width}x${size.height}';
     debugPrint('[Banner] loading $unitId ${size.width}x${size.height}');
+    AppAnalytics.adRequested(
+      format: 'banner',
+      placement: AppAnalytics.adPlacementHomeScreenButton,
+    );
     if (unitId.startsWith(AdsService.demoPublisherPrefix)) {
       debugPrint(
         AdsService.useTestUnits
@@ -168,6 +172,18 @@ class _BottomAdSlotState extends State<BottomAdSlot>
             if (mounted) _load(width);
           });
           setState(() {});
+        },
+        onAdClicked: (Ad ad) {
+          AppAnalytics.adClicked(
+            format: 'banner',
+            placement: AppAnalytics.adPlacementHomeScreenButton,
+          );
+        },
+        onAdClosed: (Ad ad) {
+          AppAnalytics.adClosed(
+            format: 'banner',
+            placement: AppAnalytics.adPlacementHomeScreenButton,
+          );
         },
         onAdImpression: (Ad ad) {
           AppAnalytics.adShownEvent(

@@ -14,6 +14,7 @@ void main() {
 
   setUp(() {
     logged.clear();
+    AppAnalytics.adLevelNumber = 0;
     AppAnalytics.resetNotificationDedupeForTest();
     AppAnalytics.onLog = (String name, Map<String, Object>? params) {
       logged.add(MapEntry<String, Map<String, Object>?>(name, params));
@@ -102,6 +103,8 @@ void main() {
         AppAnalytics.featureCompletedEvent,
         AppAnalytics.proFeatureBlocked,
         AppAnalytics.adShown,
+        AppAnalytics.dImpression,
+        AppAnalytics.customAdEvent,
         AppAnalytics.adLoadFailed,
         AppAnalytics.adShowFailed,
         AppAnalytics.rewardedAdCompleted,
@@ -264,10 +267,27 @@ void main() {
 
       AppAnalytics.adShownEvent(format: 'banner', placement: 'bottom');
       expect(paramsOf('ad_shown')?['placement'], 'bottom');
+      expect(paramsOf('d_impression')?['ad_format'], 'banner');
+      expect(paramsOf('d_impression')?['placement'], 'HOME_SCREEN_BUTTON');
+      expect(paramsOf('d_impression')?['ad_status'], 'shown');
+      expect(paramsOf('d_impression')?['ad_network'], 'admob');
+      expect(paramsOf('d_impression')?['error_code'], 'none');
+      expect(paramsOf('custom_ad_event')?['ad_status'], 'shown');
       AppAnalytics.adFailedToLoad(format: 'interstitial', code: '3');
       expect(names(), contains('ad_load_failed'));
+      expect(paramsOf('custom_ad_event')?['ad_status'], 'failed');
+      expect(paramsOf('custom_ad_event')?['error_code'], '3');
       AppAnalytics.adFailedToShow(format: 'app_open', code: '1');
       expect(names(), contains('ad_show_failed'));
+      AppAnalytics.adRequested(format: 'interstitial');
+      expect(paramsOf('d_impression')?['ad_status'], 'requested');
+      AppAnalytics.adNotReady(format: 'rewarded');
+      expect(paramsOf('custom_ad_event')?['ad_status'], 'not_ready');
+      AppAnalytics.adClicked(format: 'banner');
+      expect(paramsOf('d_impression')?['ad_status'], 'clicked');
+      AppAnalytics.adClosed(format: 'app_open');
+      expect(paramsOf('custom_ad_event')?['ad_status'], 'closed');
+      expect(paramsOf('custom_ad_event')?['error_code'], 'none');
       AppAnalytics.rewardedCompleted(placement: 'hide_ads');
       expect(names(), contains('rewarded_ad_completed'));
       AppAnalytics.consentRejected();

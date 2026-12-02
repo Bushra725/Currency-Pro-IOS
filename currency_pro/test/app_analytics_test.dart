@@ -18,6 +18,8 @@ void main() {
     expect(AppAnalytics.screenOpened, 'screen_opened');
     expect(AppAnalytics.featureUsed, 'feature_used');
     expect(AppAnalytics.adShown, 'ad_shown');
+    expect(AppAnalytics.dImpression, 'd_impression');
+    expect(AppAnalytics.customAdEvent, 'custom_ad_event');
     expect(AppAnalytics.adPaid, 'ad_paid');
     expect(AppAnalytics.themeChanged, 'theme_changed');
     expect(AppAnalytics.languageChanged, 'language_changed');
