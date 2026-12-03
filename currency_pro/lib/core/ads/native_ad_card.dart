@@ -25,18 +25,19 @@ class NativeAdCard extends StatefulWidget {
   State<NativeAdCard> createState() => _NativeAdCardState();
 }
 
-class _NativeAdCardState extends State<NativeAdCard> {
+class _NativeAdCardState extends State<NativeAdCard>
+    with WidgetsBindingObserver {
   NativeAd? _ad;
   bool _loaded = false;
   bool _failed = false;
   bool _loading = false;
   bool _retriedMedium = false;
-  bool _retriedSample = false;
   bool _wasMuted = false;
   bool _attachedToWidget = false;
   bool _overlayDropScheduled = false;
   Timer? _retryTimer;
   int _retries = 0;
+  DateTime? _noFillUntil;
 
   static bool get _ios =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
@@ -44,6 +45,7 @@ class _NativeAdCardState extends State<NativeAdCard> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _ensureLoaded());
   }
 
@@ -86,11 +88,11 @@ class _NativeAdCardState extends State<NativeAdCard> {
 
   void _scheduleRetry() {
     _retries++;
-    // Fast while it might be a hiccup, then a slow cadence. A 4-second
-    // forever loop at launch stacked with Preload + banner retries.
-    final Duration wait = _retries <= 3
-        ? Duration(seconds: 4 * _retries)
-        : const Duration(seconds: 60);
+    if (_retries >= AdsService.maxInlineLoadAttempts) {
+      debugPrint('[Native] not retrying after $_retries attempts');
+      return;
+    }
+    final Duration wait = Duration(seconds: 4 * _retries);
     debugPrint('[Native] retry #$_retries in ${wait.inSeconds}s');
     _retryTimer?.cancel();
     _retryTimer = Timer(wait, () {
@@ -103,6 +105,10 @@ class _NativeAdCardState extends State<NativeAdCard> {
 
   void _ensureLoaded() {
     if (!mounted || _loading || _loaded) return;
+    if (_noFillUntil != null && DateTime.now().isBefore(_noFillUntil!)) {
+      debugPrint('[Native] skip load: no-fill cooldown');
+      return;
+    }
     _load();
   }
 
@@ -113,6 +119,9 @@ class _NativeAdCardState extends State<NativeAdCard> {
       return;
     }
     if (_loading) return;
+    if (_noFillUntil != null && DateTime.now().isBefore(_noFillUntil!)) {
+      return;
+    }
 
     _retryTimer?.cancel();
     _ad?.dispose();
@@ -125,6 +134,7 @@ class _NativeAdCardState extends State<NativeAdCard> {
     final bool factory = _ios && useIosFactory;
     final String unitId = AdsService.nativeAdUnitId;
     debugPrint('[Native] loading $unitId factory=$factory');
+    AppAnalytics.adRequested(format: 'native', placement: 'feed');
     final NativeAdListener listener = NativeAdListener(
       onPaidEvent: AdsService.reportPaid,
       onAdLoaded: (Ad ad) {
@@ -138,6 +148,7 @@ class _NativeAdCardState extends State<NativeAdCard> {
           _loading = false;
           _failed = false;
           _retries = 0;
+          _noFillUntil = null;
         });
       },
       onAdImpression: (Ad ad) {
@@ -158,22 +169,26 @@ class _NativeAdCardState extends State<NativeAdCard> {
         if (identical(_ad, ad)) _ad = null;
         _loading = false;
         if (!mounted) return;
+        if (AdsService.isNoFill(code: error.code, message: error.message)) {
+          _noFillUntil = DateTime.now().add(AdsService.noFillCooldown);
+          setState(() => _failed = true);
+          return;
+        }
         if (factory && !_retriedMedium) {
           _retriedMedium = true;
           _load(useIosFactory: false);
           return;
         }
-        if (!_retriedSample) {
-          // Logs and returns without swapping units now — the live unit is
-          // the only one this card will ever request. Kept as one extra
-          // live retry rather than an immediate give-up.
-          _retriedSample = true;
-          context.read<AdsService>().useNativeSampleFallback();
-          _load(useIosFactory: false);
-          return;
-        }
         setState(() => _failed = true);
-        _scheduleRetry();
+        if (!_retriedMedium &&
+            AdsService.shouldRetryInlineLoad(
+              code: error.code,
+              message: error.message,
+              failedAttempts: _retries + 1,
+            )) {
+          _retriedMedium = true;
+          _scheduleRetry();
+        }
       },
     );
     final NativeAd ad = factory
@@ -194,7 +209,21 @@ class _NativeAdCardState extends State<NativeAdCard> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    if (_loaded || _loading) return;
+    if (_noFillUntil != null && DateTime.now().isBefore(_noFillUntil!)) {
+      return;
+    }
+    _failed = false;
+    _retries = 0;
+    _retriedMedium = false;
+    _ensureLoaded();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _disposeAd();
     super.dispose();
   }
@@ -216,7 +245,7 @@ class _NativeAdCardState extends State<NativeAdCard> {
     if (_wasMuted) {
       _wasMuted = false;
       _failed = false;
-      _retriedSample = false;
+      _retriedMedium = false;
     }
     if (ads.sdkReady && _ad == null && !_failed && !_loading) {
       WidgetsBinding.instance.addPostFrameCallback((_) {

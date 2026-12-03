@@ -161,18 +161,55 @@ void main() {
       );
     });
 
-    test('loaders do not give up for the whole session', () {
-      final String src = _codeOnly(_read('lib/core/ads/ads_service.dart'));
+    test('no-fill does not retry in a loop', () {
+      final String ads = _codeOnly(_read('lib/core/ads/ads_service.dart'));
+      expect(ads.contains('shouldRetryInlineLoad'), isTrue);
+      expect(ads.contains('noFillErrorCode = 3'), isTrue);
+      expect(ads.contains('maxInlineLoadAttempts = 2'), isTrue);
       expect(
-        src.contains('maxLoadRetries'),
+        ads.contains('stopping preloader'),
         isTrue,
-        reason: 'A fixed 5-attempt cap meant a 30-second no-fill window at '
-            'launch left that format dead until the app restarted.',
+        reason: 'A no-fill must destroy the preloader so the SDK cannot '
+            'keep requesting the same unit.',
       );
       expect(
-        RegExp(r'Retries > 5\b').hasMatch(src),
+        _codeOnly(_read('lib/core/ads/bottom_ad_slot.dart'))
+            .contains('Duration(seconds: 60)'),
         isFalse,
-        reason: 'The old hard-coded retry cap is back.',
+        reason: 'The banner used to retry forever every 60s, including no-fill.',
+      );
+      expect(
+        _codeOnly(_read('lib/core/ads/native_ad_card.dart'))
+            .contains('Duration(seconds: 60)'),
+        isFalse,
+        reason: 'The native card used to retry forever every 60s.',
+      );
+    });
+
+    test('rewarded is not requested at app start', () {
+      final String src = _codeOnly(_read('lib/core/ads/ads_service.dart'));
+      final int start = src.indexOf('Future<void> _syncPreloadersBody()');
+      final int end = src.indexOf('Future<void> _stopFullscreenPreloaders()');
+      expect(start, greaterThanOrEqualTo(0));
+      expect(end, greaterThan(start));
+      final String body = src.substring(start, end);
+      expect(
+        body.contains('_ensureRewardedPreloader'),
+        isFalse,
+        reason: 'Rewarded must start from loadRewarded() when Hide Ads is tapped, '
+            'not from initialize/_afterConsent.',
+      );
+      expect(
+        body.contains('_ensureInterstitialPreloader'),
+        isFalse,
+        reason: 'Interstitial must start from loadInterstitial() when a screen '
+            'offers one, not at SDK init.',
+      );
+      expect(
+        body.contains('_ensureAppOpenPreloader'),
+        isFalse,
+        reason: 'App Open must start from loadAppOpen() for cold start / resume, '
+            'not at SDK init.',
       );
     });
 

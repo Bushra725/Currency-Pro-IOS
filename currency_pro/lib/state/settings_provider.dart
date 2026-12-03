@@ -225,13 +225,7 @@ class SettingsProvider extends ChangeNotifier {
     _notificationsEnabled = value;
     notifyListeners();
     await _prefs.setBool(PrefsService.kNotificationsEnabled, value);
-    AppAnalytics.notificationEvent(
-      AppAnalytics.notificationSettingsChanged,
-      id: 'in_app_toggle',
-      type: 'system',
-      category: 'settings',
-      extra: <String, Object>{'value': value ? 'on' : 'off'},
-    );
+    AppAnalytics.setting('notifications', value ? 'on' : 'off');
     unawaited(
       LocalNotificationService.instance.onAppOpened(
         enabled: value,
@@ -244,13 +238,7 @@ class SettingsProvider extends ChangeNotifier {
     _notifTipsEnabled = value;
     notifyListeners();
     await _prefs.setBool(PrefsService.kNotifTipsEnabled, value);
-    AppAnalytics.notificationEvent(
-      AppAnalytics.notificationSettingsChanged,
-      id: 'tips_toggle',
-      type: 'system',
-      category: 'settings',
-      extra: <String, Object>{'value': value ? 'on' : 'off'},
-    );
+    AppAnalytics.setting('notif_tips', value ? 'on' : 'off');
     unawaited(
       LocalNotificationService.instance.onAppOpened(
         enabled: _notificationsEnabled,
@@ -263,13 +251,7 @@ class SettingsProvider extends ChangeNotifier {
     _notifOffersEnabled = value;
     notifyListeners();
     await _prefs.setBool(PrefsService.kNotifOffersEnabled, value);
-    AppAnalytics.notificationEvent(
-      AppAnalytics.notificationSettingsChanged,
-      id: 'offers_toggle',
-      type: 'system',
-      category: 'settings',
-      extra: <String, Object>{'value': value ? 'on' : 'off'},
-    );
+    AppAnalytics.setting('notif_offers', value ? 'on' : 'off');
     unawaited(
       LocalNotificationService.instance.onAppOpened(
         enabled: _notificationsEnabled,

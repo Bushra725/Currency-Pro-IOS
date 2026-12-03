@@ -8,20 +8,13 @@ import 'app_analytics.dart';
 class ScreenTracker extends NavigatorObserver {
   ScreenTracker();
 
-  /// Current screen. Stored on [AppAnalytics] so every tap event can
-  /// include it without importing the navigator.
   static String get current => AppAnalytics.currentScreen;
   static set current(String value) => AppAnalytics.currentScreen = value;
   static String? _restoreAfterDrawer;
 
-  /// True while the splash / onboarding cover the navigator. The home route
-  /// is pushed underneath them at launch; logging it then would record a
-  /// "converter" view the user never saw.
   static bool launchOverlay = true;
   static String _underLaunch = 'converter';
 
-  /// Called when splash (and onboarding, if shown) is gone and the real
-  /// app screen becomes visible.
   static void launchFinished() {
     if (!launchOverlay) return;
     launchOverlay = false;
@@ -39,20 +32,22 @@ class ScreenTracker extends NavigatorObserver {
 
   static void _log(String from, String to, String action) {
     if (from == to && action != 'back') return;
-    AppAnalytics.log(AppAnalytics.screenChange, <String, Object>{
-      'from_screen': from,
-      'to_screen': to,
-      'action': action,
-    });
-    AppAnalytics.screen(to);
+    final String entry = action == 'back' ? 'back_button' : 'home_card';
+    AppAnalytics.logScreenView(
+      screenName: to,
+      previousScreen: AppAnalytics.sheetScreenName(from),
+      entryMethod: entry,
+    );
+    if (action != 'back' &&
+        action != 'remove' &&
+        AppAnalytics.isCoreTool(to)) {
+      AppAnalytics.logFeatureStart(
+        featureCategory: AppAnalytics.categoryForScreen(to),
+        sourceScreen: AppAnalytics.sheetScreenName(from),
+      );
+    }
     if (!launchOverlay) {
       LocalNotificationService.instance.recordScreen(to);
-    }
-    // Dedicated "<feature>_open" event (real_time_currency_open,
-    // trend_chart_open, ...). Only for forward navigation: going back to a
-    // screen is not the user choosing it again.
-    if (action != 'back' && action != 'remove') {
-      AppAnalytics.featureOpened(to, from: from);
     }
   }
 
@@ -65,7 +60,7 @@ class ScreenTracker extends NavigatorObserver {
   static void onDrawerChanged(bool open) {
     if (open) {
       _restoreAfterDrawer = current;
-      setManual('drawer');
+      logSelectDrawer();
       return;
     }
     final String? restore = _restoreAfterDrawer;
@@ -73,6 +68,14 @@ class ScreenTracker extends NavigatorObserver {
     if (restore != null && restore.isNotEmpty) {
       setManual(restore);
     }
+  }
+
+  static void logSelectDrawer() {
+    AppAnalytics.logSelectContent(
+      contentType: 'button',
+      itemId: 'btn_menu',
+      featureCategory: 'general_navigation',
+    );
   }
 
   void _open(Route<dynamic> route) {
@@ -94,9 +97,8 @@ class ScreenTracker extends NavigatorObserver {
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
     if (route is! PageRoute && route is! PopupRoute) return;
-    final String popped = nameOf(route);
     final String previous = nameOf(previousRoute);
-    _log(popped, previous, 'back');
+    _log(nameOf(route), previous, 'back');
     current = previousRoute == null ? current : previous;
   }
 
@@ -111,9 +113,8 @@ class ScreenTracker extends NavigatorObserver {
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
     if (route is! PageRoute && route is! PopupRoute) return;
-    final String removed = nameOf(route);
     final String previous = nameOf(previousRoute);
-    _log(removed, previous, 'remove');
+    _log(nameOf(route), previous, 'remove');
     if (previousRoute != null) current = previous;
   }
 }

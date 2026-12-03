@@ -2,38 +2,55 @@ import 'package:currency_pro/core/analytics/app_analytics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('Firebase event names match the product analytics list', () {
-    expect(AppAnalytics.conversionPerformed, 'conversion_performed');
-    expect(AppAnalytics.currencySelected, 'currency_selected');
-    expect(AppAnalytics.currencySwapped, 'currency_swapped');
-    expect(AppAnalytics.ratesLoadFailed, 'rates_load_failed');
-    expect(AppAnalytics.ratesRefreshed, 'rates_refreshed');
-    expect(AppAnalytics.rateChartViewed, 'rate_chart_viewed');
-    expect(AppAnalytics.rateAlertCreated, 'rate_alert_created');
-    expect(AppAnalytics.onboardingCompleted, 'onboarding_completed');
-    expect(AppAnalytics.paywallViewed, 'paywall_viewed');
-    expect(AppAnalytics.purchaseCompleted, 'purchase_completed');
-    expect(AppAnalytics.purchaseRestored, 'purchase_restored');
-    expect(AppAnalytics.appError, 'app_error');
-    expect(AppAnalytics.screenOpened, 'screen_opened');
-    expect(AppAnalytics.featureUsed, 'feature_used');
-    expect(AppAnalytics.adShown, 'ad_shown');
-    expect(AppAnalytics.dImpression, 'd_impression');
-    expect(AppAnalytics.customAdEvent, 'custom_ad_event');
-    expect(AppAnalytics.adPaid, 'ad_paid');
-    expect(AppAnalytics.themeChanged, 'theme_changed');
-    expect(AppAnalytics.languageChanged, 'language_changed');
-    expect(AppAnalytics.settingsChanged, 'settings_changed');
-    expect(AppAnalytics.tripCreated, 'trip_created');
-    expect(AppAnalytics.expenseAdded, 'expense_added');
-    expect(AppAnalytics.clockAdded, 'clock_added');
-    expect(AppAnalytics.unitConverted, 'unit_converted');
-    expect(AppAnalytics.calculatorUsed, 'calculator_used');
-    expect(AppAnalytics.simulationRun, 'simulation_run');
-    expect(AppAnalytics.rateListApplied, 'rate_list_applied');
-    expect(AppAnalytics.favoriteToggled, 'favorite_toggled');
-    expect(AppAnalytics.remoteConfigLoaded, 'remote_config_loaded');
-    expect(AppAnalytics.screenChange, 'screen_change');
-    expect(AppAnalytics.userTap, 'user_tap');
+  test('sheet event names are used exactly', () {
+    expect(AppAnalytics.xz, 'xz');
+    expect(AppAnalytics.screenView, 'screen_view');
+    expect(AppAnalytics.featureStart, 'feature_start');
+    expect(AppAnalytics.selectContent, 'select_content');
+    expect(AppAnalytics.featureStepProgress, 'feature_step_progress');
+    expect(AppAnalytics.featureComplete, 'feature_complete');
+    expect(AppAnalytics.screenExit, 'screen_exit');
+    expect(AppAnalytics.permissionEvent, 'permission_event');
+    expect(AppAnalytics.tutorialBegin, 'tutorial_begin');
+    expect(AppAnalytics.onboardingStepEvent, 'onboarding_step');
+    expect(AppAnalytics.tutorialComplete, 'tutorial_complete');
+    expect(AppAnalytics.viewPromotion, 'view_promotion');
+    expect(AppAnalytics.beginCheckout, 'begin_checkout');
+    expect(AppAnalytics.purchaseEvent, 'purchase');
+    expect(AppAnalytics.subscriptionEvent, 'subscription_event');
+    expect(AppAnalytics.appErrorEvent, 'app_error');
+  });
+
+  test('user property names match the sheet', () {
+    expect(AppAnalytics.subscriptionTier, 'subscription_tier');
+    expect(AppAnalytics.isPayingUser, 'is_paying_user');
+  });
+
+  test('non-sheet event names are dropped', () {
+    final List<String> names = <String>[];
+    AppAnalytics.onLog = (String name, Map<String, Object>? _) {
+      names.add(name);
+    };
+    AppAnalytics.resetForTest();
+    AppAnalytics.log('ad_shown');
+    AppAnalytics.log('d_impression');
+    AppAnalytics.log('custom_ad_event');
+    AppAnalytics.log('user_tap');
+    AppAnalytics.log('xz');
+    AppAnalytics.onLog = null;
+    expect(names, <String>['xz']);
+  });
+
+  test('error_message is truncated and paths are stripped', () {
+    final String long = 'x' * 150;
+    expect(AppAnalytics.sanitizeErrorMessage(long).length, 100);
+    expect(
+      AppAnalytics.sanitizeErrorMessage(r'failed C:\Users\me\secret.txt boom'),
+      contains('[path]'),
+    );
+    expect(
+      AppAnalytics.sanitizeErrorMessage(r'failed C:\Users\me\secret.txt boom'),
+      isNot(contains(r'C:\Users')),
+    );
   });
 }

@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
-import '../../core/analytics/app_analytics.dart';
 import '../../core/utils/formatting.dart';
 import '../../data/models/rate_alert.dart';
 import 'notification_permission.dart';
@@ -117,21 +116,6 @@ class AlertNotifications {
   }
 
   static void handleTap(NotificationResponse response) {
-    final String payload = response.payload ?? '';
-    final String id = '${response.id ?? payload}';
-    final bool action =
-        response.actionId != null && response.actionId!.isNotEmpty;
-    AppAnalytics.notificationEvent(
-      action
-          ? AppAnalytics.notificationActionClicked
-          : AppAnalytics.notificationOpened,
-      id: id.isEmpty ? 'local' : id,
-      type: payload.startsWith('/') || payload.isEmpty ? 'local' : 'firebase',
-      category: action ? 'action' : 'tap',
-      targetScreen: payload,
-      userAction: action ? response.actionId : 'tap',
-    );
-    AppAnalytics.markOpenedFromNotification();
     onLocalOpened?.call(response.id);
     PushService.instance.openRoute(response.payload);
   }
@@ -195,23 +179,8 @@ class AlertNotifications {
             ),
           ),
         );
-        AppAnalytics.notificationEvent(
-          AppAnalytics.notificationDisplayed,
-          id: alert.id,
-          type: 'local',
-          category: 'rate_alert',
-          title: '${alert.from} → ${alert.to} target hit',
-          targetScreen: '/alerts',
-          deliveryStatus: 'shown',
-        );
       } catch (e) {
-        AppAnalytics.notificationEvent(
-          AppAnalytics.notificationDeliveryFailed,
-          id: alert.id,
-          type: 'local',
-          category: 'rate_alert',
-          deliveryStatus: 'display_error',
-        );
+        debugPrint('[Alerts] display failed: $e');
       }
     }
   }
@@ -248,24 +217,8 @@ class AlertNotifications {
         ),
         payload: route,
       );
-      AppAnalytics.notificationEvent(
-        AppAnalytics.notificationDisplayed,
-        id: '$id',
-        type: 'firebase',
-        category: 'push',
-        title: title,
-        targetScreen: route,
-        deliveryStatus: 'shown',
-      );
     } catch (e) {
       debugPrint('[Push] local display failed: $e');
-      AppAnalytics.notificationEvent(
-        AppAnalytics.notificationDeliveryFailed,
-        id: '$id',
-        type: 'firebase',
-        category: 'push',
-        deliveryStatus: 'display_error',
-      );
     }
   }
 

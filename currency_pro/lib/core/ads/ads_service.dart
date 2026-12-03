@@ -769,9 +769,38 @@ class AdsService extends ChangeNotifier {
   static const String _preloadRewardedId = 'rewarded';
   static const String _preloadAppOpenId = 'app_open';
 
+  /// AdMob error code 3 = no fill. Retrying that in a loop is treated as
+  /// invalid traffic.
+  static const int noFillErrorCode = 3;
+  static const Duration noFillCooldown = Duration(minutes: 5);
+  static const int maxInlineLoadAttempts = 2;
+
   bool _interstitialPreloaderStarted = false;
   bool _rewardedPreloaderStarted = false;
   bool _appOpenPreloaderStarted = false;
+  DateTime? _interstitialNoFillUntil;
+  DateTime? _rewardedNoFillUntil;
+  DateTime? _appOpenNoFillUntil;
+
+  static bool isNoFill({required int code, String? message}) {
+    if (code == noFillErrorCode) return true;
+    final String m = (message ?? '').toLowerCase();
+    return m.contains('no fill') ||
+        m.contains('no-fill') ||
+        m.contains('nofill');
+  }
+
+  static bool shouldRetryInlineLoad({
+    required int code,
+    String? message,
+    required int failedAttempts,
+  }) {
+    if (isNoFill(code: code, message: message)) return false;
+    return failedAttempts < maxInlineLoadAttempts;
+  }
+
+  bool _isNoFillCooling(DateTime? until) =>
+      until != null && DateTime.now().isBefore(until);
 
   static String get interstitialAdUnitId {
     if (useTestUnits) {
@@ -1278,39 +1307,37 @@ class AdsService extends ChangeNotifier {
     }
   }
 
-  /// How many times a format keeps trying to load before it stops for the
-  /// session. Was 5 with an 8s ceiling: roughly 30 seconds of attempts, after
-  /// which that format was dead until the app was restarted. If those 30
-  /// seconds happened to land in a no-fill window at launch — which is
-  /// exactly what an intermittent "App Open didn't appear" looks like —
-  /// there was no App Open and no interstitial for the whole session.
-  static const int maxLoadRetries = 20;
-
-  void _retrySoon(VoidCallback action, int attempt) {
-    // Fast while it might be a transient hiccup, then a slow steady cadence
-    // so a later fill still gets picked up.
-    final int seconds = attempt <= 5 ? (1 + attempt * 2).clamp(1, 8) : 60;
-    Future<void>.delayed(Duration(seconds: seconds), () {
-      if (adsMuted) return;
-      action();
-    });
+  /// A no-fill is never answered by swapping in Google's demo units, and it
+  /// is never retried in a loop. The demo IDs are no longer compiled in.
+  bool _handleNoFill(LoadAdError error, String label) {
+    final bool noFill =
+        isNoFill(code: error.code, message: error.message);
+    debugPrint(
+      '$label ${noFill ? 'no-fill' : 'load-fail'} (code ${error.code}); '
+      '${noFill ? 'not retrying' : 'caller decides retry'}',
+    );
+    return noFill;
   }
 
-  /// A no-fill is answered by retrying the LIVE unit, never by swapping in
-  /// one of Google's demo units. Kept as a single place to log the reason.
-  ///
-  /// This used to switch iOS dev builds onto demo units, and
-  /// `useBannerSampleFallback()` / `useNativeSampleFallback()` bypassed even
-  /// that check: BottomAdSlot called the banner one on the FIRST no-fill,
-  /// with no platform or build-mode guard, so the banner moved to
-  /// `ca-app-pub-3940256099942544/6300978111` and served
-  /// "This is a 468x60 test ad" for the rest of the session. That is why
-  /// every other format showed real ads and only the bottom banner did not.
-  ///
-  /// The demo IDs are no longer compiled into the app at all.
-  bool _handleNoFill(LoadAdError error, String label) {
-    debugPrint('$label no-fill (code ${error.code}); retrying live unit');
-    return false;
+  void _onPreloadFailed({
+    required String format,
+    required AdError error,
+    required Future<void> Function() stop,
+    required void Function(DateTime until) markCooling,
+  }) {
+    AppAnalytics.adFailedToLoad(
+      format: format,
+      code: '${error.code}',
+      message: error.message,
+    );
+    debugPrint('[$format] preload failed: $error');
+    if (!isNoFill(code: error.code, message: error.message)) return;
+    debugPrint(
+      '[$format] no-fill — stopping preloader for '
+      '${noFillCooldown.inMinutes}m to avoid invalid traffic',
+    );
+    markCooling(DateTime.now().add(noFillCooldown));
+    unawaited(stop());
   }
 
   /// Google's demo publisher prefix, kept only so the diagnostics sheet can
@@ -1371,19 +1398,17 @@ class AdsService extends ChangeNotifier {
       await _stopFullscreenPreloaders();
       return;
     }
-    if (interstitialAdsEnabled) {
-      await _ensureInterstitialPreloader();
-    } else {
+    // Start happens from loadInterstitial / loadRewarded / loadAppOpen
+    // when a screen actually needs that format. Starting all three at
+    // initialize() requested Rewarded (and often Interstitial / App Open)
+    // before anything could show them.
+    if (!interstitialAdsEnabled) {
       await _stopInterstitialPreloader();
     }
-    if (rewardedAdsEnabled) {
-      await _ensureRewardedPreloader();
-    } else {
+    if (!rewardedAdsEnabled) {
       await _stopRewardedPreloader();
     }
-    if (appOpenAdsEnabled) {
-      await _ensureAppOpenPreloader();
-    } else {
+    if (!appOpenAdsEnabled) {
       await _stopAppOpenPreloader();
     }
   }
@@ -1396,6 +1421,10 @@ class AdsService extends ChangeNotifier {
 
   Future<void> _ensureInterstitialPreloader() async {
     if (!isSupported || !_sdkReady || adsMuted || !interstitialAdsEnabled) {
+      return;
+    }
+    if (_isNoFillCooling(_interstitialNoFillUntil)) {
+      debugPrint('[Inter] skip preload: no-fill cooldown');
       return;
     }
     if (!_android) {
@@ -1416,6 +1445,7 @@ class AdsService extends ChangeNotifier {
         ),
         callback: PreloadCallback(
           onAdPreloaded: (String id, ResponseInfo info) {
+            _interstitialNoFillUntil = null;
             debugPrint('[Inter] preloaded id=$id');
             notifyListeners();
             if (_pendingInterstitialFresh &&
@@ -1427,12 +1457,14 @@ class AdsService extends ChangeNotifier {
             }
           },
           onAdFailedToPreload: (String id, AdError error) {
-            AppAnalytics.adFailedToLoad(
+            _onPreloadFailed(
               format: 'interstitial',
-              code: '${error.code}',
-              message: error.message,
+              error: error,
+              stop: _stopInterstitialPreloader,
+              markCooling: (DateTime until) {
+                _interstitialNoFillUntil = until;
+              },
             );
-            debugPrint('[Inter] preload failed: $error');
           },
           onAdsExhausted: (String id) {
             debugPrint('[Inter] preload buffer exhausted; SDK refilling');
@@ -1457,6 +1489,10 @@ class AdsService extends ChangeNotifier {
 
   Future<void> _ensureRewardedPreloader() async {
     if (!isSupported || !_sdkReady || adsMuted || !rewardedAdsEnabled) return;
+    if (_isNoFillCooling(_rewardedNoFillUntil)) {
+      debugPrint('[Rewarded] skip preload: no-fill cooldown');
+      return;
+    }
     if (_rewardedPreloaderStarted) return;
     _rewardedPreloaderStarted = true;
     debugPrint(
@@ -1472,16 +1508,19 @@ class AdsService extends ChangeNotifier {
         ),
         callback: PreloadCallback(
           onAdPreloaded: (String id, ResponseInfo info) {
+            _rewardedNoFillUntil = null;
             debugPrint('[Rewarded] preloaded id=$id');
             notifyListeners();
           },
           onAdFailedToPreload: (String id, AdError error) {
-            AppAnalytics.adFailedToLoad(
+            _onPreloadFailed(
               format: 'rewarded',
-              code: '${error.code}',
-              message: error.message,
+              error: error,
+              stop: _stopRewardedPreloader,
+              markCooling: (DateTime until) {
+                _rewardedNoFillUntil = until;
+              },
             );
-            debugPrint('[Rewarded] preload failed: $error');
           },
           onAdsExhausted: (String id) {
             debugPrint('[Rewarded] preload buffer exhausted; SDK refilling');
@@ -1506,6 +1545,10 @@ class AdsService extends ChangeNotifier {
 
   Future<void> _ensureAppOpenPreloader() async {
     if (!isSupported || !_sdkReady || adsMuted || !appOpenAdsEnabled) return;
+    if (_isNoFillCooling(_appOpenNoFillUntil)) {
+      debugPrint('[AppOpen] skip preload: no-fill cooldown');
+      return;
+    }
     if (!_android) {
       await _iosInvoke('pinWindow');
     }
@@ -1524,6 +1567,7 @@ class AdsService extends ChangeNotifier {
         ),
         callback: PreloadCallback(
           onAdPreloaded: (String id, ResponseInfo info) {
+            _appOpenNoFillUntil = null;
             debugPrint('[AppOpen] preloaded id=$id');
             notifyListeners();
             if (_pendingAppOpenShow &&
@@ -1533,12 +1577,14 @@ class AdsService extends ChangeNotifier {
             }
           },
           onAdFailedToPreload: (String id, AdError error) {
-            AppAnalytics.adFailedToLoad(
+            _onPreloadFailed(
               format: 'app_open',
-              code: '${error.code}',
-              message: error.message,
+              error: error,
+              stop: _stopAppOpenPreloader,
+              markCooling: (DateTime until) {
+                _appOpenNoFillUntil = until;
+              },
             );
-            debugPrint('[AppOpen] preload failed: $error');
           },
           onAdsExhausted: (String id) {
             debugPrint('[AppOpen] preload buffer exhausted; SDK refilling');

@@ -128,6 +128,7 @@ class _CurrencyProAppState extends State<CurrencyProApp>
     if (state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused) {
       ads.markBackgrounded();
+      AppAnalytics.minimizeApp();
     }
     if (state == AppLifecycleState.resumed) {
       // AppStateEventNotifier is the primary resume source. Flutter
@@ -213,10 +214,7 @@ class _CurrencyProAppState extends State<CurrencyProApp>
         routes: Routes.table(),
         navigatorObservers: <NavigatorObserver>[
           if (_adObserver != null) _adObserver!,
-          // ScreenTracker is the single source of screen_view /
-          // screen_change events (pages, dialogs, sheets and back presses).
-          // Firebase's own observer and ScreenAnalyticsObserver were also
-          // registered before, which logged every screen 2-3 times.
+          // ScreenTracker is the only observer that logs screen_view.
           _screenTracker,
         ],
         builder: (BuildContext context, Widget? child) {

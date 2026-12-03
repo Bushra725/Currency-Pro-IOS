@@ -65,14 +65,6 @@ class NotificationPermission {
     } catch (e) {
       debugPrint('Notification permission request failed: $e');
       AppAnalytics.notificationResult(status: 'error', source: source);
-      AppAnalytics.notificationEvent(
-        AppAnalytics.notificationDeliveryFailed,
-        id: 'permission',
-        type: 'system',
-        category: 'permission',
-        deliveryStatus: 'error',
-        extra: <String, Object>{'source': source},
-      );
       return false;
     }
     AppAnalytics.notificationResult(status: resultStatus, source: source);

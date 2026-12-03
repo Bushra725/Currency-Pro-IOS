@@ -8,7 +8,6 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../../data/services/prefs_service.dart';
 import '../../routes.dart';
-import '../analytics/app_analytics.dart';
 import 'alert_notifications.dart';
 import 'local_notification_catalog.dart';
 import 'local_notification_planner.dart';
@@ -108,7 +107,6 @@ class LocalNotificationService {
     }
     count += 1;
     unawaited(prefs.setInt(_kConversionCount, count));
-    AppAnalytics.setConversionsBucket(count);
   }
 
   static String _isoWeekKey(DateTime day) {
@@ -304,15 +302,6 @@ class LocalNotificationService {
       debugPrint('[LocalNotif] cancel failed: $e');
     }
     await _prefs?.remove(_kScheduled);
-    if (track) {
-      AppAnalytics.notificationEvent(
-        AppAnalytics.notificationCancelled,
-        id: 'local_batch',
-        type: 'local',
-        category: 'reminder',
-        userAction: 'disabled',
-      );
-    }
   }
 
   Future<void> _reschedule(PrefsService prefs, DateTime now) async {
@@ -374,29 +363,8 @@ class LocalNotificationService {
           'pluginId': item.pluginId,
           'at': item.fireAt.toIso8601String(),
         });
-        AppAnalytics.notificationEvent(
-          AppAnalytics.notificationScheduled,
-          id: item.id,
-          type: 'local',
-          category: item.def.category.name,
-          title: item.title,
-          targetScreen: item.route,
-          deliveryStatus: 'scheduled',
-          userAction: item.fireAt.toIso8601String(),
-          extra: <String, Object>{
-            'fire_at': item.fireAt.toIso8601String(),
-          },
-          onceWithin: const Duration(hours: 12),
-        );
       } catch (e) {
         debugPrint('[LocalNotif] schedule ${item.id} failed: $e');
-        AppAnalytics.notificationEvent(
-          AppAnalytics.notificationDeliveryFailed,
-          id: item.id,
-          type: 'local',
-          category: 'reminder',
-          deliveryStatus: 'schedule_error',
-        );
       }
     }
     await prefs.setString(_kScheduled, jsonEncode(stored));

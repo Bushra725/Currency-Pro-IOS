@@ -4,7 +4,6 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter/foundation.dart';
 
-import '../analytics/app_analytics.dart';
 import '../app_config.dart';
 
 /// Firebase Remote Config knobs. Console values only apply after [load].
@@ -200,10 +199,6 @@ class RemoteConfigService extends ChangeNotifier {
         'interstitial_per_session=$interstitialPerSession '
         'interstitial_every_n=$interstitialEvery '
         'rewarded=$rewardedAdsEnabled push=$pushEnabled',
-      );
-      AppAnalytics.remoteConfig(
-        maintenance: maintenanceMode,
-        forceUpdate: forceUpdateVersion,
       );
       _listenForUpdates(rc);
       notifyListeners();

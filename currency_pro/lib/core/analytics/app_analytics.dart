@@ -9,135 +9,97 @@ import 'package:flutter/services.dart';
 
 import '../app_config.dart';
 
-/// Firebase Analytics + Crashlytics used on iOS and Android.
+/// Last two UI actions, attached to [AppAnalytics.appError].
+class AnalyticsBreadcrumbTracker {
+  const AnalyticsBreadcrumbTracker._();
+
+  static String lastScreen = 'none';
+  static String lastButtonClicked = 'none';
+  static String previousScreen = 'none';
+  static String previousAction = 'none';
+  static DateTime? screenEnteredAt;
+  static DateTime? featureStartedAt;
+  static String? activeFeature;
+  static DateTime? onboardingStartedAt;
+  static DateTime? onboardingStepAt;
+  static int notificationRequestAttempt = 1;
+
+  @visibleForTesting
+  static void reset() {
+    lastScreen = 'none';
+    lastButtonClicked = 'none';
+    previousScreen = 'none';
+    previousAction = 'none';
+    screenEnteredAt = null;
+    featureStartedAt = null;
+    activeFeature = null;
+    onboardingStartedAt = null;
+    onboardingStepAt = null;
+    notificationRequestAttempt = 1;
+  }
+
+  static void onScreenView(String screenName) {
+    previousScreen = lastScreen;
+    lastScreen = screenName;
+    screenEnteredAt = DateTime.now();
+  }
+
+  static void onSelectContent(String itemId) {
+    previousAction = lastButtonClicked;
+    lastButtonClicked = itemId;
+  }
+}
+
+/// Firebase Analytics events from the product sheet. Only those event names
+/// and parameters are logged.
 class AppAnalytics {
   const AppAnalytics._();
 
-  static const String conversionPerformed = 'conversion_performed';
-  static const String currencySelected = 'currency_selected';
-  static const String currencySwapped = 'currency_swapped';
-  static const String ratesLoadFailed = 'rates_load_failed';
-  static const String ratesRefreshed = 'rates_refreshed';
-  static const String rateChartViewed = 'rate_chart_viewed';
-  static const String rateAlertCreated = 'rate_alert_created';
-  static const String onboardingCompleted = 'onboarding_completed';
-  static const String paywallViewed = 'paywall_viewed';
-  static const String purchaseCompleted = 'purchase_completed';
-  static const String purchaseRestored = 'purchase_restored';
-  static const String appError = 'app_error';
-  static const String screenOpened = 'screen_opened';
-  static const String featureUsed = 'feature_used';
-  static const String adShown = 'ad_shown';
-  static const String adPaid = 'ad_paid';
-  static const String adLoadFailed = 'ad_load_failed';
-  static const String adShowFailed = 'ad_show_failed';
-  static const String dImpression = 'd_impression';
-  static const String customAdEvent = 'custom_ad_event';
-  static const String adPlacementHomeScreenButton = 'HOME_SCREEN_BUTTON';
-  static const String adNetworkAdmob = 'admob';
-  /// Session ad count sent as `level_number` (no game levels in this app).
-  static int adLevelNumber = 0;
-  static const String rewardedAdCompleted = 'rewarded_ad_completed';
-  static const String consentDenied = 'consent_denied';
-  static const String featureOpenedEvent = 'feature_opened';
-  static const String featureCompletedEvent = 'feature_completed';
-  static const String proFeatureBlocked = 'pro_feature_blocked';
-  static const String planSelected = 'plan_selected';
-  static const String purchaseCancelled = 'purchase_cancelled';
-  static const String restorePurchaseClicked = 'restore_purchase_clicked';
-  static const String entitlementRevoked = 'entitlement_revoked';
-  static const String themeChanged = 'theme_changed';
-  static const String languageChanged = 'language_changed';
-  static const String settingsChanged = 'settings_changed';
-  static const String tripCreated = 'trip_created';
-  static const String expenseAdded = 'expense_added';
-  static const String clockAdded = 'clock_added';
-  static const String unitConverted = 'unit_converted';
-  static const String calculatorUsed = 'calculator_used';
-  static const String simulationRun = 'simulation_run';
-  static const String rateListApplied = 'rate_list_applied';
-  static const String favoriteToggled = 'favorite_toggled';
-  static const String remoteConfigLoaded = 'remote_config_loaded';
-  static const String screenChange = 'screen_change';
-  static const String userTap = 'user_tap';
-  static const String purchaseStartedEvent = 'purchase_started';
-  static const String purchaseFailedEvent = 'purchase_failed';
+  static const String xz = 'xz';
+  static const String screenView = 'screen_view';
+  static const String featureStart = 'feature_start';
+  static const String selectContent = 'select_content';
+  static const String featureStepProgress = 'feature_step_progress';
+  static const String featureComplete = 'feature_complete';
+  static const String screenExit = 'screen_exit';
+  static const String permissionEvent = 'permission_event';
+  static const String tutorialBegin = 'tutorial_begin';
+  static const String onboardingStepEvent = 'onboarding_step';
+  static const String tutorialComplete = 'tutorial_complete';
+  static const String viewPromotion = 'view_promotion';
+  static const String beginCheckout = 'begin_checkout';
+  static const String purchaseEvent = 'purchase';
+  static const String subscriptionEvent = 'subscription_event';
+  static const String appErrorEvent = 'app_error';
 
-  // -- Feature-open events --------------------------------------------------
-  // One dedicated event per screen so each shows up by name in Firebase →
-  // Analytics → Events without registering a custom dimension first.
-  // Keys are ScreenTracker / Routes.analyticsName() screen names.
-  static const Map<String, String> screenOpenEvents = <String, String>{
-    'converter': 'real_time_currency_open',
-    'multi_currency': 'multi_currency_open',
-    'trend_chart': 'trend_chart_open',
-    'metals': 'dollar_bitcoin_rates_open',
-    'rate_list': 'exchange_rate_list_open',
-    'simulation': 'simulation_open',
-    'rate_adjustment': 'rate_adjustment_open',
-    'currency_profile': 'currency_profile_open',
-    'rate_alerts': 'rate_alert_open',
-    'travel_budget': 'travel_budget_open',
-    'trip_detail': 'trip_detail_open',
-    'calculators': 'calculator_hub_open',
-    'converters': 'unit_converter_open',
-    'tip_calculator': 'tip_calculator_open',
-    'world_clock': 'world_clock_open',
-    'scientific': 'scientific_calculator_open',
-    'age': 'age_calculator_open',
-    'date_diff': 'date_difference_open',
-    'discount': 'discount_calculator_open',
-    'bmi': 'bmi_calculator_open',
-    'loan': 'loan_calculator_open',
-    'percentage': 'percentage_calculator_open',
-    'height': 'height_converter_open',
-    'number_base': 'number_base_open',
-    'premium': 'premium_open',
-    'settings': 'settings_open',
-    'theme': 'theme_screen_open',
-    'language': 'language_screen_open',
-    'about': 'about_open',
-    'drawer': 'menu_open',
-    'splash': 'splash_view',
+  static const String subscriptionTier = 'subscription_tier';
+  static const String isPayingUser = 'is_paying_user';
+  static const String adPlacementHomeScreenButton = 'back_to_home';
+
+  static const Set<String> sheetEventNames = <String>{
+    xz,
+    screenView,
+    featureStart,
+    selectContent,
+    featureStepProgress,
+    featureComplete,
+    screenExit,
+    permissionEvent,
+    tutorialBegin,
+    onboardingStepEvent,
+    tutorialComplete,
+    viewPromotion,
+    beginCheckout,
+    purchaseEvent,
+    subscriptionEvent,
+    appErrorEvent,
   };
-
-  static const String introScreenView = 'intro_screen_view';
-  static const String onboardingStepView = 'onboarding_step_view';
-  static const String onboardingSkipped = 'onboarding_skipped';
-  static const String notificationPermission = 'notification_permission';
-  static const String notificationPermissionRequested =
-      'notification_permission_requested';
-  static const String notificationPermissionGranted =
-      'notification_permission_granted';
-  static const String notificationPermissionDenied =
-      'notification_permission_denied';
-  static const String notificationAllowed = notificationPermissionGranted;
-  static const String notificationDenied = notificationPermissionDenied;
-  static const String notificationScheduled = 'notification_scheduled';
-  static const String notificationReceived = 'notification_received';
-  static const String notificationDisplayed = 'notification_displayed';
-  static const String notificationShown = 'notification_shown';
-  static const String notificationOpened = 'notification_opened';
-  static const String notificationDismissed = 'notification_dismissed';
-  static const String notificationActionClicked = 'notification_action_clicked';
-  static const String notificationSettingsChanged =
-      'notification_settings_changed';
-  static const String notificationCancelled = 'notification_cancelled';
-  static const String notificationDeliveryFailed =
-      'notification_delivery_failed';
-  static const String rateChartClick = 'rate_chart_click';
-  static const String unitCategoryOpen = 'unit_category_open';
-  static const String pushReceived = 'push_received';
-  static const String pushOpened = 'push_opened';
-  static const String pushTokenRegistered = 'push_token_registered';
 
   static FirebaseAnalytics? _analytics;
   static FirebaseCrashlytics? _crashlytics;
-  static FirebaseAnalyticsObserver? navigatorObserver;
-
-  /// Last Firebase Installation ID. Used to send an In-App Messaging test
-  /// to this device from the Firebase console.
   static String? lastInstallationId;
+  static bool _tutorialStarted = false;
+  static bool _tutorialCompleted = false;
 
   static bool get _supported =>
       !kIsWeb &&
@@ -152,35 +114,13 @@ class AppAnalytics {
       }
       _analytics = FirebaseAnalytics.instance;
       await _analytics!.setAnalyticsCollectionEnabled(true);
-      await _analytics!.logAppOpen();
-      navigatorObserver = FirebaseAnalyticsObserver(
-        analytics: _analytics!,
-        nameExtractor: (RouteSettings settings) {
-          final String name = settings.name ?? '';
-          if (name.isEmpty || name == '/') return 'converter';
-          return name.replaceAll('/', '').replaceAll('-', '_');
-        },
-      );
       _crashlytics = FirebaseCrashlytics.instance;
       await _crashlytics!.setCrashlyticsCollectionEnabled(true);
       try {
         await FirebaseInAppMessaging.instance
             .setAutomaticDataCollectionEnabled(true);
         await FirebaseInAppMessaging.instance.setMessagesSuppressed(false);
-        final String fid = await FirebaseInstallations.instance.getId();
-        lastInstallationId = fid;
-        debugPrint(
-          '[Firebase/InAppMessaging] Starting InAppMessaging runtime '
-          'with Firebase Installation ID $fid',
-        );
-        log('app_launch');
-        await FirebaseInAppMessaging.instance.triggerEvent('app_launch');
-        if (kDebugMode) {
-          debugPrint(
-            '[Firebase/InAppMessaging] debug build — publish a test '
-            'campaign in Firebase In-App Messaging to mark this device',
-          );
-        }
+        lastInstallationId = await FirebaseInstallations.instance.getId();
       } catch (e) {
         debugPrint('In-App Messaging init failed: $e');
       }
@@ -189,241 +129,307 @@ class AppAnalytics {
     }
   }
 
-  static String? _lastScreen;
-  static DateTime? _lastScreenAt;
+  // -- Sheet events ---------------------------------------------------------
 
-  static void screen(String name) {
-    final DateTime now = DateTime.now();
-    if (_lastScreen == name &&
-        _lastScreenAt != null &&
-        now.difference(_lastScreenAt!) < const Duration(milliseconds: 400)) {
-      return;
-    }
-    _lastScreen = name;
-    _lastScreenAt = now;
-    log(screenOpened, <String, Object>{'screen_name': name});
-    final FirebaseAnalytics? analytics = _analytics;
-    if (analytics == null) return;
-    try {
-      analytics.logScreenView(screenName: name, screenClass: name);
-    } catch (e) {
-      debugPrint('Analytics screen_view failed: $e');
-    }
+  static void logXz({
+    required String placement,
+    required String adStatus,
+    required String adFormat,
+    String? screenName,
+    String? featureCategory,
+    String adNetwork = 'admob',
+    String errorCode = 'none',
+  }) {
+    final String screen = screenName ?? sheetScreenName(currentScreen);
+    log(xz, <String, Object>{
+      'placement': placement,
+      'ad_status': adStatus,
+      'ad_format': adFormat,
+      'screen_name': screen,
+      'feature_category': featureCategory ?? categoryForScreen(currentScreen),
+      'ad_network': adNetwork,
+      'error_code': errorCode,
+    });
   }
 
-  /// The screen the user is looking at right now. Kept up to date by
-  /// [ScreenTracker] (routes, dialogs, sheets, drawer, splash, onboarding)
-  /// and attached to every `user_tap` event.
-  static String currentScreen = 'app_start';
+  static void logScreenView({
+    required String screenName,
+    String? screenClass,
+    String? previousScreen,
+    String? entryMethod,
+    String? featureCategory,
+  }) {
+    final String mapped = sheetScreenName(screenName);
+    final int spent = _secondsSince(AnalyticsBreadcrumbTracker.screenEnteredAt);
+    if (AnalyticsBreadcrumbTracker.lastScreen != 'none') {
+      logScreenExit(
+        screenName: AnalyticsBreadcrumbTracker.lastScreen,
+        exitType: entryMethod == 'back_button' ? 'back_pressed' : 'task_abandoned',
+        timeSpentSec: spent,
+        lastAction: AnalyticsBreadcrumbTracker.lastButtonClicked,
+      );
+    }
+    AnalyticsBreadcrumbTracker.onScreenView(mapped);
+    currentScreen = screenName;
+    log(screenView, <String, Object>{
+      'screen_name': mapped,
+      'screen_class': screenClass ?? classForScreen(screenName),
+      'previous_screen': previousScreen ?? AnalyticsBreadcrumbTracker.previousScreen,
+      'entry_method': entryMethod ?? 'home_card',
+      'feature_category': featureCategory ?? categoryForScreen(screenName),
+    });
+  }
 
-  /// Logs a `user_tap` event: which [button] was pressed and on which
-  /// screen. [button] is a fixed English snake_case id, never a translated
-  /// label, so reports read the same in every language.
-  static String? _lastTapButton;
-  static DateTime? _lastTapAt;
+  static void logFeatureStart({
+    required String featureCategory,
+    String? sourceScreen,
+  }) {
+    AnalyticsBreadcrumbTracker.activeFeature = featureCategory;
+    AnalyticsBreadcrumbTracker.featureStartedAt = DateTime.now();
+    log(featureStart, <String, Object>{
+      'feature_category': featureCategory,
+      'source_screen': sourceScreen ??
+          (AnalyticsBreadcrumbTracker.previousScreen == 'none'
+              ? 'home_dashboard'
+              : AnalyticsBreadcrumbTracker.previousScreen),
+    });
+  }
 
-  /// The button pressed in the last 2 seconds, used as the `source` of the
-  /// screen that opens next (drawer item, home quick action, menu...).
+  static void logSelectContent({
+    required String contentType,
+    required String itemId,
+    String? screenName,
+    String? featureCategory,
+    String selectionValue = 'none',
+  }) {
+    AnalyticsBreadcrumbTracker.onSelectContent(itemId);
+    log(selectContent, <String, Object>{
+      'content_type': contentType,
+      'item_id': itemId,
+      'screen_name': screenName ?? sheetScreenName(currentScreen),
+      'feature_category': featureCategory ?? categoryForScreen(currentScreen),
+      'selection_value': selectionValue,
+    });
+  }
+
+  static void logFeatureStepProgress({
+    required String featureCategory,
+    required int stepNumber,
+    required String stepName,
+  }) {
+    log(featureStepProgress, <String, Object>{
+      'feature_category': featureCategory,
+      'step_number': stepNumber,
+      'step_name': stepName,
+    });
+  }
+
+  static void logFeatureComplete({
+    required String featureCategory,
+    String status = 'success',
+    int durationSec = 0,
+    String errorReason = 'none',
+    double dataSizeMb = 0,
+    String outputAction = 'none',
+    String dataTypes = 'none',
+    int itemCount = 0,
+  }) {
+    final int elapsed = durationSec > 0
+        ? durationSec
+        : _secondsSince(AnalyticsBreadcrumbTracker.featureStartedAt);
+    log(featureComplete, <String, Object>{
+      'feature_category': featureCategory,
+      'status': status,
+      'duration_sec': elapsed,
+      'error_reason': errorReason,
+      'data_size_mb': dataSizeMb,
+      'output_action': outputAction,
+      'data_types': dataTypes,
+      'item_count': itemCount,
+    });
+    AnalyticsBreadcrumbTracker.featureStartedAt = null;
+    AnalyticsBreadcrumbTracker.activeFeature = null;
+  }
+
+  static void logScreenExit({
+    required String screenName,
+    String exitType = 'back_pressed',
+    int timeSpentSec = 0,
+    String lastAction = 'none',
+  }) {
+    log(screenExit, <String, Object>{
+      'screen_name': sheetScreenName(screenName),
+      'exit_type': exitType,
+      'time_spent_sec': timeSpentSec,
+      'last_action': lastAction,
+    });
+  }
+
+  static void logPermissionEvent({
+    required String permissionType,
+    required String permissionStatus,
+    String? screenName,
+    String? featureCategory,
+    String triggerSource = 'feature_click',
+    int requestAttempt = 1,
+    String popupType = 'system_dialog',
+  }) {
+    log(permissionEvent, <String, Object>{
+      'permission_type': permissionType,
+      'permission_status': permissionStatus,
+      'screen_name': screenName ?? sheetScreenName(currentScreen),
+      'feature_category': featureCategory ?? 'general_navigation',
+      'trigger_source': triggerSource,
+      'request_attempt': requestAttempt,
+      'popup_type': popupType,
+    });
+  }
+
+  static void logTutorialBegin({String onboardingType = 'first_launch_intro'}) {
+    if (_tutorialStarted) return;
+    _tutorialStarted = true;
+    AnalyticsBreadcrumbTracker.onboardingStartedAt = DateTime.now();
+    AnalyticsBreadcrumbTracker.onboardingStepAt = DateTime.now();
+    log(tutorialBegin, <String, Object>{
+      'onboarding_type': onboardingType,
+    });
+  }
+
+  static void logOnboardingStep({
+    required int stepNumber,
+    required String stepName,
+    required String userAction,
+    int? timeSpentSec,
+  }) {
+    final int spent =
+        timeSpentSec ?? _secondsSince(AnalyticsBreadcrumbTracker.onboardingStepAt);
+    log(onboardingStepEvent, <String, Object>{
+      'step_number': stepNumber,
+      'step_name': stepName,
+      'user_action': userAction,
+      'time_spent_sec': spent,
+    });
+    AnalyticsBreadcrumbTracker.onboardingStepAt = DateTime.now();
+  }
+
+  static void logTutorialComplete({
+    required String completionType,
+    int? totalTimeSec,
+  }) {
+    if (_tutorialCompleted) return;
+    _tutorialCompleted = true;
+    log(tutorialComplete, <String, Object>{
+      'completion_type': completionType,
+      'total_time_sec': totalTimeSec ??
+          _secondsSince(AnalyticsBreadcrumbTracker.onboardingStartedAt),
+    });
+  }
+
+  static void logViewPromotion({
+    required String promotionName,
+    required String creativeSlot,
+  }) {
+    log(viewPromotion, <String, Object>{
+      'promotion_name': promotionName,
+      'creative_slot': creativeSlot,
+    });
+  }
+
+  static void logBeginCheckout({
+    required String itemId,
+    required double value,
+    required String currency,
+  }) {
+    log(beginCheckout, <String, Object>{
+      'item_id': itemId,
+      'value': value,
+      'currency': currency,
+    });
+  }
+
+  static void logPurchase({
+    required String transactionId,
+    required String itemId,
+    required double value,
+    required String currency,
+  }) {
+    log(purchaseEvent, <String, Object>{
+      'transaction_id': transactionId,
+      'item_id': itemId,
+      'value': value,
+      'currency': currency,
+    });
+  }
+
+  static void logSubscriptionEvent({
+    required String subStatus,
+    required String planId,
+    String offerType = 'standard_price',
+    String? screenName,
+    String billingErrorCode = 'none',
+  }) {
+    log(subscriptionEvent, <String, Object>{
+      'sub_status': subStatus,
+      'plan_id': planId,
+      'offer_type': offerType,
+      'screen_name': screenName ?? sheetScreenName(currentScreen),
+      'billing_error_code': billingErrorCode,
+    });
+  }
+
+  static void logAppError({
+    required String errorCategory,
+    required String errorCode,
+    required String errorMessage,
+    String? screenName,
+    String? featureCategory,
+    String triggerAction = 'none',
+    String? previousScreen,
+    String? previousAction,
+    String networkStatus = 'wifi',
+    bool isFatal = false,
+  }) {
+    log(appErrorEvent, <String, Object>{
+      'error_category': errorCategory,
+      'error_code': errorCode,
+      'error_message': sanitizeErrorMessage(errorMessage),
+      'screen_name': screenName ?? sheetScreenName(currentScreen),
+      'feature_category': featureCategory ?? categoryForScreen(currentScreen),
+      'trigger_action': triggerAction == 'none'
+          ? AnalyticsBreadcrumbTracker.lastButtonClicked
+          : triggerAction,
+      'previous_screen': previousScreen ?? AnalyticsBreadcrumbTracker.previousScreen,
+      'previous_action': previousAction ?? AnalyticsBreadcrumbTracker.previousAction,
+      'network_status': networkStatus,
+      'is_fatal': isFatal ? 'true' : 'false',
+    });
+  }
+
+  static void setSubscriptionUserProperties({
+    required String tier,
+    required bool paying,
+  }) {
+    _userProperty(subscriptionTier, tier);
+    _userProperty(isPayingUser, paying ? 'true' : 'false');
+  }
+
+  // -- Call-site adapters (old method names, sheet events only) ------------
+
+  static String currentScreen = 'splash';
+
   static String recentTapSource() {
-    final DateTime? at = _lastTapAt;
-    if (at == null ||
-        DateTime.now().difference(at) > const Duration(seconds: 2)) {
-      return 'navigation';
-    }
-    return _lastTapButton ?? 'navigation';
-  }
-
-  /// Logs the dedicated `<feature>_open` event for [screen] (see
-  /// [screenOpenEvents]). Unit converter categories (`unit_length`, ...)
-  /// log `unit_category_open` with the category.
-  static void featureOpened(String screen, {required String from}) {
-    final Map<String, Object> params = <String, Object>{
-      'from_screen': from,
-      'source': recentTapSource(),
-    };
-    log(featureOpenedEvent, <String, Object>{
-      ...params,
-      'feature_name': screen,
-    });
-    final String? event = screenOpenEvents[screen];
-    if (event != null) {
-      log(event, params);
-      return;
-    }
-    if (screen.startsWith('unit_') && screen.length > 5) {
-      log(unitCategoryOpen, <String, Object>{
-        ...params,
-        'category': screen.substring(5),
-      });
-    }
-  }
-
-  static void featureCompleted({
-    required String feature,
-    required String result,
-  }) {
-    log(featureCompletedEvent, <String, Object>{
-      'feature_name': feature,
-      'result': result,
-    });
-  }
-
-  static void proBlocked(String feature) {
-    log(proFeatureBlocked, <String, Object>{'feature': feature});
-  }
-
-  /// First intro (onboarding) page is on screen.
-  static void introShown() => log(introScreenView);
-
-  static void onboardingStep(int step) {
-    log(onboardingStepView, <String, Object>{'step': step});
-    if (step == 1) introShown();
-  }
-
-  static void onboardingSkip(int fromStep) {
-    log(onboardingSkipped, <String, Object>{'from_step': fromStep});
-  }
-
-  /// Result of the OS notification prompt. [status] is `granted`,
-  /// `denied` or `permanently_denied`; [source] is where it was asked
-  /// (`onboarding`, `settings`, `rate_alert`).
-  static void notificationResult({
-    required String status,
-    required String source,
-  }) {
-    final Map<String, Object> params = notifParams(
-      id: 'permission',
-      type: 'system',
-      category: 'permission',
-      extra: <String, Object>{'status': status, 'source': source},
-    );
-    log(notificationPermission, params);
-    log(
-      status == 'granted'
-          ? notificationPermissionGranted
-          : notificationPermissionDenied,
-      params,
-    );
-    _userProperty('notifications', status == 'granted' ? 'on' : 'off');
-    _userProperty('perm_notifications', status == 'granted' ? 'on' : 'off');
-  }
-
-  static void notificationPromptShown({required String source}) {
-    log(
-      notificationPermissionRequested,
-      notifParams(
-        id: 'permission',
-        type: 'system',
-        category: 'permission',
-        extra: <String, Object>{'source': source},
-      ),
-    );
-  }
-
-  /// Shared GA4 parameters for the notification lifecycle.
-  static Map<String, Object> notifParams({
-    required String id,
-    required String type,
-    required String category,
-    String? title,
-    String? campaign,
-    String? deliveryStatus,
-    String? userAction,
-    String? targetScreen,
-    Map<String, Object>? extra,
-  }) {
-    return <String, Object>{
-      'notification_id': _clip(id),
-      'notification_type': type,
-      'notification_category': category,
-      if (title != null && title.isNotEmpty) 'notification_title': _clip(title),
-      'notification_campaign': _clip(campaign ?? 'none'),
-      'app_name': AppConfig.appName,
-      'notification_timestamp': DateTime.now().millisecondsSinceEpoch ~/ 1000,
-      if (deliveryStatus != null) 'delivery_status': deliveryStatus,
-      if (userAction != null) 'user_action': userAction,
-      if (targetScreen != null) 'target_screen': _clip(targetScreen),
-      'device_os': defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android',
-      'app_version': AppConfig.appVersion,
-      ...?extra,
-    };
-  }
-
-  static final Map<String, DateTime> _notifOnce = <String, DateTime>{};
-
-  @visibleForTesting
-  static void resetNotificationDedupeForTest() => _notifOnce.clear();
-
-  /// Logs a notification lifecycle event once per [id] within 2 seconds so
-  /// plugin + FCM callbacks cannot double-count the same tap.
-  static void notificationEvent(
-    String name, {
-    required String id,
-    required String type,
-    required String category,
-    String? title,
-    String? campaign,
-    String? deliveryStatus,
-    String? userAction,
-    String? targetScreen,
-    Map<String, Object>? extra,
-    Duration onceWithin = const Duration(seconds: 2),
-  }) {
-    final String key = '$name|$id|${userAction ?? ''}';
-    final DateTime now = DateTime.now();
-    final DateTime? prev = _notifOnce[key];
-    if (prev != null && now.difference(prev) < onceWithin) {
-      return;
-    }
-    _notifOnce[key] = now;
-    if (_notifOnce.length > 80) {
-      _notifOnce.remove(_notifOnce.keys.first);
-    }
-    final Map<String, Object> params = notifParams(
-      id: id,
-      type: type,
-      category: category,
-      title: title,
-      campaign: campaign,
-      deliveryStatus: deliveryStatus,
-      userAction: userAction,
-      targetScreen: targetScreen,
-      extra: <String, Object>{
-        'type': type,
-        if (userAction != null) 'action': userAction,
-        ...?extra,
-      },
-    );
-    log(name, params);
-    if (name == notificationDisplayed) {
-      log(notificationShown, params);
-    }
-  }
-
-  /// "Exchange chart" quick action on the Real-Time Currency screen.
-  static void rateChartClicked({required String from, required String to}) {
-    log(rateChartClick, <String, Object>{
-      'from_currency': from,
-      'to_currency': to,
-    });
-  }
-
-  static void push(String event, Map<String, Object> params) {
-    log(event, params);
+    final String id = AnalyticsBreadcrumbTracker.lastButtonClicked;
+    return id == 'none' ? 'navigation' : id;
   }
 
   static void tap(String button, [Map<String, Object>? extra]) {
-    _lastTapButton = button;
-    _lastTapAt = DateTime.now();
-    log(userTap, <String, Object>{
-      'button': button,
-      'screen': currentScreen,
-      ...?extra,
-    });
+    logSelectContent(
+      contentType: _contentTypeFor(button),
+      itemId: _itemIdFor(button),
+      selectionValue: extra == null ? 'none' : _clip('${extra['value'] ?? 'none'}'),
+    );
   }
 
-  /// Wraps a tap callback so the tap is logged first. Returns null when
-  /// [callback] is null, so disabled buttons stay disabled.
   static VoidCallback? tapped(
     String button,
     VoidCallback? callback, [
@@ -436,56 +442,73 @@ class AppAnalytics {
     };
   }
 
-  /// Wraps an `onChanged` / `onSelected` callback (switch, chip, menu,
-  /// dropdown) so the new value is logged with the tap. Returns null when
-  /// [callback] is null, so disabled controls stay disabled.
   static ValueChanged<T>? changed<T>(String button, ValueChanged<T>? callback) {
     if (callback == null) return null;
     return (T value) {
-      tap(button, <String, Object>{'value': _valueText(value)});
+      logSelectContent(
+        contentType: button.contains('toggle') || button.contains('switch')
+            ? 'toggle'
+            : button.contains('chip')
+                ? 'chip'
+                : 'button',
+        itemId: _itemIdFor(button),
+        selectionValue: _valueText(value),
+      );
       callback(value);
     };
   }
 
-  /// Logs the final value of a slider once the user lets go.
   static void slid(String button, double value) {
-    tap(button, <String, Object>{'value': _valueText(value)});
+    logSelectContent(
+      contentType: 'button',
+      itemId: _itemIdFor(button),
+      selectionValue: _valueText(value),
+    );
   }
 
-  static String _valueText(Object? value) {
-    if (value == null) return 'none';
-    if (value is double) {
-      return value == value.roundToDouble()
-          ? value.toStringAsFixed(0)
-          : value.toStringAsFixed(2);
-    }
-    if (value is Enum) return value.name;
-    return _clip(value.toString());
+  static void screen(String name, {String? entryMethod}) {
+    logScreenView(
+      screenName: name,
+      entryMethod: entryMethod,
+      previousScreen: AnalyticsBreadcrumbTracker.lastScreen,
+    );
   }
 
-  static void markOpenedFromNotification() {
-    _userProperty('last_open_source', 'notification');
+  static void featureOpened(String screen, {required String from}) {
+    final String category = categoryForScreen(screen);
+    if (category == 'general_navigation') return;
+    logFeatureStart(
+      featureCategory: category,
+      sourceScreen: sheetScreenName(from),
+    );
   }
 
-  static void setProfile({String? theme, String? language}) {
-    if (theme != null && theme.isNotEmpty) {
-      _userProperty('selected_theme', theme);
-    }
-    if (language != null && language.isNotEmpty) {
-      _userProperty('selected_language', language);
-    }
-  }
-
-  static void feature(
-    String feature, {
-    required String action,
-    Map<String, Object>? extra,
+  static void featureCompleted({
+    required String feature,
+    required String result,
   }) {
-    log(featureUsed, <String, Object>{
-      'feature': feature,
-      'action': action,
-      ...?extra,
-    });
+    logFeatureComplete(
+      featureCategory: categoryForScreen(feature),
+      status: result == 'failed'
+          ? 'failed'
+          : result == 'cancelled'
+              ? 'cancelled'
+              : 'success',
+      errorReason: result == 'failed' ? 'failed' : 'none',
+      outputAction: result == 'success' ? 'saved_to_device' : 'none',
+    );
+  }
+
+  static void proBlocked(String feature) {
+    logSelectContent(
+      contentType: 'button',
+      itemId: 'btn_pro_gate',
+      featureCategory: categoryForScreen(feature),
+    );
+    logViewPromotion(
+      promotionName: 'pro_paywall_v1',
+      creativeSlot: 'locked_feature_gate',
+    );
   }
 
   static void conversion({
@@ -494,154 +517,219 @@ class AppAnalytics {
     double? amount,
     String? source,
   }) {
-    log(conversionPerformed, <String, Object>{
-      'from_currency': from,
-      'to_currency': to,
-      if (amount != null) 'amount': amount,
-      if (source != null) 'source': source,
-    });
-    featureCompleted(feature: 'converter', result: 'success');
+    logFeatureStepProgress(
+      featureCategory: 'currency_converter',
+      stepNumber: 1,
+      stepName: 'file_selected',
+    );
+    logFeatureComplete(
+      featureCategory: 'currency_converter',
+      status: 'success',
+      outputAction: 'none',
+      dataTypes: 'documents',
+      itemCount: 1,
+    );
   }
 
-  static void selectedCurrency({
-    required String code,
-    String? role,
-  }) {
-    log(currencySelected, <String, Object>{
-      'currency': code,
-      if (role != null) 'role': role,
-    });
+  static void selectedCurrency({required String code, String? role}) {
+    logSelectContent(
+      contentType: 'chip',
+      itemId: 'btn_currency_${role ?? 'from'}',
+      featureCategory: 'currency_converter',
+      selectionValue: code,
+    );
   }
 
   static void swapped({required String from, required String to}) {
-    log(currencySwapped, <String, Object>{
-      'from_currency': from,
-      'to_currency': to,
-    });
+    logSelectContent(
+      contentType: 'button',
+      itemId: 'btn_swap_currency',
+      featureCategory: 'currency_converter',
+      selectionValue: '$from-$to',
+    );
   }
 
   static void ratesFailed({String? reason}) {
-    log(ratesLoadFailed, <String, Object>{
-      if (reason != null && reason.isNotEmpty) 'reason': _clip(reason),
-    });
+    logAppError(
+      errorCategory: 'network_error',
+      errorCode: 'ERR_TIMEOUT',
+      errorMessage: reason ?? 'rates_load_failed',
+      featureCategory: 'currency_converter',
+      networkStatus: 'offline',
+      isFatal: false,
+    );
   }
 
-  static void ratesUpdated({String? provider}) {
-    log(ratesRefreshed, <String, Object>{
-      if (provider != null && provider.isNotEmpty) 'provider': provider,
-    });
-  }
+  static void ratesUpdated({String? provider}) {}
 
   static void chartViewed({required String from, required String to}) {
-    log(rateChartViewed, <String, Object>{
-      'from_currency': from,
-      'to_currency': to,
-    });
+    logFeatureStepProgress(
+      featureCategory: 'currency_converter',
+      stepNumber: 2,
+      stepName: 'quality_chosen',
+    );
   }
 
   static void alertCreated({required String from, required String to}) {
-    log(rateAlertCreated, <String, Object>{
-      'from_currency': from,
-      'to_currency': to,
-    });
-    featureCompleted(feature: 'rate_alerts', result: 'success');
+    logFeatureComplete(
+      featureCategory: 'currency_converter',
+      status: 'success',
+      outputAction: 'saved_to_device',
+      dataTypes: 'documents',
+      itemCount: 1,
+    );
   }
 
   static void onboardingDone() {
-    log(onboardingCompleted);
+    logTutorialComplete(completionType: 'completed_all_steps');
+  }
+
+  static void onboardingStep(int step) {
+    logTutorialBegin();
+    logOnboardingStep(
+      stepNumber: step,
+      stepName: _onboardingStepName(step),
+      userAction: step == 1 ? 'viewed' : 'next_clicked',
+    );
+    if (step == 1) {
+      logScreenView(
+        screenName: 'onboarding_screen',
+        screenClass: 'OnboardingPage',
+        previousScreen: 'splash_screen',
+        entryMethod: 'home_card',
+        featureCategory: 'general_navigation',
+      );
+    }
+  }
+
+  static void onboardingSkip(int fromStep) {
+    logOnboardingStep(
+      stepNumber: fromStep,
+      stepName: _onboardingStepName(fromStep),
+      userAction: 'skipped',
+    );
+    logTutorialComplete(completionType: 'skipped_early');
+  }
+
+  static void introShown() {
+    logTutorialBegin();
   }
 
   static void paywallShown({String source = 'unknown'}) {
-    log(paywallViewed, <String, Object>{'source': source});
+    logViewPromotion(
+      promotionName: source.contains('onboard')
+          ? 'onboarding_paywall'
+          : 'pro_paywall_v1',
+      creativeSlot: source.contains('onboard')
+          ? 'onboarding_flow'
+          : source.contains('settings')
+              ? 'settings_banner'
+              : 'locked_feature_gate',
+    );
   }
 
   static void planPicked({required String plan, required String productId}) {
-    log(planSelected, <String, Object>{
-      'plan': plan,
-      'product_id': productId,
-    });
+    logSelectContent(
+      contentType: 'card',
+      itemId: 'btn_plan_${planIdOf(productId)}',
+      screenName: 'paywall_screen',
+      featureCategory: 'general_navigation',
+      selectionValue: planIdOf(productId),
+    );
   }
 
   static void restoreClicked() {
-    log(restorePurchaseClicked);
+    logSelectContent(
+      contentType: 'button',
+      itemId: 'btn_restore_purchase',
+      screenName: 'paywall_screen',
+      featureCategory: 'general_navigation',
+    );
   }
 
   static void purchaseCanceled({required String productId}) {
-    log(purchaseCancelled, <String, Object>{
-      'product_id': productId.isEmpty ? 'unknown' : productId,
-    });
+    logSubscriptionEvent(
+      subStatus: 'checkout_cancelled',
+      planId: planIdOf(productId),
+      billingErrorCode: 'user_canceled',
+    );
   }
 
-  static void entitlementLost({String? productId}) {
-    log(entitlementRevoked, <String, Object>{
-      if (productId != null && productId.isNotEmpty) 'product_id': productId,
-    });
+  static void purchaseStarted({required String productId, double? value, String? currency}) {
+    logBeginCheckout(
+      itemId: planIdOf(productId),
+      value: value ?? 0,
+      currency: currency ?? 'USD',
+    );
   }
 
-  static void setEntitlement({required bool isPro, String? productId}) {
-    _userProperty('is_pro', isPro ? 'true' : 'false');
-    _userProperty('plan_type', _planType(isPro: isPro, productId: productId));
-  }
-
-  static void setNotificationPermission(bool granted) {
-    _userProperty('perm_notifications', granted ? 'on' : 'off');
-  }
-
-  static void setAdConsent(String status) {
-    _userProperty('ad_consent_status', status);
-  }
-
-  static void setConversionsBucket(int count) {
-    final String bucket;
-    if (count <= 0) {
-      bucket = '0';
-    } else if (count <= 5) {
-      bucket = '1_5';
-    } else if (count <= 20) {
-      bucket = '6_20';
-    } else if (count <= 50) {
-      bucket = '21_50';
-    } else {
-      bucket = '51_plus';
-    }
-    _userProperty('conversions_bucket', bucket);
-  }
-
-  static String _planType({required bool isPro, String? productId}) {
-    if (!isPro) return 'none';
-    if (productId == AppConfig.premiumMonthlyId) return 'monthly';
-    if (productId == AppConfig.premiumYearlyId) return 'yearly';
-    if (productId == AppConfig.premiumLifetimeId) return 'lifetime';
-    return 'premium';
-  }
-
-  static void purchase({required String productId}) {
-    log(purchaseCompleted, <String, Object>{
-      'product_id': productId,
-    });
-  }
-
-  /// The store's purchase sheet opened for [productId].
-  static void purchaseStarted({required String productId}) {
-    log(purchaseStartedEvent, <String, Object>{'product_id': productId});
-  }
-
-  /// A purchase did not complete. [reason] is a short code such as
-  /// `product_not_found`, `billing_unavailable` or `user_canceled`.
   static void purchaseFailed({
     required String productId,
     required String reason,
   }) {
-    log(purchaseFailedEvent, <String, Object>{
-      'product_id': productId.isEmpty ? 'unknown' : productId,
-      'reason': _clip(reason),
-    });
+    logSubscriptionEvent(
+      subStatus: 'payment_failed',
+      planId: planIdOf(productId),
+      billingErrorCode: _billingError(reason),
+    );
+    logAppError(
+      errorCategory: 'billing_error',
+      errorCode: _billingError(reason).toUpperCase(),
+      errorMessage: reason,
+      screenName: 'paywall_screen',
+      featureCategory: 'general_navigation',
+      triggerAction: 'btn_subscribe',
+      isFatal: false,
+    );
+  }
+
+  static void purchase({
+    required String productId,
+    String? transactionId,
+    double? value,
+    String? currency,
+  }) {
+    logPurchase(
+      transactionId: transactionId ?? 'none',
+      itemId: planIdOf(productId),
+      value: value ?? 0,
+      currency: currency ?? 'USD',
+    );
+    logSubscriptionEvent(
+      subStatus: 'trial_started',
+      planId: planIdOf(productId),
+      offerType: 'standard_price',
+    );
   }
 
   static void restored({String? productId}) {
-    log(purchaseRestored, <String, Object>{
-      if (productId != null && productId.isNotEmpty) 'product_id': productId,
-    });
+    logSubscriptionEvent(
+      subStatus: 'restored',
+      planId: planIdOf(productId ?? ''),
+    );
+  }
+
+  static void entitlementLost({String? productId}) {
+    logSubscriptionEvent(
+      subStatus: 'expired',
+      planId: planIdOf(productId ?? ''),
+    );
+  }
+
+  static void setEntitlement({required bool isPro, String? productId}) {
+    final String tier;
+    if (!isPro) {
+      tier = 'free';
+    } else if (productId == AppConfig.premiumMonthlyId) {
+      tier = 'pro_monthly';
+    } else if (productId == AppConfig.premiumYearlyId) {
+      tier = 'pro_yearly';
+    } else if (productId == AppConfig.premiumLifetimeId) {
+      tier = 'pro_yearly';
+    } else {
+      tier = 'trial_active';
+    }
+    setSubscriptionUserProperties(tier: tier, paying: isPro);
   }
 
   static void adShownEvent({
@@ -649,17 +737,11 @@ class AppAnalytics {
     required String placement,
     String? adUnitId,
   }) {
-    log(adShown, <String, Object>{
-      'ad_format': format,
-      'placement': placement,
-      if (adUnitId != null && adUnitId.isNotEmpty) 'ad_unit': adUnitId,
-    });
-    adLevelNumber++;
-    logCustomAdEvent(
-      format: format,
-      status: 'shown',
-      placement: placement,
-      levelNumber: adLevelNumber,
+    logXz(
+      placement: xzPlacement(placement),
+      adStatus: 'shown',
+      adFormat: xzFormat(format),
+      errorCode: 'none',
     );
   }
 
@@ -668,16 +750,11 @@ class AppAnalytics {
     String? code,
     String? message,
   }) {
-    log(adLoadFailed, <String, Object>{
-      'ad_format': format,
-      if (code != null && code.isNotEmpty) 'error_code': _clip(code),
-      if (message != null && message.isNotEmpty) 'reason': _clip(message),
-    });
-    logCustomAdEvent(
-      format: format,
-      status: 'failed',
-      errorCode: code,
-      message: message,
+    logXz(
+      placement: 'back_to_home',
+      adStatus: 'not_ready',
+      adFormat: xzFormat(format),
+      errorCode: xzError(code, message),
     );
   }
 
@@ -686,128 +763,28 @@ class AppAnalytics {
     String? code,
     String? message,
   }) {
-    log(adShowFailed, <String, Object>{
-      'ad_format': format,
-      if (code != null && code.isNotEmpty) 'error_code': _clip(code),
-      if (message != null && message.isNotEmpty) 'reason': _clip(message),
-    });
-    logCustomAdEvent(
-      format: format,
-      status: 'failed',
-      errorCode: code,
-      message: message,
+    logXz(
+      placement: 'back_to_home',
+      adStatus: 'not_ready',
+      adFormat: xzFormat(format),
+      errorCode: xzError(code, message),
     );
   }
 
-  static void adRequested({required String format, String? placement}) {
-    logCustomAdEvent(
-      format: format,
-      status: 'requested',
-      placement: placement,
-    );
-  }
+  static void adRequested({required String format, String? placement}) {}
 
   static void adNotReady({required String format, String? placement}) {
-    logCustomAdEvent(
-      format: format,
-      status: 'not_ready',
-      placement: placement,
-      errorCode: '0',
+    logXz(
+      placement: xzPlacement(placement),
+      adStatus: 'not_ready',
+      adFormat: xzFormat(format),
+      errorCode: 'no_fill',
     );
   }
 
-  static void adClicked({required String format, String? placement}) {
-    logCustomAdEvent(
-      format: format,
-      status: 'clicked',
-      placement: placement,
-    );
-  }
+  static void adClicked({required String format, String? placement}) {}
 
-  static void adClosed({required String format, String? placement}) {
-    logCustomAdEvent(
-      format: format,
-      status: 'closed',
-      placement: placement,
-    );
-  }
-
-  /// Fires both `d_impression` and `custom_ad_event` with the mediation
-  /// parameters. `error_code` is `none` when the ad is shown / clicked /
-  /// closed / requested.
-  static void logCustomAdEvent({
-    required String format,
-    required String status,
-    String? placement,
-    String? errorCode,
-    String? message,
-    int? levelNumber,
-  }) {
-    final String fmt = _customAdFormat(format);
-    final Map<String, Object> params = <String, Object>{
-      'ad_format': fmt,
-      'placement': placement == null || placement.isEmpty
-          ? adPlacementHomeScreenButton
-          : (placement == 'bottom' ||
-                  placement == 'navigation' ||
-                  placement == 'app_open' ||
-                  placement == 'hide_ads' ||
-                  placement == 'openMainScreen'
-              ? adPlacementHomeScreenButton
-              : placement),
-      'screen_name': currentScreen,
-      'ad_status': status,
-      'level_number': levelNumber ?? adLevelNumber,
-      'ad_network': adNetworkAdmob,
-      'error_code': _customAdErrorCode(
-        status: status,
-        code: errorCode,
-        message: message,
-      ),
-    };
-    log(dImpression, params);
-    log(customAdEvent, Map<String, Object>.from(params));
-  }
-
-  static String _customAdFormat(String format) {
-    switch (format) {
-      case 'rewarded_interstitial':
-        return 'rewarded';
-      case 'native':
-        return 'banner';
-      default:
-        return format;
-    }
-  }
-
-  static String _customAdErrorCode({
-    required String status,
-    String? code,
-    String? message,
-  }) {
-    if (status == 'shown' ||
-        status == 'clicked' ||
-        status == 'closed' ||
-        status == 'requested') {
-      return 'none';
-    }
-    final String raw = (code ?? '').trim().toLowerCase();
-    final String reason = (message ?? '').toLowerCase();
-    if (raw == '3' || reason.contains('no fill') || reason.contains('no_fill')) {
-      return raw == '3' ? '3' : 'no_fill';
-    }
-    if (raw == 'no_fill' || raw == 'nofill') return 'no_fill';
-    return '0';
-  }
-
-  static void rewardedCompleted({required String placement}) {
-    log(rewardedAdCompleted, <String, Object>{'placement': placement});
-  }
-
-  static void consentRejected() {
-    log(consentDenied);
-    setAdConsent('denied');
-  }
+  static void adClosed({required String format, String? placement}) {}
 
   static void adImpression({
     required String format,
@@ -815,85 +792,181 @@ class AppAnalytics {
     num? valueMicros,
     String? currency,
     String? placement,
+  }) {}
+
+  static void rewardedCompleted({required String placement}) {
+    logFeatureComplete(
+      featureCategory: 'general_navigation',
+      status: 'success',
+      outputAction: 'none',
+    );
+  }
+
+  static void consentRejected() {}
+
+  static void setAdConsent(String status) {}
+
+  static void notificationPromptShown({required String source}) {
+    logPermissionEvent(
+      permissionType: 'notifications',
+      permissionStatus: 'prompt_shown',
+      triggerSource: source == 'onboarding' ? 'auto_on_launch' : 'feature_click',
+      requestAttempt: AnalyticsBreadcrumbTracker.notificationRequestAttempt,
+      popupType: 'system_dialog',
+      featureCategory: 'general_navigation',
+      screenName: source == 'onboarding' ? 'onboarding_screen' : sheetScreenName(currentScreen),
+    );
+  }
+
+  static void notificationResult({
+    required String status,
+    required String source,
   }) {
-    if (valueMicros == null) {
-      adShownEvent(
-        format: format,
-        placement: placement ?? 'unknown',
-        adUnitId: adUnitId,
-      );
-      return;
+    final String mapped = switch (status) {
+      'granted' => 'granted',
+      'permanently_denied' => 'permanently_denied',
+      'not_now' => 'denied',
+      'error' => 'denied',
+      _ => 'denied',
+    };
+    if (mapped == 'denied' || mapped == 'permanently_denied') {
+      AnalyticsBreadcrumbTracker.notificationRequestAttempt = 2;
     }
-    final double value = valueMicros.toDouble() / 1000000.0;
-    log(adPaid, <String, Object>{
-      'ad_format': format,
-      'value': value,
-      if (currency != null && currency.isNotEmpty) 'currency': currency,
-      if (adUnitId != null && adUnitId.isNotEmpty) 'ad_unit': adUnitId,
-    });
-    final FirebaseAnalytics? analytics = _analytics;
-    if (analytics == null) return;
-    try {
-      analytics.logAdImpression(
-        adPlatform: 'AdMob',
-        adFormat: format,
-        adUnitName: adUnitId,
-        value: value,
-        currency: currency,
-      );
-    } catch (e) {
-      debugPrint('Analytics ad_impression failed: $e');
-    }
+    logPermissionEvent(
+      permissionType: 'notifications',
+      permissionStatus: mapped,
+      triggerSource: source == 'onboarding' ? 'auto_on_launch' : 'feature_click',
+      requestAttempt: AnalyticsBreadcrumbTracker.notificationRequestAttempt,
+      popupType: mapped == 'permanently_denied'
+          ? 'settings_redirect_popup'
+          : 'system_dialog',
+      featureCategory: 'general_navigation',
+      screenName: source == 'onboarding' ? 'onboarding_screen' : sheetScreenName(currentScreen),
+    );
+  }
+
+  static void notificationEvent(
+    String name, {
+    required String id,
+    required String type,
+    required String category,
+    String? title,
+    String? campaign,
+    String? deliveryStatus,
+    String? userAction,
+    String? targetScreen,
+    Map<String, Object>? extra,
+    Duration onceWithin = const Duration(seconds: 2),
+  }) {}
+
+  static Map<String, Object> notifParams({
+    required String id,
+    required String type,
+    required String category,
+    String? title,
+    String? campaign,
+    String? deliveryStatus,
+    String? userAction,
+    String? targetScreen,
+    Map<String, Object>? extra,
+  }) {
+    return const <String, Object>{};
+  }
+
+  static void push(String event, Map<String, Object> params) {}
+
+  static void markOpenedFromNotification() {}
+
+  static void setNotificationPermission(bool granted) {}
+
+  static void setProfile({String? theme, String? language}) {}
+
+  static void feature(
+    String feature, {
+    required String action,
+    Map<String, Object>? extra,
+  }) {
+    logSelectContent(
+      contentType: 'button',
+      itemId: _itemIdFor(feature),
+      selectionValue: action,
+    );
   }
 
   static void theme(String id, {String? name}) {
-    log(themeChanged, <String, Object>{
-      'theme': id,
-      if (name != null && name.isNotEmpty) 'theme_name': name,
-    });
-    _userProperty('selected_theme', name ?? id);
+    logSelectContent(
+      contentType: 'card',
+      itemId: 'btn_theme',
+      screenName: 'settings_screen',
+      featureCategory: 'general_navigation',
+      selectionValue: id,
+    );
   }
 
   static void language(String code, {String? name, String? englishName}) {
-    log(languageChanged, <String, Object>{
-      'language': code,
-      if (name != null && name.isNotEmpty) 'language_name': name,
-      if (englishName != null && englishName.isNotEmpty)
-        'language_english': englishName,
-    });
-    _userProperty('selected_language', name ?? code);
+    logSelectContent(
+      contentType: 'chip',
+      itemId: 'btn_language',
+      screenName: 'settings_screen',
+      featureCategory: 'general_navigation',
+      selectionValue: code,
+    );
   }
 
   static void setting(String key, String value) {
-    log(settingsChanged, <String, Object>{
-      'setting': key,
-      'value': value,
-    });
+    logSelectContent(
+      contentType: 'toggle',
+      itemId: 'toggle_$key',
+      featureCategory: 'general_navigation',
+      selectionValue: value,
+    );
   }
 
   static void trip({required String home, required String local}) {
-    log(tripCreated, <String, Object>{
-      'home_currency': home,
-      'local_currency': local,
-    });
-    featureCompleted(feature: 'travel_budget', result: 'success');
+    logFeatureComplete(
+      featureCategory: 'travel_budget',
+      status: 'success',
+      outputAction: 'saved_to_device',
+      dataTypes: 'documents',
+      itemCount: 1,
+    );
   }
 
   static void expense({required String category}) {
-    log(expenseAdded, <String, Object>{'category': category});
+    logFeatureStepProgress(
+      featureCategory: 'travel_budget',
+      stepNumber: 2,
+      stepName: 'processing_started',
+    );
   }
 
   static void clock({required String city}) {
-    log(clockAdded, <String, Object>{'city': city});
+    logSelectContent(
+      contentType: 'button',
+      itemId: 'btn_add_clock',
+      featureCategory: 'world_clock',
+      selectionValue: city,
+    );
   }
 
   static void unit({required String category}) {
-    log(unitConverted, <String, Object>{'category': category});
+    logFeatureComplete(
+      featureCategory: 'unit_converter',
+      status: 'success',
+      outputAction: 'none',
+      dataTypes: 'documents',
+      itemCount: 1,
+    );
   }
 
   static void calculator(String name) {
-    log(calculatorUsed, <String, Object>{'calculator': name});
-    featureCompleted(feature: name, result: 'success');
+    logFeatureComplete(
+      featureCategory: 'calculator',
+      status: 'success',
+      outputAction: 'none',
+      dataTypes: 'documents',
+      itemCount: 1,
+    );
   }
 
   static void simulation({
@@ -902,41 +975,59 @@ class AppAnalytics {
     int? rangeDays,
     bool? success,
   }) {
-    log(simulationRun, <String, Object>{
-      'from_currency': from,
-      'to_currency': to,
-      if (rangeDays != null) 'range_days': rangeDays,
-      if (success != null) 'success': success ? 'yes' : 'no',
-    });
-    featureCompleted(
-      feature: 'simulation',
-      result: success == false ? 'failed' : 'success',
+    logFeatureStepProgress(
+      featureCategory: 'currency_converter',
+      stepNumber: 3,
+      stepName: 'processing_started',
+    );
+    logFeatureComplete(
+      featureCategory: 'currency_converter',
+      status: success == false ? 'failed' : 'success',
+      errorReason: success == false ? 'invalid_url' : 'none',
+      outputAction: success == false ? 'none' : 'none',
+      dataTypes: 'documents',
+      itemCount: 1,
     );
   }
 
   static void rateList({required String base}) {
-    log(rateListApplied, <String, Object>{'base_currency': base});
+    logSelectContent(
+      contentType: 'chip',
+      itemId: 'btn_rate_list_base',
+      featureCategory: 'currency_converter',
+      selectionValue: base,
+    );
   }
 
   static void favorite({required String code, required bool added}) {
-    log(favoriteToggled, <String, Object>{
-      'currency': code,
-      'added': added ? 'true' : 'false',
-    });
+    logSelectContent(
+      contentType: 'toggle',
+      itemId: 'toggle_favorite',
+      featureCategory: 'currency_converter',
+      selectionValue: added ? 'on' : 'off',
+    );
   }
 
-  static void remoteConfig({required bool maintenance, required int forceUpdate}) {
-    log(remoteConfigLoaded, <String, Object>{
-      'maintenance': maintenance ? 'true' : 'false',
-      'force_update': forceUpdate,
-    });
+  static void remoteConfig({required bool maintenance, required int forceUpdate}) {}
+
+  static void rateChartClicked({required String from, required String to}) {
+    logSelectContent(
+      contentType: 'button',
+      itemId: 'btn_rate_chart',
+      featureCategory: 'currency_converter',
+      selectionValue: '$from-$to',
+    );
   }
 
   static void error(Object error, {String? source, StackTrace? stack}) {
-    log(appError, <String, Object>{
-      'message': _clip(error.toString()),
-      if (source != null) 'source': source,
-    });
+    logAppError(
+      errorCategory: source == 'flutter' || source == 'platform'
+          ? 'file_transfer_error'
+          : 'network_error',
+      errorCode: 'ERR_TIMEOUT',
+      errorMessage: error.toString(),
+      isFatal: source == 'platform',
+    );
   }
 
   static void recordFlutterFatal(FlutterErrorDetails details) {
@@ -959,27 +1050,16 @@ class AppAnalytics {
     final FirebaseCrashlytics? crashlytics = _crashlytics;
     if (crashlytics == null) return;
     try {
-      crashlytics.recordError(
-        error,
-        stack,
-        fatal: fatal,
-        reason: reason,
-      );
+      crashlytics.recordError(error, stack, fatal: fatal, reason: reason);
     } catch (e) {
       debugPrint('Crashlytics record failed: $e');
     }
   }
 
-  /// Official Crashlytics test crash. iOS uses native `fatalError` so the
-  /// dSYM upload script can symbolicate. Android uses the Flutter plugin.
-  /// Disconnect the debugger, tap Crash, then relaunch to send the report.
   static Future<String?> installationId() async {
     try {
       final String fid = await FirebaseInstallations.instance.getId();
       lastInstallationId = fid;
-      debugPrint(
-        '[Firebase/InAppMessaging] Installation ID $fid',
-      );
       return fid;
     } catch (e) {
       debugPrint('Installation ID failed: $e');
@@ -987,21 +1067,13 @@ class AppAnalytics {
     }
   }
 
-  static Future<void> pingDebugView() async {
-    debugPrint('[Analytics] debugview_ping');
-    log('debugview_ping', <String, Object>{
-      'platform': defaultTargetPlatform.name,
-      'build': AppConfig.buildNumber,
-    });
-  }
+  static Future<void> pingDebugView() async {}
 
   static Future<void> triggerTestInAppMessage() async {
-    debugPrint('[IAM] triggerEvent test_iam');
     try {
       await FirebaseInAppMessaging.instance
           .setAutomaticDataCollectionEnabled(true);
       await FirebaseInAppMessaging.instance.setMessagesSuppressed(false);
-      log('test_iam');
       await FirebaseInAppMessaging.instance.triggerEvent('test_iam');
       if (defaultTargetPlatform == TargetPlatform.iOS) {
         const MethodChannel channel =
@@ -1018,14 +1090,9 @@ class AppAnalytics {
     const MethodChannel channel =
         MethodChannel('com.theoccess.currencypro/ads');
     await channel.invokeMethod<void>('enableDebugView');
-    debugPrint(
-      '[Analytics] iOS DebugView flags set. Relaunch once if events '
-      'do not appear in Firebase DebugView.',
-    );
   }
 
   static Future<void> forceTestCrash() async {
-    debugPrint('[Crashlytics] forcing test crash');
     if (defaultTargetPlatform == TargetPlatform.iOS) {
       const MethodChannel channel =
           MethodChannel('com.theoccess.currencypro/crashlytics');
@@ -1035,12 +1102,22 @@ class AppAnalytics {
     FirebaseCrashlytics.instance.crash();
   }
 
-  /// Tests listen here to check which events fire (Firebase is not
-  /// available in `flutter test`).
   @visibleForTesting
   static void Function(String name, Map<String, Object>? parameters)? onLog;
 
+  @visibleForTesting
+  static void resetForTest() {
+    AnalyticsBreadcrumbTracker.reset();
+    currentScreen = 'splash';
+    _tutorialStarted = false;
+    _tutorialCompleted = false;
+  }
+
   static void log(String name, [Map<String, Object>? parameters]) {
+    if (!sheetEventNames.contains(name)) {
+      debugPrint('[Analytics] dropped non-sheet event "$name"');
+      return;
+    }
     onLog?.call(name, parameters);
     if (!_supported) return;
     final FirebaseAnalytics? analytics = _analytics;
@@ -1060,6 +1137,234 @@ class AppAnalytics {
     } catch (e) {
       debugPrint('Analytics user property $name failed: $e');
     }
+  }
+
+  static void minimizeApp() {
+    if (AnalyticsBreadcrumbTracker.lastScreen == 'none') return;
+    logScreenExit(
+      screenName: AnalyticsBreadcrumbTracker.lastScreen,
+      exitType: 'app_minimized',
+      timeSpentSec: _secondsSince(AnalyticsBreadcrumbTracker.screenEnteredAt),
+      lastAction: AnalyticsBreadcrumbTracker.lastButtonClicked,
+    );
+  }
+
+  // -- Mapping --------------------------------------------------------------
+
+  static String sheetScreenName(String internal) {
+    switch (internal) {
+      case 'splash':
+      case 'splash_screen':
+        return 'splash_screen';
+      case 'converter':
+      case 'home_dashboard':
+      case 'drawer':
+        return 'home_dashboard';
+      case 'premium':
+      case 'paywall_screen':
+        return 'paywall_screen';
+      case 'settings':
+      case 'settings_screen':
+        return 'settings_screen';
+      case 'onboarding_1':
+      case 'onboarding_2':
+      case 'onboarding_3':
+      case 'onboarding_4':
+      case 'onboarding_screen':
+        return 'onboarding_screen';
+      default:
+        if (internal.endsWith('_screen')) return internal;
+        if (internal == 'none' || internal == 'unknown' || internal == 'popup') {
+          return internal;
+        }
+        return '${internal}_screen';
+    }
+  }
+
+  static String classForScreen(String internal) {
+    switch (internal) {
+      case 'splash':
+        return 'SplashPage';
+      case 'converter':
+      case 'home_dashboard':
+        return 'ConverterPage';
+      case 'premium':
+      case 'paywall_screen':
+        return 'PaywallPage';
+      case 'settings':
+      case 'settings_screen':
+        return 'SettingsPage';
+      case 'onboarding_screen':
+      case 'onboarding_1':
+        return 'OnboardingPage';
+      default:
+        return 'MainActivity';
+    }
+  }
+
+  static String categoryForScreen(String screen) {
+    const Set<String> currency = <String>{
+      'converter',
+      'home_dashboard',
+      'multi_currency',
+      'trend_chart',
+      'metals',
+      'rate_list',
+      'simulation',
+      'rate_adjustment',
+      'currency_profile',
+      'rate_alerts',
+      'currency_converter',
+    };
+    const Set<String> travel = <String>{
+      'travel_budget',
+      'trip_detail',
+    };
+    const Set<String> calc = <String>{
+      'calculators',
+      'scientific',
+      'age',
+      'date_diff',
+      'discount',
+      'bmi',
+      'loan',
+      'percentage',
+      'tip_calculator',
+      'calculator',
+    };
+    const Set<String> units = <String>{
+      'converters',
+      'height',
+      'number_base',
+      'unit_converter',
+    };
+    final String key = screen.endsWith('_screen')
+        ? screen.substring(0, screen.length - 7)
+        : screen;
+    if (key.startsWith('unit_')) return 'unit_converter';
+    if (currency.contains(key)) return 'currency_converter';
+    if (travel.contains(key)) return 'travel_budget';
+    if (calc.contains(key)) return 'calculator';
+    if (units.contains(key)) return 'unit_converter';
+    if (key == 'world_clock') return 'world_clock';
+    return 'general_navigation';
+  }
+
+  static bool isCoreTool(String screen) =>
+      categoryForScreen(screen) != 'general_navigation';
+
+  static String xzPlacement(String? placement) {
+    switch (placement) {
+      case 'hide_ads':
+        return 'file_save_or_export';
+      case 'app_open':
+        return 'back_to_home';
+      default:
+        return 'back_to_home';
+    }
+  }
+
+  static String xzFormat(String format) {
+    final String lower = format.toLowerCase();
+    if (lower.contains('rewarded')) return 'rewarded';
+    return 'interstitial';
+  }
+
+  static String xzError(String? code, String? message) {
+    final String raw = (code ?? '').toLowerCase();
+    final String reason = (message ?? '').toLowerCase();
+    if (raw == '3' ||
+        raw == 'no_fill' ||
+        reason.contains('no fill') ||
+        reason.contains('no_fill')) {
+      return 'no_fill';
+    }
+    if (raw.isEmpty) return 'no_fill';
+    return 'no_fill';
+  }
+
+  static String planIdOf(String productId) {
+    if (productId == AppConfig.premiumMonthlyId) return 'pro_monthly';
+    if (productId == AppConfig.premiumYearlyId) return 'pro_yearly';
+    if (productId.contains('week')) return 'pro_weekly';
+    if (productId.contains('month')) return 'pro_monthly';
+    if (productId.contains('year')) return 'pro_yearly';
+    return 'pro_yearly';
+  }
+
+  static String _billingError(String reason) {
+    switch (reason) {
+      case 'user_canceled':
+      case 'cancelled':
+        return 'user_canceled';
+      case 'billing_unavailable':
+      case 'store_unavailable':
+        return 'billing_unavailable';
+      case 'item_already_owned':
+        return 'item_already_owned';
+      default:
+        return 'billing_unavailable';
+    }
+  }
+
+  static String _onboardingStepName(int step) {
+    switch (step) {
+      case 1:
+        return 'feature_intro_1';
+      case 2:
+        return 'feature_intro_2';
+      case 3:
+        return 'feature_intro_2';
+      case 4:
+        return 'permission_intro';
+      default:
+        return 'feature_intro_1';
+    }
+  }
+
+  static String _contentTypeFor(String button) {
+    if (button.contains('tab')) return 'bottom_tab';
+    if (button.contains('toggle') || button.contains('switch')) return 'toggle';
+    if (button.contains('chip')) return 'chip';
+    if (button.contains('card') || button.contains('plan')) return 'card';
+    return 'button';
+  }
+
+  static String _itemIdFor(String button) {
+    if (button.startsWith('btn_') ||
+        button.startsWith('tab_') ||
+        button.startsWith('toggle_')) {
+      return button;
+    }
+    return 'btn_$button';
+  }
+
+  static String _valueText(Object? value) {
+    if (value == null) return 'none';
+    if (value is bool) return value ? 'on' : 'off';
+    if (value is double) {
+      return value == value.roundToDouble()
+          ? value.toStringAsFixed(0)
+          : value.toStringAsFixed(2);
+    }
+    if (value is Enum) return value.name;
+    return _clip(value.toString());
+  }
+
+  static int _secondsSince(DateTime? from) {
+    if (from == null) return 0;
+    final int sec = DateTime.now().difference(from).inSeconds;
+    return sec < 0 ? 0 : sec;
+  }
+
+  @visibleForTesting
+  static String sanitizeErrorMessage(String value) {
+    String cleaned = value
+        .replaceAll(RegExp(r'[A-Za-z]:\\[^\s]+'), '[path]')
+        .replaceAll(RegExp(r'/Users/[^\s]+'), '[path]')
+        .replaceAll(RegExp(r'/data/[^\s]+'), '[path]')
+        .replaceAll(RegExp(r'/home/[^\s]+'), '[path]');
+    return _clip(cleaned);
   }
 
   static String _clip(String value) {

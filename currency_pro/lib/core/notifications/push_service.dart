@@ -1,14 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
-import '../analytics/app_analytics.dart';
 import 'alert_notifications.dart';
 
 /// Background / terminated-state handler. Must be a top-level function.
@@ -18,16 +16,6 @@ import 'alert_notifications.dart';
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   try {
     if (Firebase.apps.isEmpty) await Firebase.initializeApp();
-    final String id = message.messageId ?? 'none';
-    await FirebaseAnalytics.instance.logEvent(
-      name: AppAnalytics.notificationReceived,
-      parameters: AppAnalytics.notifParams(
-        id: id,
-        type: 'firebase',
-        category: 'push',
-        deliveryStatus: 'background',
-      ),
-    );
   } catch (_) {}
   debugPrint('[Push] background message ${message.messageId}');
 }
@@ -93,10 +81,6 @@ class PushService {
       _subs.add(FirebaseMessaging.onMessageOpenedApp.listen(_onOpened));
       _subs.add(fm.onTokenRefresh.listen((String token) {
         debugPrint('[Push] token refreshed');
-        AppAnalytics.push(AppAnalytics.pushTokenRegistered, <String, Object>{
-          'refresh': 'yes',
-          'platform': _platformTopic,
-        });
         if (!_registered) {
           unawaited(_register());
         }
@@ -144,13 +128,6 @@ class PushService {
       await _register();
     } catch (e) {
       debugPrint('[Push] register after permission failed: $e');
-      AppAnalytics.notificationEvent(
-        AppAnalytics.notificationDeliveryFailed,
-        id: 'fcm_register',
-        type: 'firebase',
-        category: 'push',
-        deliveryStatus: 'error',
-      );
     }
   }
 
@@ -229,13 +206,6 @@ class PushService {
     final String? token = await fm.getToken();
     if (token == null) {
       debugPrint('[Push] no FCM token');
-      AppAnalytics.notificationEvent(
-        AppAnalytics.notificationDeliveryFailed,
-        id: 'fcm_token',
-        type: 'firebase',
-        category: 'push',
-        deliveryStatus: 'no_token',
-      );
       _scheduleRetry();
       return;
     }
@@ -257,40 +227,14 @@ class PushService {
     } catch (e) {
       debugPrint('[Push] topic subscribe failed: $e');
     }
-    AppAnalytics.push(AppAnalytics.pushTokenRegistered, <String, Object>{
-      'refresh': 'no',
-      'platform': _platformTopic,
-    });
   }
 
   void _onForegroundMessage(RemoteMessage message) {
     debugPrint('[Push] foreground message ${message.messageId}');
-    final String id = message.messageId ?? 'none';
     final String? title = message.notification?.title ??
         message.data['title'] as String?;
     final String? route = message.data['route'] as String?;
-    AppAnalytics.push(AppAnalytics.pushReceived, _params(message, 'foreground'));
-    AppAnalytics.notificationEvent(
-      AppAnalytics.notificationReceived,
-      id: id,
-      type: 'firebase',
-      category: 'push',
-      title: title,
-      campaign: message.data['campaign'] as String? ??
-          message.data['campaign_id'] as String?,
-      targetScreen: route,
-      deliveryStatus: 'foreground',
-    );
     if (defaultTargetPlatform == TargetPlatform.iOS) {
-      AppAnalytics.notificationEvent(
-        AppAnalytics.notificationDisplayed,
-        id: id,
-        type: 'firebase',
-        category: 'push',
-        title: title,
-        targetScreen: route,
-        deliveryStatus: 'foreground',
-      );
       return;
     }
     final String? body = message.notification?.body ??
@@ -306,21 +250,7 @@ class PushService {
 
   void _onOpened(RemoteMessage message) {
     debugPrint('[Push] opened ${message.messageId}');
-    final String id = message.messageId ?? 'none';
     final String? route = message.data['route'] as String?;
-    AppAnalytics.push(AppAnalytics.pushOpened, _params(message, 'tap'));
-    AppAnalytics.notificationEvent(
-      AppAnalytics.notificationOpened,
-      id: id,
-      type: 'firebase',
-      category: 'push',
-      title: message.notification?.title,
-      campaign: message.data['campaign'] as String? ??
-          message.data['campaign_id'] as String?,
-      targetScreen: route,
-      userAction: 'tap',
-    );
-    AppAnalytics.markOpenedFromNotification();
     openRoute(route);
   }
 
@@ -346,20 +276,6 @@ class PushService {
     final String? route = _pendingRoute;
     _pendingRoute = null;
     if (route != null) openRoute(route);
-  }
-
-  Map<String, Object> _params(RemoteMessage message, String how) {
-    final String campaign = (message.data['campaign'] as String?) ??
-        (message.data['campaign_id'] as String?) ??
-        'none';
-    return <String, Object>{
-      'how': how,
-      'campaign': campaign.length > 100 ? campaign.substring(0, 100) : campaign,
-      'has_route': message.data['route'] == null ? 'no' : 'yes',
-      'message_id': (message.messageId ?? 'none').length > 100
-          ? message.messageId!.substring(0, 100)
-          : (message.messageId ?? 'none'),
-    };
   }
 
   static String? _routeFromPayload(String? payload) {

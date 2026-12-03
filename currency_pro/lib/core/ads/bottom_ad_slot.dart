@@ -49,8 +49,10 @@ class _BottomAdSlotState extends State<BottomAdSlot>
   bool _loading = false;
   bool _wasObscured = false;
 
-  /// Live-unit retries after a no-fill. Never a demo-unit swap.
+  /// Transient-error retries. No-fill (code 3) does not retry.
   int _retries = 0;
+  int _sizeRetries = 0;
+  DateTime? _noFillUntil;
   Timer? _retryTimer;
 
   /// Width of the last layout, so a resume can re-ask without one.
@@ -70,6 +72,10 @@ class _BottomAdSlotState extends State<BottomAdSlot>
       return;
     }
     if (!ads.sdkReady) return;
+    if (_noFillUntil != null && DateTime.now().isBefore(_noFillUntil!)) {
+      debugPrint('[Banner] skip load: no-fill cooldown');
+      return;
+    }
 
     // Set only once every precondition has passed, so a build that happened
     // before the SDK was ready still retries later.
@@ -90,9 +96,12 @@ class _BottomAdSlotState extends State<BottomAdSlot>
     if (size == null || !mounted) {
       _loading = false;
       if (mounted) {
-        // Letting this fall through left _requestedWidth set, so the build
-        // method never asked again and the slot stayed empty for good.
         _requestedWidth = 0;
+        _sizeRetries++;
+        if (_sizeRetries > AdsService.maxInlineLoadAttempts) {
+          debugPrint('[Banner] adaptive size failed; not retrying');
+          return;
+        }
         _retryTimer?.cancel();
         _retryTimer = Timer(const Duration(seconds: 5), () {
           if (mounted) _load(width);
@@ -140,6 +149,8 @@ class _BottomAdSlotState extends State<BottomAdSlot>
             return;
           }
           _retries = 0;
+          _sizeRetries = 0;
+          _noFillUntil = null;
           _lastWhy = null;
           setState(() => _ad = ad as BannerAd);
         },
@@ -154,19 +165,27 @@ class _BottomAdSlotState extends State<BottomAdSlot>
           ad.dispose();
           _loading = false;
           if (!mounted) return;
-          // No demo-unit swap. A no-fill is ordinary for a young ad unit;
-          // try the other iOS banner unit, then retry the live pair.
-          AdsService.rotateIosBannerUnit();
           _retries++;
-          // Fast while it might be a hiccup, then a slow steady cadence.
-          // It never stops for good: a no-fill now is not a no-fill in two
-          // minutes, and stopping for the session is why the banner was
-          // sometimes simply absent.
-          final Duration wait = _retries <= 3
-              ? Duration(seconds: 4 * _retries)
-              : const Duration(seconds: 60);
-          debugPrint('[Banner] retry #$_retries on the live unit '
-              'in ${wait.inSeconds}s');
+          if (!AdsService.shouldRetryInlineLoad(
+            code: error.code,
+            message: error.message,
+            failedAttempts: _retries,
+          )) {
+            if (AdsService.isNoFill(
+              code: error.code,
+              message: error.message,
+            )) {
+              _noFillUntil = DateTime.now().add(AdsService.noFillCooldown);
+            }
+            debugPrint(
+              '[Banner] not retrying code=${error.code} retries=$_retries',
+            );
+            setState(() {});
+            return;
+          }
+          AdsService.rotateIosBannerUnit();
+          final Duration wait = Duration(seconds: 4 * _retries);
+          debugPrint('[Banner] retry #$_retries in ${wait.inSeconds}s');
           _retryTimer?.cancel();
           _retryTimer = Timer(wait, () {
             if (mounted) _load(width);
@@ -225,9 +244,11 @@ class _BottomAdSlotState extends State<BottomAdSlot>
     // is sitting empty after a run of no-fills.
     if (state != AppLifecycleState.resumed) return;
     if (_ad != null || _loading || _lastWidth < 32) return;
+    if (_noFillUntil != null && DateTime.now().isBefore(_noFillUntil!)) return;
     final AdsService ads = context.read<AdsService>();
     if (ads.adsMuted || !ads.bannerAdsEnabled) return;
     _retries = 0;
+    _sizeRetries = 0;
     _requestedWidth = 0;
     _retryTimer?.cancel();
     _retryTimer = Timer(const Duration(milliseconds: 600), () {
