@@ -814,7 +814,8 @@ class AdsService extends ChangeNotifier {
   }
 
   static void rotateIosBannerUnit() {
-    if (!_android) _iosBannerSlot++;
+    if (_android || useTestUnits) return;
+    _iosBannerSlot++;
   }
 
   static String get nativeAdUnitId => useTestUnits
@@ -1059,13 +1060,17 @@ class AdsService extends ChangeNotifier {
   }
 
   void _armColdStartAppOpenRetries() {
-    for (final int sec in <int>[2, 6, 12, 24, 40]) {
+    // Preload API already started once. Extra loadAppOpen() + five
+    // present attempts at launch stacked on native retries and looked
+    // like ads were "calling again and again". Present twice if the
+    // first fill is a few seconds late; do not restart the preloader.
+    for (final int sec in <int>[2, 8]) {
       Future<void>.delayed(Duration(seconds: sec), () {
         if (!_allowColdStartAppOpen || adsMuted || !appOpenAdsEnabled) return;
         if (_showingFullscreen || _appOpenShowLock) return;
-        debugPrint('[AppOpen] cold-start retry after ${sec}s');
+        if (_coldStartOffered) return;
+        debugPrint('[AppOpen] cold-start present retry after ${sec}s');
         _pendingAppOpenShow = true;
-        unawaited(loadAppOpen());
         unawaited(_tryPresentAppOpen());
       });
     }
@@ -1344,7 +1349,24 @@ class AdsService extends ChangeNotifier {
     debugPrint('[Banner] no-fill; staying on the live unit');
   }
 
+  Future<void>? _syncPreloadersInFlight;
+
   Future<void> _syncPreloaders() async {
+    if (_syncPreloadersInFlight != null) {
+      return _syncPreloadersInFlight;
+    }
+    final Future<void> work = _syncPreloadersBody();
+    _syncPreloadersInFlight = work;
+    try {
+      await work;
+    } finally {
+      if (identical(_syncPreloadersInFlight, work)) {
+        _syncPreloadersInFlight = null;
+      }
+    }
+  }
+
+  Future<void> _syncPreloadersBody() async {
     if (!_sdkReady || adsMuted || !adsMasterEnabled) {
       await _stopFullscreenPreloaders();
       return;
@@ -2485,16 +2507,10 @@ class AdsService extends ChangeNotifier {
     _lastInterstitialAt = at;
     _interstitialPolicy.markShown(at);
     _saveStamp(PrefsService.kLastInterstitialAt, at);
-    if (!_android) {
-      _iosInterstitialSlot++;
-      unawaited(_restartIosInterstitialPreloader());
-    }
+    // Preload API refills the buffer. Destroying and restarting it on
+    // iOS after every show re-requested the same unit and filled the
+    // log with failed loads at launch and after each interstitial.
     notifyListeners();
-  }
-
-  Future<void> _restartIosInterstitialPreloader() async {
-    await _stopInterstitialPreloader();
-    await _ensureInterstitialPreloader();
   }
 
   bool _canShowFullscreen(Duration gap, {DateTime? last}) {

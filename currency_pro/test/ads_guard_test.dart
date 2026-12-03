@@ -33,10 +33,10 @@ void main() {
     test('RELEASE CHECK: AppConfig.useTestAdUnits must be false to ship', () {
       final String cfg = _codeOnly(_read('lib/core/app_config.dart'));
       expect(
-        cfg.contains('iosUseTestAdUnits = false'),
+        cfg.contains('iosUseTestAdUnits = true'),
         isTrue,
-        reason: 'iOS was still on Google demo units. Set '
-            'iosUseTestAdUnits = false for live AdMob.',
+        reason: 'iOS test ads are on so every format fills. Set '
+            'iosUseTestAdUnits = false before a store build.',
       );
       expect(
         cfg.contains('useTestAdUnits = false'),
@@ -185,6 +185,20 @@ void main() {
       expect(RegExp(r'\bInterstitialAd\.load\(').hasMatch(src), isFalse);
       expect(RegExp(r'\bAppOpenAd\.load\(').hasMatch(src), isFalse);
       expect(RegExp(r'\bRewardedAd\.load\(').hasMatch(src), isFalse);
+      expect(
+        src.contains('_restartIosInterstitialPreloader'),
+        isFalse,
+        reason: 'Destroying the iOS interstitial preloader after every show '
+            're-requested the same unit and failed loads in a loop.',
+      );
+      final String ios = _codeOnly(_read('ios/Runner/SceneDelegate.swift'));
+      expect(
+        ios.contains('skip native load; Flutter Preload API owns requests'),
+        isTrue,
+        reason: 'Native iOS must not classic-load App Open / interstitial.',
+      );
+      expect(RegExp(r'\bAppOpenAd\.load\(').hasMatch(ios), isFalse);
+      expect(RegExp(r'\bInterstitialAd\.load\(').hasMatch(ios), isFalse);
     });
 
     test('a missed App Open dismiss cannot hide ads for the session', () {

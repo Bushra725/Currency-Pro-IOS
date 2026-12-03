@@ -143,21 +143,13 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
   /// Dart [AdsService.appOpenAdUnitId] wins so iOS test/live matches Android.
   private var configuredUnitId: String?
 
-  private var isProductionAppStore: Bool {
-    Bundle.main.appStoreReceiptURL?.lastPathComponent == "receipt"
-  }
-
-  /// Dart unit id when configureAppOpen ran; otherwise the same DEBUG /
-  /// TestFlight sample vs App Store live split as before.
+  /// Dart unit id when configureAppOpen ran; otherwise Google's sample
+  /// App Open unit so TestFlight fills while iosUseTestAdUnits is on.
   private var unitId: String {
     if let configuredUnitId, !configuredUnitId.isEmpty {
       return configuredUnitId
     }
-    #if DEBUG
-      return sampleUnitId
-    #else
-      return isProductionAppStore ? liveUnitId : sampleUnitId
-    #endif
+    return sampleUnitId
   }
 
   /// Premium / reward mute applies on every iOS build, matching Android.
@@ -199,7 +191,9 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
       "[AppOpen] config enabled=%d resume=%d cooldown=%.0f minBackground=%.0f gap=%.0f muted=%d unit=%@",
       enabled ? 1 : 0, resumeEnabled ? 1 : 0, cooldown, minBackground,
       gapAfterFullscreen, muted ? 1 : 0, unitId)
-    if enabled && !blocked && ad == nil { load() }
+    // Do not native-load here. Flutter InterstitialAdPreloader /
+    // AppOpenAdPreloader own every request. configure() used to call
+    // load() on every Remote Config sync and doubled iOS traffic.
   }
 
   func setFullscreenBusy(_ busy: Bool) {
@@ -249,70 +243,31 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
     guard !started else { return }
     started = true
     AdsTracking.request { status in
-      NSLog("[AppOpen] ATT status %d, starting SDK", status)
-      self.startSdk()
-      if self.ad == nil { self.load() }
-    }
-    // Never block ads forever if the ATT callback is lost.
-    DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
-      guard let self, !self.sdkStarted else { return }
-      NSLog("[AppOpen] ATT wait timed out, starting SDK")
-      self.startSdk()
+      NSLog("[AppOpen] ATT status %d (Flutter Preload API loads ads)", status)
     }
   }
 
   private func startSdk() {
-    guard !sdkStarted else { return }
     sdkStarted = true
-    MobileAds.shared.start { _ in
-      NSLog("[AppOpen] SDK started")
-      self.load()
-    }
   }
 
+  /// Flutter AppOpenAdPreloader is the only requester. Native load() used
+  /// to race the preloader and retry every failure, which is why iOS
+  /// logged repeated "ads failed to load" at launch.
   func load() {
-    if blocked || loading || ad != nil || !sdkStarted { return }
-    loading = true
-    isReady = false
-    let id = unitId
-    NSLog("[AppOpen] loading %@", id)
-    Task { @MainActor [weak self] in
-      guard let self else { return }
-      do {
-        let loaded = try await AppOpenAd.load(with: id, request: Request())
-        self.loading = false
-        self.retryCount = 0
-        loaded.fullScreenContentDelegate = self
-        self.ad = loaded
-        self.loadTime = Date()
-        self.isReady = true
-        NSLog("[AppOpen] loaded")
-        // Only shows if a launch / resume request is still fresh.
-        self.tryShow()
-      } catch {
-        self.loading = false
-        self.retryCount += 1
-        let delay = min(60.0, Double(self.retryCount) * 8.0)
-        NSLog(
-          "[AppOpen] load failed (%@); retry in %.0fs",
-          error.localizedDescription, delay)
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self.load() }
-      }
-    }
+    NSLog("[AppOpen] skip native load; Flutter Preload API owns requests")
   }
 
   // MARK: - Show
 
   /// Cold start, called from Dart (`showAppOpen`) when splash is gone.
+  /// Native no longer loads or presents — pin the Flutter window so the
+  /// Preload API ad can show().
   func enableAndShow() {
     coldStartDone = true
-    bypassLaunchGaps = true
     startIfNeeded()
-    // Flutter removes the splash overlay on this frame. Presenting now
-    // fails because the Flutter view is still transitioning.
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
-      self?.request(reason: "cold_start", bypassCooldown: true)
-    }
+    AdsHost.pinFlutterWindow()
+    NSLog("[AppOpen] native show is a no-op; Flutter presents the preloaded ad")
   }
 
   private func request(reason: String, bypassCooldown: Bool = false) {
@@ -362,14 +317,13 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
       }
     }
     guard let ad else {
-      load()
+      NSLog("[AppOpen] no native ad; Flutter Preload API will show")
       return
     }
     if let loadTime, Date().timeIntervalSince(loadTime) > 4 * 3600 {
-      NSLog("[AppOpen] cached ad expired, reloading")
+      NSLog("[AppOpen] cached ad expired; Flutter Preload API will refill")
       self.ad = nil
       isReady = false
-      load()
       return
     }
     if let scene {
@@ -397,11 +351,10 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
     // drop requestedUntil, so a reload never showed.
     DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
       guard let self, self.showing, self.ad === ad, !self.didPresent else { return }
-      NSLog("[AppOpen] no present callback after 5s, retrying")
+      NSLog("[AppOpen] no present callback after 5s")
       self.showing = false
       self.ad = nil
       self.isReady = false
-      self.load()
     }
   }
 
@@ -433,7 +386,6 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
     self.ad = nil
     isReady = false
     AdsBridge.send("appOpenDismissed")
-    load()
   }
 
   func ad(
@@ -446,13 +398,6 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
     self.ad = nil
     isReady = false
     AdsBridge.send("appOpenFailed")
-    if let until = requestedUntil, Date() < until {
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-        self?.load()
-      }
-    } else {
-      load()
-    }
   }
 }
 
@@ -464,7 +409,7 @@ final class NativeInterstitialAd: NSObject, FullScreenContentDelegate {
 
   var muted = false
   private var enabled = true
-  private var unitId = "ca-app-pub-9297250663056879/3151067978"
+  private var unitId = "ca-app-pub-3940256099942544/4411468910"
   private var ad: InterstitialAd?
   private var loading = false
   private var showing = false
@@ -479,66 +424,32 @@ final class NativeInterstitialAd: NSObject, FullScreenContentDelegate {
       unitId = id
     }
     NSLog("[Inter] config enabled=%d muted=%d unit=%@", enabled ? 1 : 0, muted ? 1 : 0, unitId)
-    if enabled && !muted && ad == nil { load() }
   }
 
   func startIfNeeded() {
     guard !started else { return }
     started = true
-    AdsTracking.request { _ in
-      self.startSdk()
-      if self.ad == nil { self.load() }
-    }
-    DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
-      guard let self, !self.sdkStarted else { return }
-      self.startSdk()
-    }
+    AdsTracking.request { _ in }
   }
 
   func prepare() {
     startIfNeeded()
-    if ad == nil { load() }
   }
 
   func enableAndShow() {
     startIfNeeded()
-    requestedUntil = Date().addingTimeInterval(60)
-    tryShow()
+    AdsHost.pinFlutterWindow()
+    NSLog("[Inter] native show is a no-op; Flutter presents the preloaded ad")
   }
 
   private var blocked: Bool { muted || !enabled }
 
   private func startSdk() {
-    guard !sdkStarted else { return }
     sdkStarted = true
-    MobileAds.shared.start { _ in
-      NSLog("[Inter] SDK started")
-      self.load()
-    }
   }
 
   func load() {
-    if blocked || loading || ad != nil || !sdkStarted { return }
-    loading = true
-    NSLog("[Inter] loading %@", unitId)
-    Task { @MainActor [weak self] in
-      guard let self else { return }
-      do {
-        let loaded = try await InterstitialAd.load(with: unitId, request: Request())
-        self.loading = false
-        self.retryCount = 0
-        loaded.fullScreenContentDelegate = self
-        self.ad = loaded
-        NSLog("[Inter] loaded")
-        self.tryShow()
-      } catch {
-        self.loading = false
-        self.retryCount += 1
-        let delay = min(60.0, Double(self.retryCount) * 8.0)
-        NSLog("[Inter] load failed (%@); retry in %.0fs", error.localizedDescription, delay)
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self.load() }
-      }
-    }
+    NSLog("[Inter] skip native load; Flutter Preload API owns requests")
   }
 
   private func tryShow() {
@@ -552,7 +463,7 @@ final class NativeInterstitialAd: NSObject, FullScreenContentDelegate {
     if blocked || showing { return }
     AdsHost.pinFlutterWindow()
     guard let ad else {
-      load()
+      NSLog("[Inter] no native ad; Flutter Preload API will show")
       return
     }
     guard let presenter = AdsHost.topViewController(), presenter.view.window != nil else {
@@ -586,7 +497,6 @@ final class NativeInterstitialAd: NSObject, FullScreenContentDelegate {
     requestedUntil = nil
     self.ad = nil
     AdsBridge.send("interstitialDismissed")
-    load()
   }
 
   func ad(
@@ -597,6 +507,5 @@ final class NativeInterstitialAd: NSObject, FullScreenContentDelegate {
     showing = false
     self.ad = nil
     AdsBridge.send("interstitialFailed")
-    load()
   }
 }

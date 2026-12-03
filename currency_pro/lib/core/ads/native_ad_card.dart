@@ -36,6 +36,7 @@ class _NativeAdCardState extends State<NativeAdCard> {
   bool _attachedToWidget = false;
   bool _overlayDropScheduled = false;
   Timer? _retryTimer;
+  int _retries = 0;
 
   static bool get _ios =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
@@ -84,8 +85,15 @@ class _NativeAdCardState extends State<NativeAdCard> {
   }
 
   void _scheduleRetry() {
+    _retries++;
+    // Fast while it might be a hiccup, then a slow cadence. A 4-second
+    // forever loop at launch stacked with Preload + banner retries.
+    final Duration wait = _retries <= 3
+        ? Duration(seconds: 4 * _retries)
+        : const Duration(seconds: 60);
+    debugPrint('[Native] retry #$_retries in ${wait.inSeconds}s');
     _retryTimer?.cancel();
-    _retryTimer = Timer(const Duration(seconds: 4), () {
+    _retryTimer = Timer(wait, () {
       if (!mounted) return;
       _failed = false;
       _loading = false;
@@ -129,6 +137,7 @@ class _NativeAdCardState extends State<NativeAdCard> {
           _loaded = true;
           _loading = false;
           _failed = false;
+          _retries = 0;
         });
       },
       onAdImpression: (Ad ad) {
