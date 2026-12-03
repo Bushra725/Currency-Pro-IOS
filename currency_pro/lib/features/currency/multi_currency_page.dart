@@ -70,14 +70,6 @@ class _MultiCurrencyPageState extends State<MultiCurrencyPage> {
     final double? value = _parser.tryEvaluate(_input);
     if (value != null) {
       setState(() => _input = Fmt.smart(value, maxDecimals: 8, grouping: false));
-      final SettingsProvider settings = context.read<SettingsProvider>();
-      final List<String> codes = settings.activeMultiSet;
-      AppAnalytics.conversion(
-        from: codes[_activeIndex],
-        to: codes.length > 1 ? codes[0] : codes[_activeIndex],
-        amount: value,
-        source: 'multi',
-      );
       LocalNotificationService.instance.recordConversion();
     }
   }

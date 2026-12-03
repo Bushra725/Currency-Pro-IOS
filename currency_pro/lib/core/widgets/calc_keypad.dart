@@ -129,7 +129,10 @@ class CalcKeypad extends StatelessWidget {
           flex: flex,
           color: p.keyFace,
           shadow: shadow,
-          onTap: () => onDigit(value),
+          onTap: () {
+            AppAnalytics.amountEntered();
+            onDigit(value);
+          },
           child: Text(
             value,
             style: digitStyle().copyWith(fontSize: fontSize),
@@ -352,6 +355,7 @@ class CalcKeypad extends StatelessWidget {
                 ],
                 onTap: () {
                   AppAnalytics.tap('keypad_equals');
+                  AppAnalytics.completeCurrentTool();
                   onEquals();
                 },
                 child: const Text(

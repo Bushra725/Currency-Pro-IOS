@@ -23,12 +23,6 @@ class _HeightConverterPageState extends State<HeightConverterPage> {
   bool _updating = false;
 
   @override
-  void initState() {
-    super.initState();
-    AppAnalytics.unit(category: 'height');
-  }
-
-  @override
   void dispose() {
     _feet.dispose();
     _inches.dispose();
@@ -38,6 +32,7 @@ class _HeightConverterPageState extends State<HeightConverterPage> {
 
   void _fromImperial() {
     if (_updating) return;
+    AppAnalytics.amountEntered();
     _updating = true;
     final double feet = Fmt.parse(_feet.text) ?? 0;
     final double inches = Fmt.parse(_inches.text) ?? 0;
@@ -49,6 +44,7 @@ class _HeightConverterPageState extends State<HeightConverterPage> {
 
   void _fromMetric() {
     if (_updating) return;
+    AppAnalytics.amountEntered();
     _updating = true;
     final double cm = Fmt.parse(_cm.text) ?? 0;
     final double totalInches = cm / 2.54;

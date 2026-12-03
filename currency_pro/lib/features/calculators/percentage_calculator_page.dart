@@ -196,7 +196,10 @@ class _PercentageCalculatorPageState extends State<PercentageCalculatorPage> {
     return TextField(
       controller: controller,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      onChanged: (_) => setState(() {}),
+      onChanged: (_) {
+        AppAnalytics.amountEntered();
+        setState(() {});
+      },
       decoration: InputDecoration(labelText: label, suffixText: suffix),
       style: TextStyle(fontWeight: FontWeight.w700, color: p.textPrimary),
     );

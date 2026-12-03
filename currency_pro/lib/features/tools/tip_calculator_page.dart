@@ -85,7 +85,10 @@ class _TipCalculatorPageState extends State<TipCalculatorPage> {
                         keyboardType: const TextInputType.numberWithOptions(
                             decimal: true),
                         textAlign: TextAlign.right,
-                        onChanged: (_) => setState(() {}),
+                        onChanged: (_) {
+                          AppAnalytics.amountEntered();
+                          setState(() {});
+                        },
                         decoration: InputDecoration(hintText: l10n.amountLabel),
                         style: TextStyle(
                           fontSize: 17,

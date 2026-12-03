@@ -38,6 +38,7 @@ class _AgeCalculatorPageState extends State<AgeCalculatorPage> {
       lastDate: DateTime(2200),
     );
     if (picked == null) return;
+    AppAnalytics.amountEntered();
     setState(() {
       if (birth) {
         _birth = picked;

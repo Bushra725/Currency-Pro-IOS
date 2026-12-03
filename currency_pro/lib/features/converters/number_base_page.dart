@@ -22,12 +22,6 @@ class _NumberBasePageState extends State<NumberBasePage> {
   String? _error;
 
   @override
-  void initState() {
-    super.initState();
-    AppAnalytics.unit(category: 'number_base');
-  }
-
-  @override
   void dispose() {
     _input.dispose();
     super.dispose();
@@ -71,6 +65,7 @@ class _NumberBasePageState extends State<NumberBasePage> {
                       ],
                       onChanged: (int v) {
                         AppAnalytics.tap('number_base_input_base', <String, Object>{'value': '$v'});
+                        AppAnalytics.unit(category: 'number_base');
                         setState(() => _inputBase = v);
                       },
                     ),
@@ -80,7 +75,10 @@ class _NumberBasePageState extends State<NumberBasePage> {
                 TextField(
                   controller: _input,
                   autofocus: true,
-                  onChanged: (_) => setState(() {}),
+                  onChanged: (_) {
+                    AppAnalytics.amountEntered();
+                    setState(() {});
+                  },
                   textCapitalization: TextCapitalization.characters,
                   decoration: InputDecoration(
                     labelText: l10n.valueLabel,

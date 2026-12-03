@@ -1007,6 +1007,14 @@ class AdsService extends ChangeNotifier {
     }
   }
 
+  /// Load App Open during onboarding so it can show the instant the
+  /// last intro screen closes — not after the home converter paints.
+  Future<void> preloadLaunchAppOpen() async {
+    if (!isSupported || adsMuted || !appOpenAdsEnabled) return;
+    await initialize();
+    await loadAppOpen();
+  }
+
   /// Resolves when an app-open ad is in memory, or [timeout] elapses.
   /// Used by splash so the first show happens as the splash is dismissed.
   Future<void> waitUntilAppOpenReady(Duration timeout) async {
@@ -1031,19 +1039,15 @@ class AdsService extends ChangeNotifier {
     }
   }
 
-  /// Show the cold-start app-open ad once the converter is on screen.
-  /// Must not run during splash / onboarding — that burns the only show
-  /// and looks like an unexpected ad on the intro slides.
+  /// Show the cold-start app-open ad the instant splash / onboarding
+  /// close. Home may be underneath; do not wait for it to finish painting.
   Future<void> presentColdStartAppOpen() async {
     if (!isSupported) return;
-    if (!_homeReady) {
-      debugPrint('[AppOpen] cold start deferred: splash/onboarding still up');
-      return;
-    }
+    setHomeReady(true);
     _enabled = true;
     if (_coldStartOffered) return;
     final bool offer = canOfferColdStart(
-      homeReady: _homeReady,
+      homeReady: true,
       alreadyOffered: _coldStartOffered,
       muted: adsMuted,
       adsEnabled: appOpenAdsEnabled,
@@ -1063,17 +1067,22 @@ class AdsService extends ChangeNotifier {
     _allowColdStartAppOpen = true;
     _coldStartAppOpenUntil =
         DateTime.now().add(const Duration(seconds: 25));
-    // Claim the full-screen slot *before* the wait on both platforms so an
-    // interstitial cannot steal the first impression.
     _pendingAppOpenShow = true;
-    await waitUntilAppOpenReady(const Duration(seconds: 8));
+    bool ready = _appOpen != null;
+    if (!ready) {
+      try {
+        ready = await AppOpenAdPreloader.isAdAvailable(_preloadAppOpenId);
+      } catch (_) {}
+    }
+    if (!ready) {
+      await waitUntilAppOpenReady(const Duration(seconds: 2));
+    }
     if (!_android) {
       debugPrint(
         '[AppOpen] iOS cold start muted=$adsMuted premium=$_premium '
         'appOpenEnabled=$appOpenAdsEnabled unit=$appOpenAdUnitId',
       );
       await _syncIosMuted();
-      await Future<void>.delayed(const Duration(milliseconds: 400));
       await _iosInvoke('pinWindow');
     }
     _pendingAppOpenShow = true;
@@ -1089,15 +1098,11 @@ class AdsService extends ChangeNotifier {
   }
 
   void _armColdStartAppOpenRetries() {
-    // Preload API already started once. Extra loadAppOpen() + five
-    // present attempts at launch stacked on native retries and looked
-    // like ads were "calling again and again". Present twice if the
-    // first fill is a few seconds late; do not restart the preloader.
-    for (final int sec in <int>[2, 8]) {
+    for (final int sec in <int>[1, 3]) {
       Future<void>.delayed(Duration(seconds: sec), () {
         if (!_allowColdStartAppOpen || adsMuted || !appOpenAdsEnabled) return;
         if (_showingFullscreen || _appOpenShowLock) return;
-        if (_coldStartOffered) return;
+        if (_lastAppOpenAt != null) return;
         debugPrint('[AppOpen] cold-start present retry after ${sec}s');
         _pendingAppOpenShow = true;
         unawaited(_tryPresentAppOpen());

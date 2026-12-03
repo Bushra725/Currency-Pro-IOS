@@ -9,6 +9,7 @@ import '../../core/analytics/screen_tracker.dart';
 import '../../core/app_config.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/widgets/brand_logo.dart';
+import '../../state/settings_provider.dart';
 
 /// Branded splash shown after the native launch screen.
 ///
@@ -86,21 +87,26 @@ class _SplashPageState extends State<SplashPage>
     });
   }
 
-  /// Hold splash while ATT + AdMob start and the app-open ad loads.
-  /// The ad is shown on the frame after splash is dismissed — presenting
-  /// it over the splash UIViewController fails on iOS.
+  /// Hold splash while ATT + AdMob start. App Open is never shown over
+  /// splash or onboarding — it is presented the moment that cover ends.
   Future<void> _finishWhenAdReady() async {
     if (!mounted) return;
     final AdsService ads = context.read<AdsService>();
-    final Duration adWait = defaultTargetPlatform == TargetPlatform.iOS
-        ? const Duration(seconds: 10)
-        : const Duration(seconds: 6);
+    final bool onboardingDone =
+        context.read<SettingsProvider>().onboardingDone;
     await Future.wait<void>(<Future<void>>[
       Future<void>.delayed(const Duration(milliseconds: 1850)),
       ads.initialize(),
     ]);
     if (!mounted) return;
-    await ads.waitUntilAppOpenReady(adWait);
+    if (onboardingDone) {
+      final Duration adWait = defaultTargetPlatform == TargetPlatform.iOS
+          ? const Duration(seconds: 10)
+          : const Duration(seconds: 6);
+      await ads.waitUntilAppOpenReady(adWait);
+    } else {
+      unawaited(ads.preloadLaunchAppOpen());
+    }
     if (mounted) widget.onFinished();
   }
 

@@ -311,10 +311,16 @@ class _CurrencyProAppState extends State<CurrencyProApp>
                                     .onboardingDone) {
                                   ScreenTracker.launchFinished();
                                   PushService.instance.flushPendingRoute();
+                                  WidgetsBinding.instance
+                                      .addPostFrameCallback((_) {
+                                    if (!mounted) return;
+                                    unawaited(
+                                      context
+                                          .read<AdsService>()
+                                          .enableReturnAds(),
+                                    );
+                                  });
                                 }
-                                // App Open is presented from enableReturnAds
-                                // once this cover is gone — never over
-                                // onboarding.
                               },
                             )
                           : OnboardingPage(
@@ -322,6 +328,15 @@ class _CurrencyProAppState extends State<CurrencyProApp>
                                 ScreenTracker.launchFinished();
                                 PushService.instance.flushPendingRoute();
                                 if (mounted) setState(() {});
+                                WidgetsBinding.instance
+                                    .addPostFrameCallback((_) {
+                                  if (!mounted) return;
+                                  unawaited(
+                                    context
+                                        .read<AdsService>()
+                                        .enableReturnAds(),
+                                  );
+                                });
                               },
                             ),
                     ),

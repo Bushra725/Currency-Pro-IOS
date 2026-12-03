@@ -283,7 +283,10 @@ class _NewTripSheetState extends State<_NewTripSheet> {
                   controller: _budget,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
-                  onChanged: (_) => setState(() {}),
+                  onChanged: (_) {
+                    AppAnalytics.amountEntered();
+                    setState(() {});
+                  },
                   decoration: InputDecoration(
                     labelText: l10n.budgetInDestination,
                     suffixText: _local,

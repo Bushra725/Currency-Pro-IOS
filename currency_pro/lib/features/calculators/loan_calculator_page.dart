@@ -84,7 +84,10 @@ class _LoanCalculatorPageState extends State<LoanCalculatorPage> {
                         keyboardType: const TextInputType.numberWithOptions(
                             decimal: true),
                         textAlign: TextAlign.right,
-                        onChanged: (_) => setState(() {}),
+                        onChanged: (_) {
+                          AppAnalytics.amountEntered();
+                          setState(() {});
+                        },
                         style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w700,

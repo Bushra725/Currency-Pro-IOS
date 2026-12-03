@@ -3,7 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('sheet event names are used exactly', () {
-    expect(AppAnalytics.xz, 'xz');
+    expect(AppAnalytics.customAds, 'custom_ads');
+    expect(AppAnalytics.xz, 'custom_ads');
     expect(AppAnalytics.screenView, 'screen_view');
     expect(AppAnalytics.featureStart, 'feature_start');
     expect(AppAnalytics.selectContent, 'select_content');
@@ -37,8 +38,9 @@ void main() {
     AppAnalytics.log('custom_ad_event');
     AppAnalytics.log('user_tap');
     AppAnalytics.log('xz');
+    AppAnalytics.log('custom_ads');
     AppAnalytics.onLog = null;
-    expect(names, <String>['xz']);
+    expect(names, <String>['custom_ads']);
   });
 
   test('error_message is truncated and paths are stripped', () {

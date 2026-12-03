@@ -77,11 +77,7 @@ class CalculatorHubPage extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             onTap: () {
               AppAnalytics.tap('hub_${Routes.analyticsName(e.route)}');
-              AppAnalytics.feature(
-                'calculator',
-                action: 'open',
-                extra: <String, Object>{'screen': e.route},
-              );
+              AppAnalytics.startToolFromCard(Routes.analyticsName(e.route));
               if (e.route == Routes.home) {
                 Navigator.of(context).pushNamedAndRemoveUntil(
                   Routes.home,

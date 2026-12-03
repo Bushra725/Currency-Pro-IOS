@@ -38,7 +38,10 @@ class _DateDifferencePageState extends State<DateDifferencePage> {
       firstDate: DateTime(1900),
       lastDate: DateTime(2200),
     );
-    if (picked != null) setState(() => apply(picked));
+    if (picked != null) {
+      AppAnalytics.amountEntered();
+      setState(() => apply(picked));
+    }
   }
 
   int get _days {

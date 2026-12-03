@@ -235,11 +235,6 @@ class AppDrawer extends StatelessWidget {
             AppAnalytics.tap('drawer_${Routes.analyticsName(route)}');
             Navigator.of(context).pop();
             if (selected) return;
-            AppAnalytics.feature(
-              'navigation',
-              action: 'open',
-              extra: <String, Object>{'screen': route},
-            );
             if (route == Routes.home) {
               Navigator.of(context).pushNamedAndRemoveUntil(
                 Routes.home,

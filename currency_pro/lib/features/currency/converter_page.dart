@@ -117,12 +117,6 @@ class _ConverterPageState extends State<ConverterPage> {
           : Fmt.smart(value, maxDecimals: 8, grouping: false);
     });
     if (value == null) return;
-    final SettingsProvider s = _settings;
-    AppAnalytics.conversion(
-      from: _editingTop ? s.fromCode : s.toCode,
-      to: _editingTop ? s.toCode : s.fromCode,
-      amount: value,
-    );
     LocalNotificationService.instance.recordConversion();
   }
 

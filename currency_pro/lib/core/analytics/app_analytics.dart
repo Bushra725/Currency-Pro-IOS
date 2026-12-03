@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_app_installations/firebase_app_installations.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -55,7 +57,8 @@ class AnalyticsBreadcrumbTracker {
 class AppAnalytics {
   const AppAnalytics._();
 
-  static const String xz = 'xz';
+  static const String customAds = 'custom_ads';
+  static const String xz = customAds;
   static const String screenView = 'screen_view';
   static const String featureStart = 'feature_start';
   static const String selectContent = 'select_content';
@@ -77,7 +80,7 @@ class AppAnalytics {
   static const String adPlacementHomeScreenButton = 'back_to_home';
 
   static const Set<String> sheetEventNames = <String>{
-    xz,
+    customAds,
     screenView,
     featureStart,
     selectContent,
@@ -100,6 +103,9 @@ class AppAnalytics {
   static String? lastInstallationId;
   static bool _tutorialStarted = false;
   static bool _tutorialCompleted = false;
+  static bool _openedFromNotification = false;
+  static bool _viewedAdOnScreen = false;
+  static bool _amountStepLogged = false;
 
   static bool get _supported =>
       !kIsWeb &&
@@ -140,15 +146,18 @@ class AppAnalytics {
     String adNetwork = 'admob',
     String errorCode = 'none',
   }) {
+    final String format = xzFormat(adFormat);
+    if (format != 'interstitial' && format != 'rewarded') return;
+    if (adStatus == 'shown') _viewedAdOnScreen = true;
     final String screen = screenName ?? sheetScreenName(currentScreen);
-    log(xz, <String, Object>{
-      'placement': placement,
-      'ad_status': adStatus,
-      'ad_format': adFormat,
+    log(customAds, <String, Object>{
+      'placement': xzPlacement(placement),
+      'ad_status': adStatus == 'shown' ? 'shown' : 'not_ready',
+      'ad_format': format,
       'screen_name': screen,
       'feature_category': featureCategory ?? categoryForScreen(currentScreen),
-      'ad_network': adNetwork,
-      'error_code': errorCode,
+      'ad_network': adNetwork == 'applovin_max' ? 'applovin_max' : 'admob',
+      'error_code': errorCode == 'none' ? 'none' : 'no_fill',
     });
   }
 
@@ -166,16 +175,31 @@ class AppAnalytics {
         screenName: AnalyticsBreadcrumbTracker.lastScreen,
         exitType: entryMethod == 'back_button' ? 'back_pressed' : 'task_abandoned',
         timeSpentSec: spent,
-        lastAction: AnalyticsBreadcrumbTracker.lastButtonClicked,
+        lastAction: sheetLastAction(),
       );
     }
     AnalyticsBreadcrumbTracker.onScreenView(mapped);
+    _viewedAdOnScreen = false;
     currentScreen = screenName;
+    String entry = entryMethod ?? 'home_card';
+    if (_openedFromNotification) {
+      _openedFromNotification = false;
+      entry = 'deep_link';
+    }
+    if (entry != 'bottom_nav' &&
+        entry != 'home_card' &&
+        entry != 'back_button' &&
+        entry != 'deep_link') {
+      entry = 'home_card';
+    }
+    final String previous = AnalyticsBreadcrumbTracker.previousScreen == 'none'
+        ? 'none'
+        : (previousScreen ?? AnalyticsBreadcrumbTracker.previousScreen);
     log(screenView, <String, Object>{
       'screen_name': mapped,
       'screen_class': screenClass ?? classForScreen(screenName),
-      'previous_screen': previousScreen ?? AnalyticsBreadcrumbTracker.previousScreen,
-      'entry_method': entryMethod ?? 'home_card',
+      'previous_screen': previous == 'none' ? 'none' : sheetScreenName(previous),
+      'entry_method': entry,
       'feature_category': featureCategory ?? categoryForScreen(screenName),
     });
   }
@@ -184,15 +208,76 @@ class AppAnalytics {
     required String featureCategory,
     String? sourceScreen,
   }) {
+    if (featureCategory == 'general_navigation') return;
+    if (!_toolCategories.contains(featureCategory)) return;
     AnalyticsBreadcrumbTracker.activeFeature = featureCategory;
     AnalyticsBreadcrumbTracker.featureStartedAt = DateTime.now();
     log(featureStart, <String, Object>{
       'feature_category': featureCategory,
-      'source_screen': sourceScreen ??
-          (AnalyticsBreadcrumbTracker.previousScreen == 'none'
-              ? 'home_dashboard'
-              : AnalyticsBreadcrumbTracker.previousScreen),
+      'source_screen': sourceScreenFor(sourceScreen),
     });
+  }
+
+  static void _beginToolIfNeeded(String featureCategory) {
+    if (AnalyticsBreadcrumbTracker.activeFeature == featureCategory) return;
+    logFeatureStart(featureCategory: featureCategory);
+  }
+
+  /// Case 3: hub card → specific tool. Call after select_content, before push.
+  static void startToolFromCard(String screen) {
+    if (!isToolWorkflow(screen)) return;
+    logFeatureStart(featureCategory: categoryForScreen(screen));
+  }
+
+  /// First amount / value entry on a tool screen.
+  static void amountEntered() {
+    final String category = isToolWorkflow(currentScreen)
+        ? categoryForScreen(currentScreen)
+        : 'currency_converter';
+    _beginToolIfNeeded(category);
+    if (_amountStepLogged) return;
+    _amountStepLogged = true;
+    logFeatureStepProgress(
+      featureCategory: category,
+      stepNumber: 1,
+      stepName: 'file_selected',
+    );
+  }
+
+  /// Equals / save / run. Never used for currency, amount, or unit picks.
+  static void completeCurrentTool({
+    bool success = true,
+    String outputAction = 'none',
+    String? errorMessage,
+  }) {
+    final String category = AnalyticsBreadcrumbTracker.activeFeature ??
+        (isToolWorkflow(currentScreen)
+            ? categoryForScreen(currentScreen)
+            : 'currency_converter');
+    if (category == 'general_navigation') return;
+    _beginToolIfNeeded(category);
+    if (!success) {
+      logFeatureComplete(
+        featureCategory: category,
+        status: 'failed',
+        errorReason: 'invalid_url',
+      );
+      logAppError(
+        errorCategory: 'network_error',
+        errorCode: 'ERR_TIMEOUT',
+        errorMessage: errorMessage ?? 'tool_failed',
+        featureCategory: category,
+        isFatal: false,
+      );
+      return;
+    }
+    logFeatureComplete(
+      featureCategory: category,
+      status: 'success',
+      outputAction: outputAction,
+      dataTypes: 'documents',
+      itemCount: 1,
+    );
   }
 
   static void logSelectContent({
@@ -249,6 +334,7 @@ class AppAnalytics {
     });
     AnalyticsBreadcrumbTracker.featureStartedAt = null;
     AnalyticsBreadcrumbTracker.activeFeature = null;
+    _amountStepLogged = false;
   }
 
   static void logScreenExit({
@@ -257,11 +343,16 @@ class AppAnalytics {
     int timeSpentSec = 0,
     String lastAction = 'none',
   }) {
+    final String exit = exitType == 'app_minimized'
+        ? 'app_minimized'
+        : exitType == 'back_pressed'
+            ? 'back_pressed'
+            : 'task_abandoned';
     log(screenExit, <String, Object>{
       'screen_name': sheetScreenName(screenName),
-      'exit_type': exitType,
+      'exit_type': exit,
       'time_spent_sec': timeSpentSec,
-      'last_action': lastAction,
+      'last_action': sheetLastAction(lastAction),
     });
   }
 
@@ -475,11 +566,10 @@ class AppAnalytics {
   }
 
   static void featureOpened(String screen, {required String from}) {
-    final String category = categoryForScreen(screen);
-    if (category == 'general_navigation') return;
+    if (!isToolWorkflow(screen)) return;
     logFeatureStart(
-      featureCategory: category,
-      sourceScreen: sheetScreenName(from),
+      featureCategory: categoryForScreen(screen),
+      sourceScreen: from,
     );
   }
 
@@ -517,26 +607,14 @@ class AppAnalytics {
     double? amount,
     String? source,
   }) {
+    completeCurrentTool();
+  }
+
+  static void selectedCurrency({required String code, String? role}) {
     logFeatureStepProgress(
       featureCategory: 'currency_converter',
       stepNumber: 1,
       stepName: 'file_selected',
-    );
-    logFeatureComplete(
-      featureCategory: 'currency_converter',
-      status: 'success',
-      outputAction: 'none',
-      dataTypes: 'documents',
-      itemCount: 1,
-    );
-  }
-
-  static void selectedCurrency({required String code, String? role}) {
-    logSelectContent(
-      contentType: 'chip',
-      itemId: 'btn_currency_${role ?? 'from'}',
-      featureCategory: 'currency_converter',
-      selectionValue: code,
     );
   }
 
@@ -550,6 +628,13 @@ class AppAnalytics {
   }
 
   static void ratesFailed({String? reason}) {
+    if (AnalyticsBreadcrumbTracker.activeFeature != null) {
+      logFeatureComplete(
+        featureCategory: AnalyticsBreadcrumbTracker.activeFeature!,
+        status: 'failed',
+        errorReason: 'invalid_url',
+      );
+    }
     logAppError(
       errorCategory: 'network_error',
       errorCode: 'ERR_TIMEOUT',
@@ -562,15 +647,10 @@ class AppAnalytics {
 
   static void ratesUpdated({String? provider}) {}
 
-  static void chartViewed({required String from, required String to}) {
-    logFeatureStepProgress(
-      featureCategory: 'currency_converter',
-      stepNumber: 2,
-      stepName: 'quality_chosen',
-    );
-  }
+  static void chartViewed({required String from, required String to}) {}
 
   static void alertCreated({required String from, required String to}) {
+    _beginToolIfNeeded('currency_converter');
     logFeatureComplete(
       featureCategory: 'currency_converter',
       status: 'success',
@@ -591,15 +671,6 @@ class AppAnalytics {
       stepName: _onboardingStepName(step),
       userAction: step == 1 ? 'viewed' : 'next_clicked',
     );
-    if (step == 1) {
-      logScreenView(
-        screenName: 'onboarding_screen',
-        screenClass: 'OnboardingPage',
-        previousScreen: 'splash_screen',
-        entryMethod: 'home_card',
-        featureCategory: 'general_navigation',
-      );
-    }
   }
 
   static void onboardingSkip(int fromStep) {
@@ -694,11 +765,6 @@ class AppAnalytics {
       itemId: planIdOf(productId),
       value: value ?? 0,
       currency: currency ?? 'USD',
-    );
-    logSubscriptionEvent(
-      subStatus: 'trial_started',
-      planId: planIdOf(productId),
-      offerType: 'standard_price',
     );
   }
 
@@ -875,7 +941,9 @@ class AppAnalytics {
 
   static void push(String event, Map<String, Object> params) {}
 
-  static void markOpenedFromNotification() {}
+  static void markOpenedFromNotification() {
+    _openedFromNotification = true;
+  }
 
   static void setNotificationPermission(bool granted) {}
 
@@ -886,11 +954,8 @@ class AppAnalytics {
     required String action,
     Map<String, Object>? extra,
   }) {
-    logSelectContent(
-      contentType: 'button',
-      itemId: _itemIdFor(feature),
-      selectionValue: action,
-    );
+    // UI clicks must use select_content via tap(). Opening a tool uses
+    // feature_start from ScreenTracker. This leftover adapter is a no-op.
   }
 
   static void theme(String id, {String? name}) {
@@ -923,6 +988,7 @@ class AppAnalytics {
   }
 
   static void trip({required String home, required String local}) {
+    _beginToolIfNeeded('travel_budget');
     logFeatureComplete(
       featureCategory: 'travel_budget',
       status: 'success',
@@ -950,24 +1016,14 @@ class AppAnalytics {
   }
 
   static void unit({required String category}) {
-    logFeatureComplete(
+    logFeatureStepProgress(
       featureCategory: 'unit_converter',
-      status: 'success',
-      outputAction: 'none',
-      dataTypes: 'documents',
-      itemCount: 1,
+      stepNumber: 1,
+      stepName: 'file_selected',
     );
   }
 
-  static void calculator(String name) {
-    logFeatureComplete(
-      featureCategory: 'calculator',
-      status: 'success',
-      outputAction: 'none',
-      dataTypes: 'documents',
-      itemCount: 1,
-    );
-  }
+  static void calculator(String name) {}
 
   static void simulation({
     required String from,
@@ -975,16 +1031,26 @@ class AppAnalytics {
     int? rangeDays,
     bool? success,
   }) {
-    logFeatureStepProgress(
-      featureCategory: 'currency_converter',
-      stepNumber: 3,
-      stepName: 'processing_started',
-    );
+    _beginToolIfNeeded('currency_converter');
+    if (success == false) {
+      logFeatureComplete(
+        featureCategory: 'currency_converter',
+        status: 'failed',
+        errorReason: 'invalid_url',
+      );
+      logAppError(
+        errorCategory: 'network_error',
+        errorCode: 'ERR_TIMEOUT',
+        errorMessage: 'simulation_failed',
+        featureCategory: 'currency_converter',
+        isFatal: false,
+      );
+      return;
+    }
     logFeatureComplete(
       featureCategory: 'currency_converter',
-      status: success == false ? 'failed' : 'success',
-      errorReason: success == false ? 'invalid_url' : 'none',
-      outputAction: success == false ? 'none' : 'none',
+      status: 'success',
+      outputAction: 'none',
       dataTypes: 'documents',
       itemCount: 1,
     );
@@ -1111,6 +1177,9 @@ class AppAnalytics {
     currentScreen = 'splash';
     _tutorialStarted = false;
     _tutorialCompleted = false;
+    _openedFromNotification = false;
+    _viewedAdOnScreen = false;
+    _amountStepLogged = false;
   }
 
   static void log(String name, [Map<String, Object>? parameters]) {
@@ -1118,12 +1187,59 @@ class AppAnalytics {
       debugPrint('[Analytics] dropped non-sheet event "$name"');
       return;
     }
-    onLog?.call(name, parameters);
+    final Map<String, Object> params = parameters ?? <String, Object>{};
+    onLog?.call(name, params);
     if (!_supported) return;
     final FirebaseAnalytics? analytics = _analytics;
     if (analytics == null) return;
+    unawaited(_send(analytics, name, params));
+  }
+
+  static Future<void> _send(
+    FirebaseAnalytics analytics,
+    String name,
+    Map<String, Object> params,
+  ) async {
     try {
-      analytics.logEvent(name: name, parameters: parameters);
+      switch (name) {
+        case screenView:
+          await analytics.logScreenView(
+            screenName: params['screen_name'] as String?,
+            screenClass: params['screen_class'] as String?,
+            parameters: params,
+          );
+        case selectContent:
+          await analytics.logSelectContent(
+            contentType: '${params['content_type']}',
+            itemId: '${params['item_id']}',
+            parameters: params,
+          );
+        case viewPromotion:
+          await analytics.logViewPromotion(
+            promotionName: params['promotion_name'] as String?,
+            creativeSlot: params['creative_slot'] as String?,
+            parameters: params,
+          );
+        case beginCheckout:
+          await analytics.logBeginCheckout(
+            value: (params['value'] as num?)?.toDouble(),
+            currency: params['currency'] as String?,
+            parameters: params,
+          );
+        case purchaseEvent:
+          await analytics.logPurchase(
+            transactionId: params['transaction_id'] as String?,
+            value: (params['value'] as num?)?.toDouble(),
+            currency: params['currency'] as String?,
+            parameters: params,
+          );
+        case tutorialBegin:
+          await analytics.logTutorialBegin(parameters: params);
+        case tutorialComplete:
+          await analytics.logTutorialComplete(parameters: params);
+        default:
+          await analytics.logEvent(name: name, parameters: params);
+      }
     } catch (e) {
       debugPrint('Analytics $name failed: $e');
     }
@@ -1145,7 +1261,7 @@ class AppAnalytics {
       screenName: AnalyticsBreadcrumbTracker.lastScreen,
       exitType: 'app_minimized',
       timeSpentSec: _secondsSince(AnalyticsBreadcrumbTracker.screenEnteredAt),
-      lastAction: AnalyticsBreadcrumbTracker.lastButtonClicked,
+      lastAction: sheetLastAction(),
     );
   }
 
@@ -1153,6 +1269,9 @@ class AppAnalytics {
 
   static String sheetScreenName(String internal) {
     switch (internal) {
+      case 'none':
+      case 'unknown':
+        return internal;
       case 'splash':
       case 'splash_screen':
         return 'splash_screen';
@@ -1162,9 +1281,13 @@ class AppAnalytics {
         return 'home_dashboard';
       case 'premium':
       case 'paywall_screen':
+      case 'onboarding_paywall':
         return 'paywall_screen';
       case 'settings':
       case 'settings_screen':
+      case 'theme':
+      case 'language':
+      case 'about':
         return 'settings_screen';
       case 'onboarding_1':
       case 'onboarding_2':
@@ -1172,40 +1295,62 @@ class AppAnalytics {
       case 'onboarding_4':
       case 'onboarding_screen':
         return 'onboarding_screen';
+      case 'calculators':
+      case 'calculator_hub_screen':
+        return 'calculator_hub_screen';
+      case 'converters':
+      case 'unit_converter_hub_screen':
+        return 'unit_converter_hub_screen';
+      case 'trip_detail':
+      case 'result_preview_screen':
+        return 'result_preview_screen';
       default:
-        if (internal.endsWith('_screen')) return internal;
-        if (internal == 'none' || internal == 'unknown' || internal == 'popup') {
-          return internal;
-        }
-        return '${internal}_screen';
+        return 'tool_input_screen';
     }
   }
 
   static String classForScreen(String internal) {
-    switch (internal) {
-      case 'splash':
-        return 'SplashPage';
-      case 'converter':
-      case 'home_dashboard':
-        return 'ConverterPage';
-      case 'premium':
+    final String screen = sheetScreenName(internal);
+    switch (screen) {
       case 'paywall_screen':
-        return 'PaywallPage';
-      case 'settings':
-      case 'settings_screen':
-        return 'SettingsPage';
-      case 'onboarding_screen':
-      case 'onboarding_1':
-        return 'OnboardingPage';
+        return 'PaywallDialog';
+      case 'tool_input_screen':
+      case 'result_preview_screen':
+        return 'EditorFragment';
       default:
         return 'MainActivity';
     }
   }
 
   static String categoryForScreen(String screen) {
-    const Set<String> currency = <String>{
+    const Set<String> navigation = <String>{
       'converter',
       'home_dashboard',
+      'drawer',
+      'splash',
+      'splash_screen',
+      'premium',
+      'paywall_screen',
+      'settings',
+      'settings_screen',
+      'theme',
+      'language',
+      'about',
+      'onboarding_1',
+      'onboarding_2',
+      'onboarding_3',
+      'onboarding_4',
+      'onboarding_screen',
+      'calculators',
+      'calculator_hub_screen',
+      'converters',
+      'unit_converter_hub_screen',
+      'none',
+      'unknown',
+      'popup',
+      'date_picker',
+    };
+    const Set<String> currency = <String>{
       'multi_currency',
       'trend_chart',
       'metals',
@@ -1221,7 +1366,6 @@ class AppAnalytics {
       'trip_detail',
     };
     const Set<String> calc = <String>{
-      'calculators',
       'scientific',
       'age',
       'date_diff',
@@ -1233,7 +1377,6 @@ class AppAnalytics {
       'calculator',
     };
     const Set<String> units = <String>{
-      'converters',
       'height',
       'number_base',
       'unit_converter',
@@ -1241,24 +1384,97 @@ class AppAnalytics {
     final String key = screen.endsWith('_screen')
         ? screen.substring(0, screen.length - 7)
         : screen;
+    if (navigation.contains(key) || navigation.contains(screen)) {
+      return 'general_navigation';
+    }
     if (key.startsWith('unit_')) return 'unit_converter';
     if (currency.contains(key)) return 'currency_converter';
     if (travel.contains(key)) return 'travel_budget';
     if (calc.contains(key)) return 'calculator';
     if (units.contains(key)) return 'unit_converter';
     if (key == 'world_clock') return 'world_clock';
+    if (screen == 'tool_input_screen') return 'currency_converter';
     return 'general_navigation';
   }
 
-  static bool isCoreTool(String screen) =>
-      categoryForScreen(screen) != 'general_navigation';
+  static String sourceScreenFor(String? from) {
+    final String button = AnalyticsBreadcrumbTracker.lastButtonClicked;
+    if (button.contains('drawer') || button == 'btn_menu') {
+      return 'side_drawer';
+    }
+    return 'home_dashboard';
+  }
+
+  static String sheetLastAction([String? raw]) {
+    final String value =
+        (raw ?? AnalyticsBreadcrumbTracker.lastButtonClicked).toLowerCase();
+    if (value.contains('export') ||
+        value.contains('share') ||
+        value.contains('save') ||
+        value.contains('csv')) {
+      return 'clicked_export';
+    }
+    if (_viewedAdOnScreen || value.contains('viewed_ad')) {
+      return 'viewed_ad';
+    }
+    return 'none';
+  }
+
+  static const Set<String> _toolCategories = <String>{
+    'currency_converter',
+    'travel_budget',
+    'calculator',
+    'unit_converter',
+    'world_clock',
+  };
+
+  static const Set<String> _toolScreens = <String>{
+    'multi_currency',
+    'trend_chart',
+    'metals',
+    'rate_list',
+    'simulation',
+    'rate_adjustment',
+    'currency_profile',
+    'rate_alerts',
+    'travel_budget',
+    'trip_detail',
+    'world_clock',
+    'tip_calculator',
+    'scientific',
+    'age',
+    'date_diff',
+    'discount',
+    'bmi',
+    'loan',
+    'percentage',
+    'height',
+    'number_base',
+  };
+
+  /// Actual tool/calculator/converter screens. Hubs, home, settings, and
+  /// paywall are not tools.
+  static bool isToolWorkflow(String screen) {
+    final String key = screen.endsWith('_screen')
+        ? screen.substring(0, screen.length - 7)
+        : screen;
+    if (key == 'unit_converter_hub' || key == 'calculator_hub') {
+      return false;
+    }
+    if (key.startsWith('unit_')) return true;
+    return _toolScreens.contains(key);
+  }
+
+  static bool isCoreTool(String screen) => isToolWorkflow(screen);
 
   static String xzPlacement(String? placement) {
     switch (placement) {
       case 'hide_ads':
+      case 'file_save_or_export':
+      case 'export':
+      case 'share':
+      case 'save':
         return 'file_save_or_export';
-      case 'app_open':
-        return 'back_to_home';
       default:
         return 'back_to_home';
     }
@@ -1267,19 +1483,20 @@ class AppAnalytics {
   static String xzFormat(String format) {
     final String lower = format.toLowerCase();
     if (lower.contains('rewarded')) return 'rewarded';
-    return 'interstitial';
+    if (lower.contains('interstitial')) return 'interstitial';
+    return lower;
   }
 
   static String xzError(String? code, String? message) {
     final String raw = (code ?? '').toLowerCase();
     final String reason = (message ?? '').toLowerCase();
+    if (raw.isEmpty && (message == null || message.isEmpty)) return 'none';
     if (raw == '3' ||
         raw == 'no_fill' ||
         reason.contains('no fill') ||
         reason.contains('no_fill')) {
       return 'no_fill';
     }
-    if (raw.isEmpty) return 'no_fill';
     return 'no_fill';
   }
 
@@ -1326,7 +1543,11 @@ class AppAnalytics {
     if (button.contains('tab')) return 'bottom_tab';
     if (button.contains('toggle') || button.contains('switch')) return 'toggle';
     if (button.contains('chip')) return 'chip';
-    if (button.contains('card') || button.contains('plan')) return 'card';
+    if (button.contains('hub') ||
+        button.contains('card') ||
+        button.contains('plan')) {
+      return 'card';
+    }
     return 'button';
   }
 

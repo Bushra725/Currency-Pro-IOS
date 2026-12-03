@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/ads/ads_service.dart';
 import '../../core/analytics/app_analytics.dart';
 import '../../core/analytics/screen_tracker.dart';
 import '../../core/l10n/l10n.dart';
@@ -37,6 +40,10 @@ class _OnboardingPageState extends State<OnboardingPage> {
     ScreenTracker.setManual('onboarding_1');
     // First intro screen: intro_screen_view + onboarding_step_view(step 1).
     AppAnalytics.onboardingStep(1);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(context.read<AdsService>().preloadLaunchAppOpen());
+    });
   }
 
   @override

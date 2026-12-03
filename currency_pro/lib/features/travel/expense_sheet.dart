@@ -109,6 +109,7 @@ class _ExpenseSheetState extends State<ExpenseSheet> {
                   autofocus: !editing,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
+                  onChanged: (_) => AppAnalytics.amountEntered(),
                   decoration: InputDecoration(
                     labelText: l10n.amountLabel,
                     suffixText: widget.currency,

@@ -475,6 +475,7 @@ class _RateAlertPageState extends State<RateAlertPage> {
                       suffixText: '%',
                     ),
                     onChanged: (String text) {
+                      AppAnalytics.amountEntered();
                       final double? value = Fmt.parse(text);
                       if (value == null || value <= 0) return;
                       setSheet(() {
@@ -518,6 +519,7 @@ class _RateAlertPageState extends State<RateAlertPage> {
                     controller: target,
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
+                    onChanged: (_) => AppAnalytics.amountEntered(),
                     decoration: InputDecoration(
                       labelText: l10n.targetRate,
                       suffixText: to,

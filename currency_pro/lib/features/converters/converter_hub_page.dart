@@ -48,6 +48,7 @@ class ConverterHubPage extends StatelessWidget {
               subtitle: l10n.unitsCount('${c.units.length}'),
               onTap: () {
                 AppAnalytics.tap('converters_open_unit', <String, Object>{'category': c.id});
+                AppAnalytics.startToolFromCard('unit_${c.id}');
                 Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   settings: RouteSettings(name: '/unit-${c.id}'),
@@ -65,6 +66,7 @@ class ConverterHubPage extends StatelessWidget {
             subtitle: l10n.heightSub,
             onTap: () {
               AppAnalytics.tap('converters_open_height');
+              AppAnalytics.startToolFromCard('height');
               Navigator.of(context).pushNamed(Routes.height);
             },
           ),
@@ -76,6 +78,7 @@ class ConverterHubPage extends StatelessWidget {
             subtitle: l10n.numberBaseSub,
             onTap: () {
               AppAnalytics.tap('converters_open_number_base');
+              AppAnalytics.startToolFromCard('number_base');
               Navigator.of(context).pushNamed(Routes.numberBase);
             },
           ),

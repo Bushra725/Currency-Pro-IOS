@@ -30,22 +30,20 @@ class ScreenTracker extends NavigatorObserver {
     return Routes.analyticsName(name);
   }
 
+  static bool _isVisibleScreen(Route<dynamic> route) {
+    // Dropdowns, menus, tabs, and pickers stay on the same screen.
+    return route is PageRoute<dynamic>;
+  }
+
   static void _log(String from, String to, String action) {
-    if (from == to && action != 'back') return;
+    final bool coldStart = AnalyticsBreadcrumbTracker.lastScreen == 'none';
+    if (from == to && action != 'back' && !coldStart) return;
     final String entry = action == 'back' ? 'back_button' : 'home_card';
     AppAnalytics.logScreenView(
       screenName: to,
-      previousScreen: AppAnalytics.sheetScreenName(from),
+      previousScreen: coldStart ? 'none' : AppAnalytics.sheetScreenName(from),
       entryMethod: entry,
     );
-    if (action != 'back' &&
-        action != 'remove' &&
-        AppAnalytics.isCoreTool(to)) {
-      AppAnalytics.logFeatureStart(
-        featureCategory: AppAnalytics.categoryForScreen(to),
-        sourceScreen: AppAnalytics.sheetScreenName(from),
-      );
-    }
     if (!launchOverlay) {
       LocalNotificationService.instance.recordScreen(to);
     }
@@ -79,8 +77,9 @@ class ScreenTracker extends NavigatorObserver {
   }
 
   void _open(Route<dynamic> route) {
+    if (!_isVisibleScreen(route)) return;
     final String to = nameOf(route);
-    if (launchOverlay && route is PageRoute) {
+    if (launchOverlay && route is PageRoute<dynamic>) {
       _underLaunch = to;
       return;
     }
@@ -90,13 +89,12 @@ class ScreenTracker extends NavigatorObserver {
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    if (route is! PageRoute && route is! PopupRoute) return;
     _open(route);
   }
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    if (route is! PageRoute && route is! PopupRoute) return;
+    if (!_isVisibleScreen(route)) return;
     final String previous = nameOf(previousRoute);
     _log(nameOf(route), previous, 'back');
     current = previousRoute == null ? current : previous;
@@ -104,7 +102,7 @@ class ScreenTracker extends NavigatorObserver {
 
   @override
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
-    if (newRoute is! PageRoute && newRoute is! PopupRoute) return;
+    if (newRoute == null || !_isVisibleScreen(newRoute)) return;
     final String to = nameOf(newRoute);
     _log(current, to, 'replace');
     current = to;
@@ -112,7 +110,7 @@ class ScreenTracker extends NavigatorObserver {
 
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    if (route is! PageRoute && route is! PopupRoute) return;
+    if (!_isVisibleScreen(route)) return;
     final String previous = nameOf(previousRoute);
     _log(nameOf(route), previous, 'remove');
     if (previousRoute != null) current = previous;

@@ -41,8 +41,6 @@ class _UnitConverterPageState extends State<UnitConverterPage> {
     final List<Unit> units = widget.category.units;
     _from = units.first;
     _to = units.length > 1 ? units[1] : units.first;
-    AppAnalytics.screen('unit_${widget.category.id}');
-    AppAnalytics.unit(category: widget.category.id);
   }
 
   double get _value => _parser.tryEvaluate(_input) ?? 0;
@@ -271,6 +269,7 @@ class _UnitConverterPageState extends State<UnitConverterPage> {
                 .toList(growable: false),
             onChanged: (String symbol) {
               AppAnalytics.tap('unit_select', <String, Object>{'value': '$symbol'});
+              AppAnalytics.unit(category: widget.category.id);
               onUnitChanged(widget.category.unitBySymbol(symbol));
             },
           ),

@@ -60,12 +60,20 @@ class _ScientificCalculatorPageState extends State<ScientificCalculatorPage> {
         _expression = text.replaceAll(',', '');
         _result = '';
       });
-      AppAnalytics.calculator('scientific');
+      AppAnalytics.completeCurrentTool();
     } on ExpressionError catch (e, stack) {
       debugPrint('Scientific calculator: $e\n$stack');
+      AppAnalytics.completeCurrentTool(
+        success: false,
+        errorMessage: e.message,
+      );
       setState(() => _result = _exprErrorText(L10n.read(context), e.message));
     } catch (e, stack) {
       debugPrint('Scientific calculator: $e\n$stack');
+      AppAnalytics.completeCurrentTool(
+        success: false,
+        errorMessage: 'calc_error',
+      );
       setState(() => _result = L10n.read(context).calcError);
     }
   }
@@ -430,8 +438,9 @@ class _ScientificCalculatorPageState extends State<ScientificCalculatorPage> {
           borderRadius: BorderRadius.circular(10),
           child: InkWell(
             onTap: () {
-              // Digits are not logged: too many events, no insight.
-              if (!_digitKey.hasMatch(label)) {
+              if (_digitKey.hasMatch(label)) {
+                AppAnalytics.amountEntered();
+              } else {
                 AppAnalytics.tap(
                   'scientific_key',
                   <String, Object>{'key': label},

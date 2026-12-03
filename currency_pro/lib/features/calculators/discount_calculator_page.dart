@@ -79,7 +79,10 @@ class _DiscountCalculatorPageState extends State<DiscountCalculatorPage> {
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                     textAlign: TextAlign.right,
-                    onChanged: (_) => setState(() {}),
+                    onChanged: (_) {
+                      AppAnalytics.amountEntered();
+                      setState(() {});
+                    },
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w700,

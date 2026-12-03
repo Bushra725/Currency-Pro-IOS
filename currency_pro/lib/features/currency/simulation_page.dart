@@ -79,12 +79,16 @@ class _SimulationPageState extends State<SimulationPage> {
         result = await _api.series(from, to, days);
       }
       if (!mounted || id != _loadId) return;
-      AppAnalytics.simulation(
-        from: from,
-        to: to,
-        rangeDays: days,
-        success: result.points.length >= 2,
-      );
+      if (userRun) {
+        AppAnalytics.simulation(
+          from: from,
+          to: to,
+          rangeDays: days,
+          success: result.points.length >= 2,
+        );
+      } else if (result.points.length < 2) {
+        AppAnalytics.ratesFailed(reason: 'simulation_load_failed');
+      }
       final RatesProvider rates = context.read<RatesProvider>();
       final bool online = rates.hasData && !rates.isOffline;
       setState(() {
@@ -107,6 +111,16 @@ class _SimulationPageState extends State<SimulationPage> {
       }
     } catch (_) {
       if (!mounted || id != _loadId) return;
+      if (userRun) {
+        AppAnalytics.simulation(
+          from: from,
+          to: to,
+          rangeDays: days,
+          success: false,
+        );
+      } else {
+        AppAnalytics.ratesFailed(reason: 'simulation_load_failed');
+      }
       final RatesProvider rates = context.read<RatesProvider>();
       setState(() {
         _points = <RatePoint>[];
@@ -121,7 +135,7 @@ class _SimulationPageState extends State<SimulationPage> {
   void _setRange(ChartRange range) {
     if (range.label == _range.label) return;
     setState(() => _range = range);
-    _load(userRun: true);
+    _load();
   }
 
   Future<void> _presentResultSheet() async {
@@ -240,7 +254,7 @@ class _SimulationPageState extends State<SimulationPage> {
                         _from = _to;
                         _to = old;
                       });
-                      _load(userRun: true);
+                      _load();
                     },
                   ),
                 ),
@@ -273,7 +287,10 @@ class _SimulationPageState extends State<SimulationPage> {
                           keyboardType: const TextInputType.numberWithOptions(
                               decimal: true),
                           textAlign: TextAlign.right,
-                          onChanged: (_) => setState(() {}),
+                          onChanged: (_) {
+                            AppAnalytics.amountEntered();
+                            setState(() {});
+                          },
                           style: TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.w700,
@@ -680,7 +697,7 @@ class _SimulationPageState extends State<SimulationPage> {
             _to = picked.code;
           }
         });
-        await _load(userRun: true);
+        await _load();
       },
       borderRadius: BorderRadius.circular(12),
       child: Container(

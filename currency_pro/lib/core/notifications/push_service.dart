@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import '../analytics/app_analytics.dart';
 import 'alert_notifications.dart';
 
 /// Background / terminated-state handler. Must be a top-level function.
@@ -259,6 +260,7 @@ class PushService {
   void openRoute(String? route) {
     String? path = _routeFromPayload(route);
     if (path == null || path.isEmpty || !path.startsWith('/')) return;
+    AppAnalytics.markOpenedFromNotification();
     final NavigatorState? nav = navigatorKey.currentState;
     if (nav == null) {
       _pendingRoute = path;

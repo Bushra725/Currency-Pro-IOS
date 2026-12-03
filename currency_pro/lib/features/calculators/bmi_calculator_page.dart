@@ -92,7 +92,10 @@ class _BmiCalculatorPageState extends State<BmiCalculatorPage> {
                   min: 100,
                   max: 220,
                   divisions: 120,
-                  onChanged: (double v) => setState(() => _heightCm = v),
+                  onChanged: (double v) {
+                    AppAnalytics.amountEntered();
+                    setState(() => _heightCm = v);
+                  },
                   onChangeEnd: (double value) => AppAnalytics.slid('bmi_height_slider', value),
                 ),
                 const SizedBox(height: 6),
@@ -117,7 +120,10 @@ class _BmiCalculatorPageState extends State<BmiCalculatorPage> {
                   min: 25,
                   max: 200,
                   divisions: 350,
-                  onChanged: (double v) => setState(() => _weightKg = v),
+                  onChanged: (double v) {
+                    AppAnalytics.amountEntered();
+                    setState(() => _weightKg = v);
+                  },
                   onChangeEnd: (double value) => AppAnalytics.slid('bmi_weight_slider', value),
                 ),
               ],

@@ -38,6 +38,9 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <meta-data
+            android:name="google_analytics_automatic_screen_reporting_enabled"
+            android:value="false" />
         <!-- Live AdMob app ID. Do not replace with Google's sample
              ca-app-pub-3940256099942544~3347511713 or a placeholder. -->
         <meta-data
