@@ -78,6 +78,15 @@ class AppAnalytics {
   static const String adPlacementHomeScreenButton = 'back_to_home';
   static const String verticalTabBar = 'vertical_tab_bar';
 
+  /// Firebase reserved automatic events. The SDK logs these; do not logEvent.
+  static const Set<String> automaticSdkEvents = <String>{
+    'first_open',
+    'session_start',
+    'app_update',
+    'os_update',
+    'app_exception',
+  };
+
   static const Set<String> sheetEventNames = <String>{
     customAds,
     screenView,
@@ -128,6 +137,11 @@ class AppAnalytics {
         );
       } catch (e) {
         debugPrint('Analytics consent failed: $e');
+      }
+      try {
+        await _analytics!.setSessionTimeoutDuration(const Duration(minutes: 30));
+      } catch (e) {
+        debugPrint('Analytics session timeout failed: $e');
       }
       _crashlytics = FirebaseCrashlytics.instance;
       await _crashlytics!.setCrashlyticsCollectionEnabled(true);
@@ -1227,6 +1241,10 @@ class AppAnalytics {
   }
 
   static void log(String name, [Map<String, Object>? parameters]) {
+    if (automaticSdkEvents.contains(name)) {
+      debugPrint('[Analytics] skipped reserved automatic event "$name"');
+      return;
+    }
     if (!sheetEventNames.contains(name)) {
       debugPrint('[Analytics] dropped non-sheet event "$name"');
       return;

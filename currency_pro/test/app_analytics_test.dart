@@ -27,6 +27,31 @@ void main() {
     expect(AppAnalytics.isPayingUser, 'is_paying_user');
   });
 
+  test('reserved automatic events are not logged by the app', () {
+    expect(
+      AppAnalytics.automaticSdkEvents,
+      <String>{
+        'first_open',
+        'session_start',
+        'app_update',
+        'os_update',
+        'app_exception',
+      },
+    );
+    final List<String> names = <String>[];
+    AppAnalytics.onLog = (String name, Map<String, Object>? _) {
+      names.add(name);
+    };
+    AppAnalytics.resetForTest();
+    AppAnalytics.log('first_open');
+    AppAnalytics.log('session_start');
+    AppAnalytics.log('app_update');
+    AppAnalytics.log('os_update');
+    AppAnalytics.log('app_exception');
+    AppAnalytics.onLog = null;
+    expect(names, isEmpty);
+  });
+
   test('non-sheet event names are dropped', () {
     final List<String> names = <String>[];
     AppAnalytics.onLog = (String name, Map<String, Object>? _) {

@@ -210,15 +210,21 @@ final class IamHost: NSObject, InAppMessagingDisplay {
   ) -> Bool {
     Self.enableFirebaseDebugIfNeeded()
     IamHost.prepareBeforeFirebase()
-    // GADDelayAppMeasurementInit also delays Firebase Analytics. Start
-    // Mobile Ads first so IAM can fetch campaigns at configure time.
+    // Consent + collection must be on BEFORE configure so the SDK can emit
+    // first_open, session_start, app_update, os_update, and app_exception.
+    Analytics.setConsent([
+      .analyticsStorage: .granted,
+      .adStorage: .granted,
+      .adUserData: .granted,
+      .adPersonalization: .granted,
+    ])
+    Analytics.setAnalyticsCollectionEnabled(true)
     MobileAds.shared.start { _ in
       NSLog("[IAM] MobileAds started — Analytics/IAM can fetch")
     }
     if FirebaseApp.app() == nil {
       FirebaseApp.configure()
     }
-    Analytics.setAnalyticsCollectionEnabled(true)
     Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(true)
     IamHost.shared.start()
     DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {

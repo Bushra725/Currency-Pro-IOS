@@ -6,9 +6,8 @@ import 'package:flutter/widgets.dart';
 
 /// Asks iOS for the App Tracking Transparency prompt.
 ///
-/// Apple only shows it while the app is [AppLifecycleState.resumed], and
-/// AdMob must not be initialized until this returns when
-/// `GADDelayAppMeasurementInit` is true.
+/// Apple only shows it while the app is [AppLifecycleState.resumed]. Analytics
+/// automatic events start at native launch; this only gates Dart ad requests.
 class IosTracking {
   const IosTracking._();
 

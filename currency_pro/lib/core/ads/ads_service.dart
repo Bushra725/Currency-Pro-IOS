@@ -924,8 +924,8 @@ class AdsService extends ChangeNotifier {
     _initialized = true;
     _bindHostChannel();
     try {
-      // GADDelayAppMeasurementInit is true on iOS. AdMob will not fill
-      // app-open / interstitial until ATT has been answered.
+      // ATT before the first Dart ad request so IDFA is available. Analytics
+      // automatic events start at native launch and do not wait for this.
       await IosTracking.request();
       // Do not register testDeviceIds. That made this phone serve Google
       // sample creatives on live unit IDs (Internal testing looked mixed).
