@@ -117,7 +117,7 @@ class AppAnalytics {
   static bool _viewedAdOnScreen = false;
   static bool _amountStepLogged = false;
   static bool _toolTrioSent = false;
-  static bool _sessionStartSent = false;
+  static bool _sessionTimeoutRestored = false;
   static String? _pendingToolScreen;
 
   static bool get _supported =>
@@ -145,18 +145,16 @@ class AppAnalytics {
         debugPrint('Analytics consent failed: $e');
       }
       await _analytics!.setAnalyticsCollectionEnabled(true);
+      // session_start is reserved — logEvent('session_start') is dropped and
+      // DebugView shows `error` instead. Expire any 30-minute session from a
+      // previous launch so the SDK emits a real session_start before the
+      // first sheet event. Restore 30 minutes after that first event.
       try {
-        await _analytics!.setSessionTimeoutDuration(const Duration(minutes: 30));
-      } catch (e) {
-        debugPrint('Analytics session timeout failed: $e');
-      }
-      await _sendSessionStart();
-      try {
-        debugPrint(
-          '[Analytics] session_id=${await _analytics!.getSessionId()}',
+        await _analytics!.setSessionTimeoutDuration(
+          const Duration(milliseconds: 1),
         );
       } catch (e) {
-        debugPrint('Analytics session id failed: $e');
+        debugPrint('Analytics session timeout failed: $e');
       }
       _crashlytics = FirebaseCrashlytics.instance;
       await _crashlytics!.setCrashlyticsCollectionEnabled(true);
@@ -1248,20 +1246,8 @@ class AppAnalytics {
     _viewedAdOnScreen = false;
     _amountStepLogged = false;
     _toolTrioSent = false;
-    _sessionStartSent = false;
+    _sessionTimeoutRestored = false;
     _pendingToolScreen = null;
-  }
-
-  static Future<void> _sendSessionStart() async {
-    if (_sessionStartSent) return;
-    _sessionStartSent = true;
-    final FirebaseAnalytics? analytics = _analytics;
-    if (analytics == null) return;
-    try {
-      await analytics.logEvent(name: 'session_start');
-    } catch (e) {
-      debugPrint('Analytics session_start failed: $e');
-    }
   }
 
   static void log(String name, [Map<String, Object>? parameters]) {
@@ -1291,8 +1277,21 @@ class AppAnalytics {
       // One SDK method for every sheet event so native logging cannot
       // reorder screen_view / select_content ahead of screen_exit.
       await analytics.logEvent(name: name, parameters: params);
+      await _restoreSessionTimeout(analytics);
     } catch (e) {
       debugPrint('Analytics $name failed: $e');
+    }
+  }
+
+  static Future<void> _restoreSessionTimeout(
+    FirebaseAnalytics analytics,
+  ) async {
+    if (_sessionTimeoutRestored) return;
+    _sessionTimeoutRestored = true;
+    try {
+      await analytics.setSessionTimeoutDuration(const Duration(minutes: 30));
+    } catch (e) {
+      debugPrint('Analytics session timeout restore failed: $e');
     }
   }
 

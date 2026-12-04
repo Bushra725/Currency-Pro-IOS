@@ -209,7 +209,10 @@ enum AnalyticsSession {
     Analytics.setAnalyticsCollectionEnabled(true)
     guard !armed else { return }
     armed = true
-    Analytics.logEvent("session_start", parameters: nil)
+    // session_start is reserved — logEvent is dropped and DebugView shows
+    // `error`. Expire any previous 30-minute session so the SDK emits a
+    // real session_start on the next event (usually screen_view).
+    Analytics.setSessionTimeoutInterval(0.001)
   }
 }
 

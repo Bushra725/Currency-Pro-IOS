@@ -8,6 +8,10 @@ import com.google.firebase.analytics.FirebaseAnalytics.ConsentType
 
 /// Grants Analytics consent at process start so the SDK can emit
 /// first_open / session_start before Flutter's first frame.
+///
+/// Do not call logEvent("session_start"): it is reserved, dropped, and
+/// replaced with an `error` event. Expire the previous 30-minute session
+/// instead so the next real event starts a new session.
 class CurrencyProApplication : Application() {
     override fun onCreate() {
         super.onCreate()
@@ -31,7 +35,7 @@ class CurrencyProApplication : Application() {
             analytics.setAnalyticsCollectionEnabled(true)
             if (sessionArmed) return
             sessionArmed = true
-            analytics.logEvent("session_start", null)
+            analytics.setSessionTimeoutDuration(1)
         }
     }
 }

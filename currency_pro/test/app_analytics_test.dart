@@ -50,6 +50,7 @@ void main() {
     AppAnalytics.log('app_exception');
     AppAnalytics.onLog = null;
     expect(names, isEmpty);
+    expect(AppAnalytics.sheetEventNames.contains('session_start'), isFalse);
   });
 
   test('non-sheet event names are dropped', () {
