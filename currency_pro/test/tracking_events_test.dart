@@ -224,16 +224,22 @@ void main() {
     );
     expect(
       names(),
-      <String>['select_content', 'feature_start', 'screen_exit', 'screen_view'],
+      <String>['select_content', 'screen_exit', 'screen_view'],
     );
-    expect(paramsOf('feature_start')?['feature_category'], 'calculator');
-    expect(paramsOf('feature_start')?['feature_screen'], 'loan');
+    expect(names(), isNot(contains('feature_start')));
     expect(paramsOf('screen_view')?['screen_name'], 'loan');
     expect(paramsOf('screen_exit')?['screen_name'], 'calculator_hub_screen');
     logged.clear();
     AppAnalytics.amountEntered();
-    expect(names(), <String>['feature_step_progress', 'feature_complete']);
+    expect(
+      names(),
+      <String>['feature_start', 'feature_step_progress', 'feature_complete'],
+    );
+    expect(paramsOf('feature_start')?['feature_category'], 'calculator');
+    expect(paramsOf('feature_start')?['feature_screen'], 'loan');
     expect(paramsOf('feature_step_progress')?['feature_category'], 'calculator');
+    expect(paramsOf('feature_step_progress')?['step_number'], 1);
+    expect(paramsOf('feature_step_progress')?['step_name'], 'file_selected');
     expect(paramsOf('feature_complete')?['feature_category'], 'calculator');
   });
 

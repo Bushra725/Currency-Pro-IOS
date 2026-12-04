@@ -202,6 +202,17 @@ final class IamHost: NSObject, InAppMessagingDisplay {
   }
 }
 
+enum AnalyticsSession {
+  private static var armed = false
+
+  static func arm() {
+    Analytics.setAnalyticsCollectionEnabled(true)
+    guard !armed else { return }
+    armed = true
+    Analytics.logEvent("session_start", parameters: nil)
+  }
+}
+
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   override func application(
@@ -222,6 +233,7 @@ final class IamHost: NSObject, InAppMessagingDisplay {
       .adPersonalization: .granted,
     ])
     Analytics.setAnalyticsCollectionEnabled(true)
+    AnalyticsSession.arm()
     MobileAds.shared.start { _ in
       NSLog("[IAM] MobileAds started — Analytics/IAM can fetch")
     }
@@ -236,6 +248,11 @@ final class IamHost: NSObject, InAppMessagingDisplay {
     FLTFirebaseMessagingPlugin.configureNotificationCenterDelegate()
     application.registerForRemoteNotifications()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  override func applicationDidBecomeActive(_ application: UIApplication) {
+    super.applicationDidBecomeActive(application)
+    AnalyticsSession.arm()
   }
 
   override func application(

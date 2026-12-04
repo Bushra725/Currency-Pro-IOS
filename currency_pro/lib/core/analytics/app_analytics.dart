@@ -117,6 +117,8 @@ class AppAnalytics {
   static bool _viewedAdOnScreen = false;
   static bool _amountStepLogged = false;
   static bool _toolTrioSent = false;
+  static bool _sessionStartSent = false;
+  static String? _pendingToolScreen;
 
   static bool get _supported =>
       !kIsWeb &&
@@ -148,6 +150,7 @@ class AppAnalytics {
       } catch (e) {
         debugPrint('Analytics session timeout failed: $e');
       }
+      await _sendSessionStart();
       try {
         debugPrint(
           '[Analytics] session_id=${await _analytics!.getSessionId()}',
@@ -269,25 +272,6 @@ class AppAnalytics {
     });
   }
 
-  static void _beginToolIfNeeded(String featureCategory, {String? featureScreen}) {
-    if (AnalyticsBreadcrumbTracker.activeFeature == featureCategory) return;
-    logFeatureStart(
-      featureCategory: featureCategory,
-      featureScreen: featureScreen,
-    );
-  }
-
-  static void _ensureToolFlow(String featureCategory, {String? featureScreen}) {
-    _beginToolIfNeeded(featureCategory, featureScreen: featureScreen);
-    if (_amountStepLogged) return;
-    _amountStepLogged = true;
-    logFeatureStepProgress(
-      featureCategory: featureCategory,
-      stepNumber: 1,
-      stepName: 'file_selected',
-    );
-  }
-
   static String _activeToolCategory() {
     return AnalyticsBreadcrumbTracker.activeFeature ??
         (isToolWorkflow(currentScreen)
@@ -308,10 +292,20 @@ class AppAnalytics {
     if (!_toolCategories.contains(category)) return;
     if (_toolTrioSent && success) return;
     _toolTrioSent = true;
-    _ensureToolFlow(
-      category,
-      featureScreen: featureScreen ??
-          AnalyticsBreadcrumbTracker.activeFeatureScreen,
+    final String screen = featureScreen ??
+        _pendingToolScreen ??
+        AnalyticsBreadcrumbTracker.activeFeatureScreen ??
+        visibleEventScreenName();
+    _pendingToolScreen = null;
+    logFeatureStart(
+      featureCategory: category,
+      featureScreen: screen,
+    );
+    _amountStepLogged = true;
+    logFeatureStepProgress(
+      featureCategory: category,
+      stepNumber: 1,
+      stepName: 'file_selected',
     );
     if (!success) {
       logFeatureComplete(
@@ -343,13 +337,11 @@ class AppAnalytics {
     );
   }
 
-  /// Case 3: hub card → specific tool. Call after select_content, before push.
+  /// Remember the destination tool. Do not log feature_start here — that
+  /// event belongs in the start → step → complete burst when the tool is used.
   static void startToolFromCard(String screen) {
     if (!isToolWorkflow(screen)) return;
-    logFeatureStart(
-      featureCategory: categoryForScreen(screen),
-      featureScreen: sheetScreenName(screen),
-    );
+    _pendingToolScreen = sheetScreenName(screen);
   }
 
   /// First amount / value entry on a tool screen.
@@ -1256,6 +1248,20 @@ class AppAnalytics {
     _viewedAdOnScreen = false;
     _amountStepLogged = false;
     _toolTrioSent = false;
+    _sessionStartSent = false;
+    _pendingToolScreen = null;
+  }
+
+  static Future<void> _sendSessionStart() async {
+    if (_sessionStartSent) return;
+    _sessionStartSent = true;
+    final FirebaseAnalytics? analytics = _analytics;
+    if (analytics == null) return;
+    try {
+      await analytics.logEvent(name: 'session_start');
+    } catch (e) {
+      debugPrint('Analytics session_start failed: $e');
+    }
   }
 
   static void log(String name, [Map<String, Object>? parameters]) {

@@ -18,6 +18,7 @@ class SceneDelegate: FlutterSceneDelegate {
   override func sceneDidBecomeActive(_ scene: UIScene) {
     super.sceneDidBecomeActive(scene)
     Analytics.setAnalyticsCollectionEnabled(true)
+    AnalyticsSession.arm()
     AdsHost.pinFlutterWindow(scene)
     NativeAppOpenAd.shared.attach(scene)
     IamHost.shared.onForeground()

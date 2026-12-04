@@ -56,6 +56,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
+        CurrencyProApplication.ensureAnalyticsSession(this)
         // AdActivity covering us is gone. Dart uses this to unstick a
         // missed onAdDismissed so banner / native / later App Open work.
         adsHostChannel?.invokeMethod("activityResumed", null)
