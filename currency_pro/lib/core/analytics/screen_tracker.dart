@@ -10,7 +10,6 @@ class ScreenTracker extends NavigatorObserver {
 
   static String get current => AppAnalytics.currentScreen;
   static set current(String value) => AppAnalytics.currentScreen = value;
-  static String? _restoreAfterDrawer;
 
   static bool launchOverlay = true;
   static String _underLaunch = 'converter';
@@ -22,12 +21,26 @@ class ScreenTracker extends NavigatorObserver {
   }
 
   static String nameOf(Route<dynamic>? route) {
-    if (route == null) return 'unknown';
+    final String fallback = _knownScreen();
+    if (route == null) return fallback;
     final String? name = route.settings.name;
     if (name == null || name.isEmpty) {
-      return route is PopupRoute ? 'popup' : 'unknown';
+      return fallback;
     }
-    return Routes.analyticsName(name);
+    final String mapped = Routes.analyticsName(name);
+    if (mapped == 'unknown' || mapped.isEmpty) return fallback;
+    return mapped;
+  }
+
+  static String _knownScreen() {
+    if (current.isNotEmpty && current != 'unknown' && current != 'none') {
+      return current;
+    }
+    final String last = AnalyticsBreadcrumbTracker.lastScreen;
+    if (last != 'none' && last != 'unknown' && last.isNotEmpty) {
+      return last;
+    }
+    return 'converter';
   }
 
   static bool _isVisibleScreen(Route<dynamic> route) {
@@ -36,12 +49,15 @@ class ScreenTracker extends NavigatorObserver {
   }
 
   static void _log(String from, String to, String action) {
+    final String dest = to == 'unknown' || to.isEmpty ? _knownScreen() : to;
+    final String origin = from == 'unknown' || from.isEmpty ? _knownScreen() : from;
     final bool coldStart = AnalyticsBreadcrumbTracker.lastScreen == 'none';
-    if (from == to && action != 'back' && !coldStart) return;
+    if (dest == 'unknown') return;
+    if (origin == dest && action != 'back' && !coldStart) return;
     final String entry = action == 'back' ? 'back_button' : 'home_card';
     AppAnalytics.logScreenView(
-      screenName: to,
-      previousScreen: coldStart ? 'none' : AppAnalytics.sheetScreenName(from),
+      screenName: dest,
+      previousScreen: coldStart ? 'none' : AppAnalytics.sheetScreenName(origin),
       entryMethod: entry,
     );
     if (!launchOverlay) {
@@ -57,14 +73,9 @@ class ScreenTracker extends NavigatorObserver {
 
   static void onDrawerChanged(bool open) {
     if (open) {
-      _restoreAfterDrawer = current;
+      // Hamburger only. The drawer is not a screen, so closing it must not
+      // replay screen_view of the previous page after a Case 1/2 navigation.
       logSelectDrawer();
-      return;
-    }
-    final String? restore = _restoreAfterDrawer;
-    _restoreAfterDrawer = null;
-    if (restore != null && restore.isNotEmpty) {
-      setManual(restore);
     }
   }
 
@@ -84,7 +95,7 @@ class ScreenTracker extends NavigatorObserver {
       return;
     }
     _log(current, to, 'open');
-    current = to;
+    if (to != 'unknown' && to.isNotEmpty) current = to;
   }
 
   @override
@@ -97,7 +108,9 @@ class ScreenTracker extends NavigatorObserver {
     if (!_isVisibleScreen(route)) return;
     final String previous = nameOf(previousRoute);
     _log(nameOf(route), previous, 'back');
-    current = previousRoute == null ? current : previous;
+    if (previousRoute != null && previous != 'unknown' && previous.isNotEmpty) {
+      current = previous;
+    }
   }
 
   @override
@@ -105,14 +118,12 @@ class ScreenTracker extends NavigatorObserver {
     if (newRoute == null || !_isVisibleScreen(newRoute)) return;
     final String to = nameOf(newRoute);
     _log(current, to, 'replace');
-    current = to;
+    if (to != 'unknown' && to.isNotEmpty) current = to;
   }
 
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    if (!_isVisibleScreen(route)) return;
-    final String previous = nameOf(previousRoute);
-    _log(nameOf(route), previous, 'remove');
-    if (previousRoute != null) current = previous;
+    // Stack cleanup after pushAndRemoveUntil. didPush/didPop already
+    // logged the visible screen; logging here duplicated screen_exit.
   }
 }

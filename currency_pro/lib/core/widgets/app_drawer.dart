@@ -232,7 +232,10 @@ class AppDrawer extends StatelessWidget {
               ads = context.read<AdsService>();
             } catch (_) {}
             final String from = current;
-            AppAnalytics.tap('drawer_${Routes.analyticsName(route)}');
+            AppAnalytics.tap(
+              'drawer_${Routes.analyticsName(route)}',
+              <String, Object>{'screen_name': AppAnalytics.verticalTabBar},
+            );
             Navigator.of(context).pop();
             if (selected) return;
             if (route == Routes.home) {

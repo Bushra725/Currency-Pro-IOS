@@ -60,9 +60,15 @@ void main() {
     AppAnalytics.adRequested(format: 'interstitial');
     AppAnalytics.adClicked(format: 'banner');
     AppAnalytics.adClosed(format: 'app_open');
+    expect(names(), isEmpty);
+  });
+
+  test('custom_ads fires for banner native and app open impressions', () {
     AppAnalytics.adShownEvent(format: 'banner', placement: 'bottom');
     AppAnalytics.adShownEvent(format: 'native', placement: 'feed');
-    expect(names(), isEmpty);
+    AppAnalytics.adShownEvent(format: 'app_open', placement: 'app_open');
+    expect(names(), <String>['custom_ads', 'custom_ads', 'custom_ads']);
+    expect(paramsOf('custom_ads')?['ad_format'], 'app_open');
   });
 
   test('screen_view sends every sheet parameter', () {
@@ -90,16 +96,38 @@ void main() {
     expect(AppAnalytics.sheetScreenName('splash'), 'splash_screen');
     expect(AppAnalytics.sheetScreenName('converter'), 'home_dashboard');
     expect(AppAnalytics.sheetScreenName('simulation'), 'tool_input_screen');
+    expect(AppAnalytics.sheetScreenName('multi_currency'), 'multi_currency_converter');
     expect(AppAnalytics.sheetScreenName('trip_detail'), 'result_preview_screen');
     expect(AppAnalytics.sheetScreenName('premium'), 'paywall_screen');
     expect(AppAnalytics.sheetScreenName('settings'), 'settings_screen');
     expect(AppAnalytics.sheetScreenName('calculators'), 'calculator_hub_screen');
     expect(AppAnalytics.sheetScreenName('converters'), 'unit_converter_hub_screen');
+    expect(AppAnalytics.sheetScreenName('vertical_tab_bar'), 'vertical_tab_bar');
     expect(AppAnalytics.classForScreen('converter'), 'MainActivity');
     expect(AppAnalytics.classForScreen('premium'), 'PaywallDialog');
     expect(AppAnalytics.classForScreen('simulation'), 'EditorFragment');
     expect(AppAnalytics.categoryForScreen('converter'), 'general_navigation');
     expect(AppAnalytics.categoryForScreen('simulation'), 'currency_converter');
+  });
+
+  test('drawer select_content uses vertical_tab_bar', () {
+    AppAnalytics.currentScreen = 'simulation';
+    AppAnalytics.tap('drawer_settings');
+    expect(paramsOf('select_content')?['screen_name'], 'vertical_tab_bar');
+    expect(paramsOf('select_content')?['item_id'], 'btn_drawer_settings');
+    expect(names(), isNot(contains('screen_view')));
+  });
+
+  test('unknown screen names fall back to the last real screen', () {
+    AppAnalytics.logScreenView(screenName: 'converter');
+    logged.clear();
+    AppAnalytics.currentScreen = 'unknown';
+    AppAnalytics.tap('quick_swap');
+    expect(paramsOf('select_content')?['screen_name'], isNot('unknown'));
+    expect(paramsOf('select_content')?['screen_name'], 'home_dashboard');
+    logged.clear();
+    AppAnalytics.logScreenView(screenName: 'unknown');
+    expect(names(), isNot(contains('screen_view')));
   });
 
   test('select_content sends every sheet parameter', () {
@@ -162,6 +190,7 @@ void main() {
     );
     expect(names(), <String>['select_content', 'screen_exit', 'screen_view']);
     expect(names(), isNot(contains('feature_start')));
+    expect(paramsOf('select_content')?['screen_name'], 'vertical_tab_bar');
     expect(paramsOf('screen_view')?['screen_name'], 'tool_input_screen');
   });
 
@@ -183,6 +212,27 @@ void main() {
     expect(paramsOf('screen_exit')?['screen_name'], 'calculator_hub_screen');
   });
 
+  test('drawer close does not replay the previous screen', () {
+    AppAnalytics.logScreenView(screenName: 'converter');
+    logged.clear();
+    ScreenTracker.onDrawerChanged(true);
+    AppAnalytics.tap('drawer_trend_chart');
+    AppAnalytics.logScreenView(
+      screenName: 'trend_chart',
+      previousScreen: 'home_dashboard',
+    );
+    ScreenTracker.onDrawerChanged(false);
+    expect(names(), <String>[
+      'select_content',
+      'select_content',
+      'screen_exit',
+      'screen_view',
+    ]);
+    expect(paramsOf('screen_view')?['screen_name'], 'tool_input_screen');
+    expect(names().where((String n) => n == 'screen_view').length, 1);
+    expect(names(), isNot(contains('feature_start')));
+  });
+
   test('hub screens do not start a tool', () {
     AppAnalytics.logScreenView(screenName: 'converter');
     logged.clear();
@@ -200,7 +250,7 @@ void main() {
     AppAnalytics.amountEntered();
     logged.clear();
     AppAnalytics.ratesFailed(reason: 'timeout');
-    expect(names(), containsAll(<String>['feature_complete', 'app_error']));
+    expect(names(), <String>['feature_complete', 'app_error']);
     expect(paramsOf('feature_complete')?['status'], 'failed');
     expect(paramsOf('app_error')?['error_code'], 'ERR_TIMEOUT');
   });
@@ -333,15 +383,18 @@ void main() {
       },
     ));
     logged.clear();
+    ScreenTracker.onDrawerChanged(true);
     AppAnalytics.tap('drawer_multi_currency');
     nav.currentState!.pushNamed(Routes.multi);
     await tester.pumpAndSettle();
+    ScreenTracker.onDrawerChanged(false);
     expect(
       names().where((String n) => n == 'select_content' || n == 'screen_exit' || n == 'screen_view').toList(),
-      <String>['select_content', 'screen_exit', 'screen_view'],
+      <String>['select_content', 'select_content', 'screen_exit', 'screen_view'],
     );
+    expect(paramsOf('select_content')?['screen_name'], 'vertical_tab_bar');
     expect(names(), isNot(contains('feature_start')));
-    expect(paramsOf('screen_view')?['screen_name'], 'tool_input_screen');
+    expect(paramsOf('screen_view')?['screen_name'], 'multi_currency_converter');
     expect(names(), isNot(contains('multi_currency_open')));
     expect(names(), isNot(contains('screen_change')));
     logged.clear();
@@ -349,6 +402,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(paramsOf('screen_view')?['entry_method'], 'back_button');
     expect(paramsOf('screen_view')?['screen_name'], 'home_dashboard');
+    expect(
+      names().where((String n) => n == 'screen_exit').length,
+      1,
+    );
+    expect(paramsOf('screen_exit')?['screen_name'], 'multi_currency_converter');
     expect(names(), isNot(contains('feature_start')));
     logged.clear();
     nav.currentState!.pushNamed(Routes.settings);

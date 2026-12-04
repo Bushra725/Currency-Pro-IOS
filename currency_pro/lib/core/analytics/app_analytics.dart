@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_app_installations/firebase_app_installations.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -78,6 +76,7 @@ class AppAnalytics {
   static const String subscriptionTier = 'subscription_tier';
   static const String isPayingUser = 'is_paying_user';
   static const String adPlacementHomeScreenButton = 'back_to_home';
+  static const String verticalTabBar = 'vertical_tab_bar';
 
   static const Set<String> sheetEventNames = <String>{
     customAds,
@@ -120,8 +119,19 @@ class AppAnalytics {
       }
       _analytics = FirebaseAnalytics.instance;
       await _analytics!.setAnalyticsCollectionEnabled(true);
+      try {
+        await _analytics!.setConsent(
+          adStorageConsentGranted: true,
+          analyticsStorageConsentGranted: true,
+          adPersonalizationSignalsConsentGranted: true,
+          adUserDataConsentGranted: true,
+        );
+      } catch (e) {
+        debugPrint('Analytics consent failed: $e');
+      }
       _crashlytics = FirebaseCrashlytics.instance;
       await _crashlytics!.setCrashlyticsCollectionEnabled(true);
+      setSubscriptionUserProperties(tier: 'free', paying: false);
       try {
         await FirebaseInAppMessaging.instance
             .setAutomaticDataCollectionEnabled(true);
@@ -147,7 +157,6 @@ class AppAnalytics {
     String errorCode = 'none',
   }) {
     final String format = xzFormat(adFormat);
-    if (format != 'interstitial' && format != 'rewarded') return;
     if (adStatus == 'shown') _viewedAdOnScreen = true;
     final String screen = screenName ?? sheetScreenName(currentScreen);
     log(customAds, <String, Object>{
@@ -161,6 +170,10 @@ class AppAnalytics {
     });
   }
 
+  static String? _lastExitScreen;
+  static DateTime? _lastExitAt;
+  static Future<void> _sendChain = Future<void>.value();
+
   static void logScreenView({
     required String screenName,
     String? screenClass,
@@ -168,7 +181,14 @@ class AppAnalytics {
     String? entryMethod,
     String? featureCategory,
   }) {
-    final String mapped = sheetScreenName(screenName);
+    final String mapped = resolvedScreenName(screenName);
+    if (mapped == 'unknown' || mapped.isEmpty) return;
+    if (AnalyticsBreadcrumbTracker.lastScreen == mapped && mapped != 'none') {
+      if (screenName != 'unknown' && screenName.isNotEmpty) {
+        currentScreen = screenName;
+      }
+      return;
+    }
     final int spent = _secondsSince(AnalyticsBreadcrumbTracker.screenEnteredAt);
     if (AnalyticsBreadcrumbTracker.lastScreen != 'none') {
       logScreenExit(
@@ -202,6 +222,8 @@ class AppAnalytics {
       'entry_method': entry,
       'feature_category': featureCategory ?? categoryForScreen(screenName),
     });
+    _lastExitScreen = null;
+    _lastExitAt = null;
   }
 
   static void logFeatureStart({
@@ -288,11 +310,17 @@ class AppAnalytics {
     String selectionValue = 'none',
   }) {
     AnalyticsBreadcrumbTracker.onSelectContent(itemId);
+    final String screen = _isVerticalTabBarAction(itemId: itemId)
+        ? verticalTabBar
+        : resolvedScreenName(screenName);
     log(selectContent, <String, Object>{
       'content_type': contentType,
       'item_id': itemId,
-      'screen_name': screenName ?? sheetScreenName(currentScreen),
-      'feature_category': featureCategory ?? categoryForScreen(currentScreen),
+      'screen_name': screen,
+      'feature_category': featureCategory ??
+          (_isVerticalTabBarAction(itemId: itemId)
+              ? 'general_navigation'
+              : categoryForScreen(currentScreen)),
       'selection_value': selectionValue,
     });
   }
@@ -343,13 +371,23 @@ class AppAnalytics {
     int timeSpentSec = 0,
     String lastAction = 'none',
   }) {
+    final String mapped = resolvedScreenName(screenName);
+    if (mapped == 'unknown' || mapped.isEmpty) return;
+    final DateTime now = DateTime.now();
+    if (_lastExitScreen == mapped &&
+        _lastExitAt != null &&
+        now.difference(_lastExitAt!) < const Duration(milliseconds: 400)) {
+      return;
+    }
+    _lastExitScreen = mapped;
+    _lastExitAt = now;
     final String exit = exitType == 'app_minimized'
         ? 'app_minimized'
         : exitType == 'back_pressed'
             ? 'back_pressed'
             : 'task_abandoned';
     log(screenExit, <String, Object>{
-      'screen_name': sheetScreenName(screenName),
+      'screen_name': mapped,
       'exit_type': exit,
       'time_spent_sec': timeSpentSec,
       'last_action': sheetLastAction(lastAction),
@@ -517,7 +555,10 @@ class AppAnalytics {
     logSelectContent(
       contentType: _contentTypeFor(button),
       itemId: _itemIdFor(button),
-      selectionValue: extra == null ? 'none' : _clip('${extra['value'] ?? 'none'}'),
+      screenName: extra?['screen_name']?.toString() ?? screenNameForAction(button),
+      selectionValue: extra == null || extra['value'] == null
+          ? 'none'
+          : _clip('${extra['value']}'),
     );
   }
 
@@ -1175,6 +1216,9 @@ class AppAnalytics {
   static void resetForTest() {
     AnalyticsBreadcrumbTracker.reset();
     currentScreen = 'splash';
+    _lastExitScreen = null;
+    _lastExitAt = null;
+    _sendChain = Future<void>.value();
     _tutorialStarted = false;
     _tutorialCompleted = false;
     _openedFromNotification = false;
@@ -1192,7 +1236,8 @@ class AppAnalytics {
     if (!_supported) return;
     final FirebaseAnalytics? analytics = _analytics;
     if (analytics == null) return;
-    unawaited(_send(analytics, name, params));
+    // One FIFO queue so DebugView matches the sheet Cases 1–4.
+    _sendChain = _sendChain.then((_) => _send(analytics, name, params));
   }
 
   static Future<void> _send(
@@ -1201,45 +1246,9 @@ class AppAnalytics {
     Map<String, Object> params,
   ) async {
     try {
-      switch (name) {
-        case screenView:
-          await analytics.logScreenView(
-            screenName: params['screen_name'] as String?,
-            screenClass: params['screen_class'] as String?,
-            parameters: params,
-          );
-        case selectContent:
-          await analytics.logSelectContent(
-            contentType: '${params['content_type']}',
-            itemId: '${params['item_id']}',
-            parameters: params,
-          );
-        case viewPromotion:
-          await analytics.logViewPromotion(
-            promotionName: params['promotion_name'] as String?,
-            creativeSlot: params['creative_slot'] as String?,
-            parameters: params,
-          );
-        case beginCheckout:
-          await analytics.logBeginCheckout(
-            value: (params['value'] as num?)?.toDouble(),
-            currency: params['currency'] as String?,
-            parameters: params,
-          );
-        case purchaseEvent:
-          await analytics.logPurchase(
-            transactionId: params['transaction_id'] as String?,
-            value: (params['value'] as num?)?.toDouble(),
-            currency: params['currency'] as String?,
-            parameters: params,
-          );
-        case tutorialBegin:
-          await analytics.logTutorialBegin(parameters: params);
-        case tutorialComplete:
-          await analytics.logTutorialComplete(parameters: params);
-        default:
-          await analytics.logEvent(name: name, parameters: params);
-      }
+      // One SDK method for every sheet event so native logging cannot
+      // reorder screen_view / select_content ahead of screen_exit.
+      await analytics.logEvent(name: name, parameters: params);
     } catch (e) {
       debugPrint('Analytics $name failed: $e');
     }
@@ -1267,11 +1276,47 @@ class AppAnalytics {
 
   // -- Mapping --------------------------------------------------------------
 
+  static bool _isVerticalTabBarAction({String? button, String? itemId}) {
+    final String b = (button ?? '').toLowerCase();
+    final String id = (itemId ?? '').toLowerCase();
+    return b.startsWith('drawer_') || id.contains('btn_drawer_');
+  }
+
+  static String screenNameForAction(String button) {
+    if (_isVerticalTabBarAction(button: button, itemId: _itemIdFor(button))) {
+      return verticalTabBar;
+    }
+    return resolvedScreenName(currentScreen);
+  }
+
+  /// Never send `unknown` to Firebase. Fall back to the last real screen.
+  static String resolvedScreenName([String? raw]) {
+    final String value = (raw ?? currentScreen).trim();
+    if (value == verticalTabBar) return verticalTabBar;
+    if (value.isEmpty || value == 'unknown' || value == 'none') {
+      if (currentScreen.isNotEmpty &&
+          currentScreen != 'unknown' &&
+          currentScreen != 'none' &&
+          currentScreen != value) {
+        return sheetScreenName(currentScreen);
+      }
+      final String last = AnalyticsBreadcrumbTracker.lastScreen;
+      if (last != 'none' && last != 'unknown' && last.isNotEmpty) {
+        return last;
+      }
+      return 'home_dashboard';
+    }
+    return sheetScreenName(value);
+  }
+
   static String sheetScreenName(String internal) {
     switch (internal) {
       case 'none':
+        return 'none';
       case 'unknown':
-        return internal;
+        return resolvedScreenName('unknown');
+      case 'vertical_tab_bar':
+        return verticalTabBar;
       case 'splash':
       case 'splash_screen':
         return 'splash_screen';
@@ -1301,6 +1346,9 @@ class AppAnalytics {
       case 'converters':
       case 'unit_converter_hub_screen':
         return 'unit_converter_hub_screen';
+      case 'multi_currency':
+      case 'multi_currency_converter':
+        return 'multi_currency_converter';
       case 'trip_detail':
       case 'result_preview_screen':
         return 'result_preview_screen';
@@ -1315,6 +1363,7 @@ class AppAnalytics {
       case 'paywall_screen':
         return 'PaywallDialog';
       case 'tool_input_screen':
+      case 'multi_currency_converter':
       case 'result_preview_screen':
         return 'EditorFragment';
       default:
@@ -1327,6 +1376,7 @@ class AppAnalytics {
       'converter',
       'home_dashboard',
       'drawer',
+      'vertical_tab_bar',
       'splash',
       'splash_screen',
       'premium',
@@ -1352,6 +1402,7 @@ class AppAnalytics {
     };
     const Set<String> currency = <String>{
       'multi_currency',
+      'multi_currency_converter',
       'trend_chart',
       'metals',
       'rate_list',
@@ -1430,6 +1481,7 @@ class AppAnalytics {
 
   static const Set<String> _toolScreens = <String>{
     'multi_currency',
+    'multi_currency_converter',
     'trend_chart',
     'metals',
     'rate_list',

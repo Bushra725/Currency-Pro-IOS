@@ -109,6 +109,7 @@ class PremiumController extends ChangeNotifier {
     } catch (e) {
       debugPrint('Premium refresh failed: $e');
     }
+    AppAnalytics.setEntitlement(isPro: isPremium, productId: activeProductId);
   }
 
   Future<void> expireTesterLifetimeIfNeeded({bool force = false}) async {

@@ -1,4 +1,5 @@
 import AppTrackingTransparency
+import FirebaseAnalytics
 import FirebaseCore
 import FirebaseCrashlytics
 import FirebaseInAppMessaging
@@ -217,6 +218,7 @@ final class IamHost: NSObject, InAppMessagingDisplay {
     if FirebaseApp.app() == nil {
       FirebaseApp.configure()
     }
+    Analytics.setAnalyticsCollectionEnabled(true)
     Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(true)
     IamHost.shared.start()
     DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
