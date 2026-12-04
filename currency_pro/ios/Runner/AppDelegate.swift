@@ -210,8 +210,11 @@ final class IamHost: NSObject, InAppMessagingDisplay {
   ) -> Bool {
     Self.enableFirebaseDebugIfNeeded()
     IamHost.prepareBeforeFirebase()
-    // Consent + collection must be on BEFORE configure so the SDK can emit
-    // first_open, session_start, app_update, os_update, and app_exception.
+    if FirebaseApp.app() == nil {
+      FirebaseApp.configure()
+    }
+    // Consent after configure — APIs before configure are no-ops, and
+    // session_start is skipped forever if analytics_storage is still denied.
     Analytics.setConsent([
       .analyticsStorage: .granted,
       .adStorage: .granted,
@@ -221,9 +224,6 @@ final class IamHost: NSObject, InAppMessagingDisplay {
     Analytics.setAnalyticsCollectionEnabled(true)
     MobileAds.shared.start { _ in
       NSLog("[IAM] MobileAds started — Analytics/IAM can fetch")
-    }
-    if FirebaseApp.app() == nil {
-      FirebaseApp.configure()
     }
     Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(true)
     IamHost.shared.start()

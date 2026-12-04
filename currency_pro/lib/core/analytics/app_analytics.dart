@@ -129,7 +129,8 @@ class AppAnalytics {
         await Firebase.initializeApp();
       }
       _analytics = FirebaseAnalytics.instance;
-      await _analytics!.setAnalyticsCollectionEnabled(true);
+      // Consent must be granted before collection starts. session_start is
+      // automatic and is skipped forever if analytics_storage is still denied.
       try {
         await _analytics!.setConsent(
           adStorageConsentGranted: true,
@@ -140,10 +141,18 @@ class AppAnalytics {
       } catch (e) {
         debugPrint('Analytics consent failed: $e');
       }
+      await _analytics!.setAnalyticsCollectionEnabled(true);
       try {
         await _analytics!.setSessionTimeoutDuration(const Duration(minutes: 30));
       } catch (e) {
         debugPrint('Analytics session timeout failed: $e');
+      }
+      try {
+        debugPrint(
+          '[Analytics] session_id=${await _analytics!.getSessionId()}',
+        );
+      } catch (e) {
+        debugPrint('Analytics session id failed: $e');
       }
       _crashlytics = FirebaseCrashlytics.instance;
       await _crashlytics!.setCrashlyticsCollectionEnabled(true);
@@ -744,12 +753,12 @@ class AppAnalytics {
   }
 
   static void onboardingStep(int step) {
+    logTutorialBegin();
     logOnboardingStep(
       stepNumber: step,
       stepName: _onboardingStepName(step),
       userAction: step == 1 ? 'viewed' : 'next_clicked',
     );
-    if (step == 1) logTutorialBegin();
   }
 
   static void onboardingSkip(int fromStep) {

@@ -396,7 +396,7 @@ void main() {
 
   test('onboarding events match the sheet', () {
     AppAnalytics.onboardingStep(1);
-    expect(names(), <String>['onboarding_step', 'tutorial_begin']);
+    expect(names(), <String>['tutorial_begin', 'onboarding_step']);
     expect(paramsOf('tutorial_begin')?['onboarding_type'], 'first_launch_intro');
     expect(paramsOf('onboarding_step')?['step_number'], 1);
     expect(paramsOf('onboarding_step')?['step_name'], 'feature_intro_1');

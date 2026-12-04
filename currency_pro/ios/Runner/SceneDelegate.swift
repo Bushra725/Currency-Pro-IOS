@@ -1,4 +1,5 @@
 import AppTrackingTransparency
+import FirebaseAnalytics
 import Flutter
 import GoogleMobileAds
 import UIKit
@@ -16,6 +17,7 @@ class SceneDelegate: FlutterSceneDelegate {
 
   override func sceneDidBecomeActive(_ scene: UIScene) {
     super.sceneDidBecomeActive(scene)
+    Analytics.setAnalyticsCollectionEnabled(true)
     AdsHost.pinFlutterWindow(scene)
     NativeAppOpenAd.shared.attach(scene)
     IamHost.shared.onForeground()
