@@ -5,8 +5,13 @@ import '../notifications/local_notification_service.dart';
 import 'app_analytics.dart';
 
 /// Tracks the visible screen, including dialogs, sheets, splash and the drawer.
-class ScreenTracker extends NavigatorObserver {
-  ScreenTracker();
+class ScreenTracker extends RouteObserver<PageRoute<dynamic>> {
+  ScreenTracker() {
+    _active = this;
+  }
+
+  static ScreenTracker? _active;
+  static ScreenTracker get observer => _active ??= ScreenTracker();
 
   static String get current => AppAnalytics.currentScreen;
   static set current(String value) => AppAnalytics.currentScreen = value;
@@ -50,10 +55,19 @@ class ScreenTracker extends NavigatorObserver {
 
   static void _log(String from, String to, String action) {
     final String dest = to == 'unknown' || to.isEmpty ? _knownScreen() : to;
-    final String origin = from == 'unknown' || from.isEmpty ? _knownScreen() : from;
+    final String origin =
+        from == 'unknown' || from.isEmpty ? _knownScreen() : from;
+    if (dest == 'unknown' || dest.isEmpty) return;
     final bool coldStart = AnalyticsBreadcrumbTracker.lastScreen == 'none';
-    if (dest == 'unknown') return;
-    if (origin == dest && action != 'back' && !coldStart) return;
+    final String destMapped = AppAnalytics.sheetScreenName(dest);
+    final String last = AnalyticsBreadcrumbTracker.lastScreen;
+    if (action != 'back' &&
+        !coldStart &&
+        destMapped == last &&
+        last != 'none') {
+      current = dest;
+      return;
+    }
     final String entry = action == 'back' ? 'back_button' : 'home_card';
     AppAnalytics.logScreenView(
       screenName: dest,
@@ -100,11 +114,13 @@ class ScreenTracker extends NavigatorObserver {
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    super.didPush(route, previousRoute);
     _open(route);
   }
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    super.didPop(route, previousRoute);
     if (!_isVisibleScreen(route)) return;
     final String previous = nameOf(previousRoute);
     _log(nameOf(route), previous, 'back');
@@ -115,6 +131,7 @@ class ScreenTracker extends NavigatorObserver {
 
   @override
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    super.didReplace(newRoute: newRoute, oldRoute: oldRoute);
     if (newRoute == null || !_isVisibleScreen(newRoute)) return;
     final String to = nameOf(newRoute);
     _log(current, to, 'replace');
@@ -123,6 +140,7 @@ class ScreenTracker extends NavigatorObserver {
 
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    super.didRemove(route, previousRoute);
     // Stack cleanup after pushAndRemoveUntil. didPush/didPop already
     // logged the visible screen; logging here duplicated screen_exit.
   }

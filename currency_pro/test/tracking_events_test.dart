@@ -1,4 +1,5 @@
 import 'package:currency_pro/core/ads/ads_service.dart';
+import 'package:currency_pro/core/analytics/analytics_page.dart';
 import 'package:currency_pro/core/analytics/app_analytics.dart';
 import 'package:currency_pro/core/analytics/screen_tracker.dart';
 import 'package:currency_pro/core/remote/remote_config_service.dart';
@@ -107,6 +108,11 @@ void main() {
     expect(AppAnalytics.sheetScreenName('premium'), 'paywall_screen');
     expect(AppAnalytics.sheetScreenName('settings'), 'settings_screen');
     expect(AppAnalytics.sheetScreenName('calculators'), 'calculator_hub_screen');
+    expect(AppAnalytics.sheetScreenName('loan'), 'loan');
+    expect(AppAnalytics.sheetScreenName('scientific'), 'scientific');
+    expect(AppAnalytics.sheetScreenName('bmi'), 'bmi');
+    expect(AppAnalytics.sheetScreenName('unit_length'), 'unit_length');
+    expect(AppAnalytics.sheetScreenName('height'), 'height');
     expect(AppAnalytics.sheetScreenName('converters'), 'unit_converter_hub_screen');
     expect(AppAnalytics.sheetScreenName('vertical_tab_bar'), 'vertical_tab_bar');
     expect(AppAnalytics.classForScreen('converter'), 'MainActivity');
@@ -170,13 +176,15 @@ void main() {
     AppAnalytics.logScreenView(screenName: 'converter');
     logged.clear();
     AppAnalytics.amountEntered();
-    expect(names(), <String>['feature_start', 'feature_step_progress']);
+    expect(
+      names(),
+      <String>['feature_start', 'feature_step_progress', 'feature_complete'],
+    );
     expect(paramsOf('feature_start')?['feature_category'], 'currency_converter');
     expect(paramsOf('feature_start')?['feature_screen'], 'home_dashboard');
     expect(paramsOf('feature_step_progress')?['feature_category'], 'currency_converter');
     expect(paramsOf('feature_step_progress')?['step_number'], 1);
     expect(paramsOf('feature_step_progress')?['step_name'], 'file_selected');
-    expect(names(), isNot(contains('feature_complete')));
     AppAnalytics.conversion(from: 'USD', to: 'PKR', amount: 1);
     expect(
       names(),
@@ -184,14 +192,10 @@ void main() {
     );
   });
 
-  test('currency and unit picks are step progress only', () {
+  test('currency and unit picks do not start a tool', () {
     AppAnalytics.selectedCurrency(code: 'PKR', role: 'to');
-    expect(names(), <String>['feature_step_progress']);
-    expect(names(), isNot(contains('feature_complete')));
-    logged.clear();
     AppAnalytics.unit(category: 'length');
-    expect(names(), <String>['feature_step_progress']);
-    expect(names(), isNot(contains('feature_complete')));
+    expect(names(), isEmpty);
   });
 
   test('sidebar tool open is select_content then screen_exit then screen_view', () {
@@ -226,6 +230,11 @@ void main() {
     expect(paramsOf('feature_start')?['feature_screen'], 'loan');
     expect(paramsOf('screen_view')?['screen_name'], 'loan');
     expect(paramsOf('screen_exit')?['screen_name'], 'calculator_hub_screen');
+    logged.clear();
+    AppAnalytics.amountEntered();
+    expect(names(), <String>['feature_step_progress', 'feature_complete']);
+    expect(paramsOf('feature_step_progress')?['feature_category'], 'calculator');
+    expect(paramsOf('feature_complete')?['feature_category'], 'calculator');
   });
 
   test('drawer close does not replay the previous screen', () {
@@ -275,7 +284,6 @@ void main() {
     AppAnalytics.logScreenView(screenName: 'simulation');
     logged.clear();
     AppAnalytics.amountEntered();
-    AppAnalytics.conversion(from: 'USD', to: 'PKR', amount: 1);
     expect(
       names(),
       <String>['feature_start', 'feature_step_progress', 'feature_complete'],
@@ -453,6 +461,91 @@ void main() {
     expect(p?['previous_action'], isNotNull);
     expect(p?['network_status'], isNotNull);
     expect(p?['is_fatal'], 'false');
+  });
+
+  testWidgets('calculator hub sub screens log screen_exit and screen_view',
+      (WidgetTester tester) async {
+    ScreenTracker.launchOverlay = false;
+    final GlobalKey<NavigatorState> nav = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(MaterialApp(
+      navigatorKey: nav,
+      navigatorObservers: <NavigatorObserver>[ScreenTracker.observer],
+      initialRoute: Routes.calculators,
+      routes: <String, WidgetBuilder>{
+        Routes.calculators: (_) => const AnalyticsPage(
+              name: 'calculators',
+              child: Text('hub'),
+            ),
+        Routes.loan: (_) => const AnalyticsPage(
+              name: 'loan',
+              child: Text('loan'),
+            ),
+        Routes.scientific: (_) => const AnalyticsPage(
+              name: 'scientific',
+              child: Text('scientific'),
+            ),
+      },
+    ));
+    await tester.pumpAndSettle();
+    logged.clear();
+    nav.currentState!.pushNamed(Routes.loan);
+    await tester.pumpAndSettle();
+    expect(
+      names().where((String n) => n == 'screen_exit' || n == 'screen_view').toList(),
+      <String>['screen_exit', 'screen_view'],
+    );
+    expect(paramsOf('screen_exit')?['screen_name'], 'calculator_hub_screen');
+    expect(paramsOf('screen_view')?['screen_name'], 'loan');
+    logged.clear();
+    nav.currentState!.pop();
+    await tester.pumpAndSettle();
+    expect(paramsOf('screen_exit')?['screen_name'], 'loan');
+    expect(paramsOf('screen_view')?['screen_name'], 'calculator_hub_screen');
+    logged.clear();
+    nav.currentState!.pushNamed(Routes.scientific);
+    await tester.pumpAndSettle();
+    expect(paramsOf('screen_exit')?['screen_name'], 'calculator_hub_screen');
+    expect(paramsOf('screen_view')?['screen_name'], 'scientific');
+  });
+
+  testWidgets('unit converter sub screens log screen_exit and screen_view',
+      (WidgetTester tester) async {
+    ScreenTracker.launchOverlay = false;
+    final GlobalKey<NavigatorState> nav = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(MaterialApp(
+      navigatorKey: nav,
+      navigatorObservers: <NavigatorObserver>[ScreenTracker.observer],
+      initialRoute: Routes.converters,
+      routes: <String, WidgetBuilder>{
+        Routes.converters: (_) => const AnalyticsPage(
+              name: 'converters',
+              child: Text('units'),
+            ),
+      },
+    ));
+    await tester.pumpAndSettle();
+    logged.clear();
+    nav.currentState!.push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/unit-length'),
+        builder: (_) => const AnalyticsPage(
+          name: 'unit_length',
+          child: Text('length'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      names().where((String n) => n == 'screen_exit' || n == 'screen_view').toList(),
+      <String>['screen_exit', 'screen_view'],
+    );
+    expect(paramsOf('screen_exit')?['screen_name'], 'unit_converter_hub_screen');
+    expect(paramsOf('screen_view')?['screen_name'], 'unit_length');
+    logged.clear();
+    nav.currentState!.pop();
+    await tester.pumpAndSettle();
+    expect(paramsOf('screen_exit')?['screen_name'], 'unit_length');
+    expect(paramsOf('screen_view')?['screen_name'], 'unit_converter_hub_screen');
   });
 
   testWidgets('sidebar tool open does not start the tool',

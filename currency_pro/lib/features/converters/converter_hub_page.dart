@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/ads/native_ad_card.dart';
+import '../../core/analytics/analytics_page.dart';
 import '../../core/analytics/screen_tracker.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
@@ -52,7 +53,10 @@ class ConverterHubPage extends StatelessWidget {
                 Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   settings: RouteSettings(name: '/unit-${c.id}'),
-                  builder: (_) => UnitConverterPage(category: c),
+                  builder: (_) => AnalyticsPage(
+                    name: 'unit_${c.id}',
+                    child: UnitConverterPage(category: c),
+                  ),
                 ),
               );
               },

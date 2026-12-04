@@ -354,7 +354,7 @@ class CalcKeypad extends StatelessWidget {
                   ),
                 ],
                 onTap: () {
-                  AppAnalytics.tap('keypad_equals');
+                  AnalyticsBreadcrumbTracker.onSelectContent('btn_equals');
                   AppAnalytics.completeCurrentTool();
                   onEquals();
                 },

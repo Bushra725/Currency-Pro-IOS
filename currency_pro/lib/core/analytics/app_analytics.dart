@@ -116,6 +116,7 @@ class AppAnalytics {
   static bool _openedFromNotification = false;
   static bool _viewedAdOnScreen = false;
   static bool _amountStepLogged = false;
+  static bool _toolTrioSent = false;
 
   static bool get _supported =>
       !kIsWeb &&
@@ -225,6 +226,7 @@ class AppAnalytics {
     }
     AnalyticsBreadcrumbTracker.onScreenView(mapped);
     _viewedAdOnScreen = false;
+    _toolTrioSent = false;
     currentScreen = screenName;
     String entry = entryMethod ?? 'home_card';
     if (_openedFromNotification) {
@@ -286,35 +288,31 @@ class AppAnalytics {
     );
   }
 
-  /// Case 3: hub card → specific tool. Call after select_content, before push.
-  static void startToolFromCard(String screen) {
-    if (!isToolWorkflow(screen)) return;
-    logFeatureStart(
-      featureCategory: categoryForScreen(screen),
-      featureScreen: sheetScreenName(screen),
-    );
+  static String _activeToolCategory() {
+    return AnalyticsBreadcrumbTracker.activeFeature ??
+        (isToolWorkflow(currentScreen)
+            ? categoryForScreen(currentScreen)
+            : 'currency_converter');
   }
 
-  /// First amount / value entry on a tool screen.
-  static void amountEntered() {
-    final String category = isToolWorkflow(currentScreen)
-        ? categoryForScreen(currentScreen)
-        : 'currency_converter';
-    _ensureToolFlow(category);
-  }
-
-  /// Equals / save / run. Never used for currency, amount, or unit picks.
-  static void completeCurrentTool({
+  /// Sheet order: feature_start → feature_step_progress → feature_complete.
+  static void _emitSheetToolFlow({
+    String? featureCategory,
+    String? featureScreen,
     bool success = true,
     String outputAction = 'none',
     String? errorMessage,
   }) {
-    final String category = AnalyticsBreadcrumbTracker.activeFeature ??
-        (isToolWorkflow(currentScreen)
-            ? categoryForScreen(currentScreen)
-            : 'currency_converter');
+    final String category = featureCategory ?? _activeToolCategory();
     if (category == 'general_navigation') return;
-    _ensureToolFlow(category);
+    if (!_toolCategories.contains(category)) return;
+    if (_toolTrioSent && success) return;
+    _toolTrioSent = true;
+    _ensureToolFlow(
+      category,
+      featureScreen: featureScreen ??
+          AnalyticsBreadcrumbTracker.activeFeatureScreen,
+    );
     if (!success) {
       logFeatureComplete(
         featureCategory: category,
@@ -342,6 +340,33 @@ class AppAnalytics {
       outputAction: outputAction,
       dataTypes: 'documents',
       itemCount: 1,
+    );
+  }
+
+  /// Case 3: hub card → specific tool. Call after select_content, before push.
+  static void startToolFromCard(String screen) {
+    if (!isToolWorkflow(screen)) return;
+    logFeatureStart(
+      featureCategory: categoryForScreen(screen),
+      featureScreen: sheetScreenName(screen),
+    );
+  }
+
+  /// First amount / value entry on a tool screen.
+  static void amountEntered() {
+    _emitSheetToolFlow();
+  }
+
+  /// Equals / save / run. Never used for currency, amount, or unit picks.
+  static void completeCurrentTool({
+    bool success = true,
+    String outputAction = 'none',
+    String? errorMessage,
+  }) {
+    _emitSheetToolFlow(
+      success: success,
+      outputAction: outputAction,
+      errorMessage: errorMessage,
     );
   }
 
@@ -397,7 +422,7 @@ class AppAnalytics {
       'status': status,
       'duration_sec': elapsed,
       'error_reason': errorReason,
-      'data_size_mb': dataSizeMb,
+      'data_size_mb': dataSizeMb.toDouble(),
       'output_action': outputAction,
       'data_types': dataTypes,
       'item_count': itemCount,
@@ -692,13 +717,7 @@ class AppAnalytics {
     completeCurrentTool();
   }
 
-  static void selectedCurrency({required String code, String? role}) {
-    logFeatureStepProgress(
-      featureCategory: 'currency_converter',
-      stepNumber: 1,
-      stepName: 'file_selected',
-    );
-  }
+  static void selectedCurrency({required String code, String? role}) {}
 
   static void swapped({required String from, required String to}) {
     logSelectContent(
@@ -710,17 +729,16 @@ class AppAnalytics {
   }
 
   static void ratesFailed({String? reason}) {
-    if (AnalyticsBreadcrumbTracker.activeFeature != null) {
-      logFeatureComplete(
-        featureCategory: AnalyticsBreadcrumbTracker.activeFeature!,
-        status: 'failed',
-        errorReason: 'invalid_url',
-        dataSizeMb: 0,
-        outputAction: 'none',
-        dataTypes: 'none',
-        itemCount: 0,
-      );
-    }
+    logFeatureComplete(
+      featureCategory:
+          AnalyticsBreadcrumbTracker.activeFeature ?? 'currency_converter',
+      status: 'failed',
+      errorReason: 'invalid_url',
+      dataSizeMb: 0,
+      outputAction: 'none',
+      dataTypes: 'none',
+      itemCount: 0,
+    );
     logAppError(
       errorCategory: 'network_error',
       errorCode: 'ERR_TIMEOUT',
@@ -736,15 +754,9 @@ class AppAnalytics {
   static void chartViewed({required String from, required String to}) {}
 
   static void alertCreated({required String from, required String to}) {
-    _ensureToolFlow('currency_converter');
-    logFeatureComplete(
+    _emitSheetToolFlow(
       featureCategory: 'currency_converter',
-      status: 'success',
-      errorReason: 'none',
-      dataSizeMb: 0,
       outputAction: 'saved_to_device',
-      dataTypes: 'documents',
-      itemCount: 1,
     );
   }
 
@@ -1076,15 +1088,9 @@ class AppAnalytics {
   }
 
   static void trip({required String home, required String local}) {
-    _ensureToolFlow('travel_budget');
-    logFeatureComplete(
+    _emitSheetToolFlow(
       featureCategory: 'travel_budget',
-      status: 'success',
-      errorReason: 'none',
-      dataSizeMb: 0,
       outputAction: 'saved_to_device',
-      dataTypes: 'documents',
-      itemCount: 1,
     );
   }
 
@@ -1105,13 +1111,7 @@ class AppAnalytics {
     );
   }
 
-  static void unit({required String category}) {
-    logFeatureStepProgress(
-      featureCategory: 'unit_converter',
-      stepNumber: 1,
-      stepName: 'file_selected',
-    );
-  }
+  static void unit({required String category}) {}
 
   static void calculator(String name) {}
 
@@ -1121,34 +1121,10 @@ class AppAnalytics {
     int? rangeDays,
     bool? success,
   }) {
-    _ensureToolFlow('currency_converter');
-    if (success == false) {
-      logFeatureComplete(
-        featureCategory: 'currency_converter',
-        status: 'failed',
-        errorReason: 'invalid_url',
-        dataSizeMb: 0,
-        outputAction: 'none',
-        dataTypes: 'none',
-        itemCount: 0,
-      );
-      logAppError(
-        errorCategory: 'network_error',
-        errorCode: 'ERR_TIMEOUT',
-        errorMessage: 'simulation_failed',
-        featureCategory: 'currency_converter',
-        isFatal: false,
-      );
-      return;
-    }
-    logFeatureComplete(
+    _emitSheetToolFlow(
       featureCategory: 'currency_converter',
-      status: 'success',
-      errorReason: 'none',
-      dataSizeMb: 0,
-      outputAction: 'none',
-      dataTypes: 'documents',
-      itemCount: 1,
+      success: success != false,
+      errorMessage: success == false ? 'simulation_failed' : null,
     );
   }
 
@@ -1279,6 +1255,7 @@ class AppAnalytics {
     _openedFromNotification = false;
     _viewedAdOnScreen = false;
     _amountStepLogged = false;
+    _toolTrioSent = false;
   }
 
   static void log(String name, [Map<String, Object>? parameters]) {

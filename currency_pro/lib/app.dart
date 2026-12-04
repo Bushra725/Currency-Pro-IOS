@@ -44,7 +44,6 @@ class _CurrencyProAppState extends State<CurrencyProApp>
   bool _showSplash = true;
   bool _returnAdsArmed = false;
   AdReturnObserver? _adObserver;
-  final ScreenTracker _screenTracker = ScreenTracker();
 
   @override
   void initState() {
@@ -216,8 +215,7 @@ class _CurrencyProAppState extends State<CurrencyProApp>
         routes: Routes.table(),
         navigatorObservers: <NavigatorObserver>[
           if (_adObserver != null) _adObserver!,
-          // ScreenTracker is the only observer that logs screen_view.
-          _screenTracker,
+          ScreenTracker.observer,
         ],
         builder: (BuildContext context, Widget? child) {
           final MediaQueryData mq = MediaQuery.of(context);
