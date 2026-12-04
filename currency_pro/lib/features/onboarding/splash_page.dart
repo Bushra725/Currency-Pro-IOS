@@ -105,7 +105,7 @@ class _SplashPageState extends State<SplashPage>
           : const Duration(seconds: 6);
       await ads.waitUntilAppOpenReady(adWait);
     } else {
-      unawaited(ads.preloadLaunchAppOpen());
+      ads.suppressAppOpenForFirstInstall();
     }
     if (mounted) widget.onFinished();
   }

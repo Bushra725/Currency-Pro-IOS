@@ -20,6 +20,7 @@ class AnalyticsBreadcrumbTracker {
   static DateTime? screenEnteredAt;
   static DateTime? featureStartedAt;
   static String? activeFeature;
+  static String? activeFeatureScreen;
   static DateTime? onboardingStartedAt;
   static DateTime? onboardingStepAt;
   static int notificationRequestAttempt = 1;
@@ -33,6 +34,7 @@ class AnalyticsBreadcrumbTracker {
     screenEnteredAt = null;
     featureStartedAt = null;
     activeFeature = null;
+    activeFeatureScreen = null;
     onboardingStartedAt = null;
     onboardingStepAt = null;
     notificationRequestAttempt = 1;
@@ -242,27 +244,46 @@ class AppAnalytics {
 
   static void logFeatureStart({
     required String featureCategory,
-    String? sourceScreen,
+    String? featureScreen,
   }) {
     if (featureCategory == 'general_navigation') return;
     if (!_toolCategories.contains(featureCategory)) return;
+    final String screen = visibleEventScreenName(featureScreen);
     AnalyticsBreadcrumbTracker.activeFeature = featureCategory;
+    AnalyticsBreadcrumbTracker.activeFeatureScreen = screen;
     AnalyticsBreadcrumbTracker.featureStartedAt = DateTime.now();
     log(featureStart, <String, Object>{
       'feature_category': featureCategory,
-      'source_screen': sourceScreenFor(sourceScreen),
+      'feature_screen': screen,
     });
   }
 
-  static void _beginToolIfNeeded(String featureCategory) {
+  static void _beginToolIfNeeded(String featureCategory, {String? featureScreen}) {
     if (AnalyticsBreadcrumbTracker.activeFeature == featureCategory) return;
-    logFeatureStart(featureCategory: featureCategory);
+    logFeatureStart(
+      featureCategory: featureCategory,
+      featureScreen: featureScreen,
+    );
+  }
+
+  static void _ensureToolFlow(String featureCategory, {String? featureScreen}) {
+    _beginToolIfNeeded(featureCategory, featureScreen: featureScreen);
+    if (_amountStepLogged) return;
+    _amountStepLogged = true;
+    logFeatureStepProgress(
+      featureCategory: featureCategory,
+      stepNumber: 1,
+      stepName: 'file_selected',
+    );
   }
 
   /// Case 3: hub card → specific tool. Call after select_content, before push.
   static void startToolFromCard(String screen) {
     if (!isToolWorkflow(screen)) return;
-    logFeatureStart(featureCategory: categoryForScreen(screen));
+    logFeatureStart(
+      featureCategory: categoryForScreen(screen),
+      featureScreen: sheetScreenName(screen),
+    );
   }
 
   /// First amount / value entry on a tool screen.
@@ -270,14 +291,7 @@ class AppAnalytics {
     final String category = isToolWorkflow(currentScreen)
         ? categoryForScreen(currentScreen)
         : 'currency_converter';
-    _beginToolIfNeeded(category);
-    if (_amountStepLogged) return;
-    _amountStepLogged = true;
-    logFeatureStepProgress(
-      featureCategory: category,
-      stepNumber: 1,
-      stepName: 'file_selected',
-    );
+    _ensureToolFlow(category);
   }
 
   /// Equals / save / run. Never used for currency, amount, or unit picks.
@@ -291,12 +305,16 @@ class AppAnalytics {
             ? categoryForScreen(currentScreen)
             : 'currency_converter');
     if (category == 'general_navigation') return;
-    _beginToolIfNeeded(category);
+    _ensureToolFlow(category);
     if (!success) {
       logFeatureComplete(
         featureCategory: category,
         status: 'failed',
         errorReason: 'invalid_url',
+        dataSizeMb: 0,
+        outputAction: 'none',
+        dataTypes: 'none',
+        itemCount: 0,
       );
       logAppError(
         errorCategory: 'network_error',
@@ -310,6 +328,8 @@ class AppAnalytics {
     logFeatureComplete(
       featureCategory: category,
       status: 'success',
+      errorReason: 'none',
+      dataSizeMb: 0,
       outputAction: outputAction,
       dataTypes: 'documents',
       itemCount: 1,
@@ -324,17 +344,16 @@ class AppAnalytics {
     String selectionValue = 'none',
   }) {
     AnalyticsBreadcrumbTracker.onSelectContent(itemId);
-    final String screen = _isVerticalTabBarAction(itemId: itemId)
+    final bool fromDrawer = _isVerticalTabBarAction(itemId: itemId);
+    final String screen = fromDrawer
         ? verticalTabBar
-        : resolvedScreenName(screenName);
+        : visibleEventScreenName(screenName);
     log(selectContent, <String, Object>{
       'content_type': contentType,
       'item_id': itemId,
       'screen_name': screen,
       'feature_category': featureCategory ??
-          (_isVerticalTabBarAction(itemId: itemId)
-              ? 'general_navigation'
-              : categoryForScreen(currentScreen)),
+          (fromDrawer ? 'general_navigation' : categoryForScreen(currentScreen)),
       'selection_value': selectionValue,
     });
   }
@@ -376,6 +395,7 @@ class AppAnalytics {
     });
     AnalyticsBreadcrumbTracker.featureStartedAt = null;
     AnalyticsBreadcrumbTracker.activeFeature = null;
+    AnalyticsBreadcrumbTracker.activeFeatureScreen = null;
     _amountStepLogged = false;
   }
 
@@ -385,21 +405,15 @@ class AppAnalytics {
     int timeSpentSec = 0,
     String lastAction = 'none',
   }) {
-    final String mapped = resolvedScreenName(screenName);
+    if (exitType == 'app_minimized') return;
+    final String mapped = visibleEventScreenName(screenName);
     if (mapped == 'unknown' || mapped.isEmpty) return;
-    final DateTime now = DateTime.now();
-    if (_lastExitScreen == mapped &&
-        _lastExitAt != null &&
-        now.difference(_lastExitAt!) < const Duration(milliseconds: 400)) {
-      return;
-    }
+    if (_lastExitScreen == mapped) return;
     _lastExitScreen = mapped;
-    _lastExitAt = now;
-    final String exit = exitType == 'app_minimized'
-        ? 'app_minimized'
-        : exitType == 'back_pressed'
-            ? 'back_pressed'
-            : 'task_abandoned';
+    _lastExitAt = DateTime.now();
+    final String exit = exitType == 'back_pressed'
+        ? 'back_pressed'
+        : 'task_abandoned';
     log(screenExit, <String, Object>{
       'screen_name': mapped,
       'exit_type': exit,
@@ -569,7 +583,7 @@ class AppAnalytics {
     logSelectContent(
       contentType: _contentTypeFor(button),
       itemId: _itemIdFor(button),
-      screenName: extra?['screen_name']?.toString() ?? screenNameForAction(button),
+      screenName: screenNameForAction(button),
       selectionValue: extra == null || extra['value'] == null
           ? 'none'
           : _clip('${extra['value']}'),
@@ -624,7 +638,7 @@ class AppAnalytics {
     if (!isToolWorkflow(screen)) return;
     logFeatureStart(
       featureCategory: categoryForScreen(screen),
-      sourceScreen: from,
+      featureScreen: sheetScreenName(screen),
     );
   }
 
@@ -632,6 +646,7 @@ class AppAnalytics {
     required String feature,
     required String result,
   }) {
+    final bool ok = result == 'success';
     logFeatureComplete(
       featureCategory: categoryForScreen(feature),
       status: result == 'failed'
@@ -639,8 +654,11 @@ class AppAnalytics {
           : result == 'cancelled'
               ? 'cancelled'
               : 'success',
-      errorReason: result == 'failed' ? 'failed' : 'none',
-      outputAction: result == 'success' ? 'saved_to_device' : 'none',
+      errorReason: result == 'failed' ? 'invalid_url' : 'none',
+      dataSizeMb: 0,
+      outputAction: ok ? 'saved_to_device' : 'none',
+      dataTypes: ok ? 'documents' : 'none',
+      itemCount: ok ? 1 : 0,
     );
   }
 
@@ -688,6 +706,10 @@ class AppAnalytics {
         featureCategory: AnalyticsBreadcrumbTracker.activeFeature!,
         status: 'failed',
         errorReason: 'invalid_url',
+        dataSizeMb: 0,
+        outputAction: 'none',
+        dataTypes: 'none',
+        itemCount: 0,
       );
     }
     logAppError(
@@ -705,10 +727,12 @@ class AppAnalytics {
   static void chartViewed({required String from, required String to}) {}
 
   static void alertCreated({required String from, required String to}) {
-    _beginToolIfNeeded('currency_converter');
+    _ensureToolFlow('currency_converter');
     logFeatureComplete(
       featureCategory: 'currency_converter',
       status: 'success',
+      errorReason: 'none',
+      dataSizeMb: 0,
       outputAction: 'saved_to_device',
       dataTypes: 'documents',
       itemCount: 1,
@@ -720,12 +744,12 @@ class AppAnalytics {
   }
 
   static void onboardingStep(int step) {
-    logTutorialBegin();
     logOnboardingStep(
       stepNumber: step,
       stepName: _onboardingStepName(step),
       userAction: step == 1 ? 'viewed' : 'next_clicked',
     );
+    if (step == 1) logTutorialBegin();
   }
 
   static void onboardingSkip(int fromStep) {
@@ -935,7 +959,7 @@ class AppAnalytics {
       requestAttempt: AnalyticsBreadcrumbTracker.notificationRequestAttempt,
       popupType: 'system_dialog',
       featureCategory: 'general_navigation',
-      screenName: source == 'onboarding' ? 'onboarding_screen' : sheetScreenName(currentScreen),
+      screenName: sheetScreenName(currentScreen),
     );
   }
 
@@ -962,7 +986,7 @@ class AppAnalytics {
           ? 'settings_redirect_popup'
           : 'system_dialog',
       featureCategory: 'general_navigation',
-      screenName: source == 'onboarding' ? 'onboarding_screen' : sheetScreenName(currentScreen),
+      screenName: sheetScreenName(currentScreen),
     );
   }
 
@@ -1043,10 +1067,12 @@ class AppAnalytics {
   }
 
   static void trip({required String home, required String local}) {
-    _beginToolIfNeeded('travel_budget');
+    _ensureToolFlow('travel_budget');
     logFeatureComplete(
       featureCategory: 'travel_budget',
       status: 'success',
+      errorReason: 'none',
+      dataSizeMb: 0,
       outputAction: 'saved_to_device',
       dataTypes: 'documents',
       itemCount: 1,
@@ -1086,12 +1112,16 @@ class AppAnalytics {
     int? rangeDays,
     bool? success,
   }) {
-    _beginToolIfNeeded('currency_converter');
+    _ensureToolFlow('currency_converter');
     if (success == false) {
       logFeatureComplete(
         featureCategory: 'currency_converter',
         status: 'failed',
         errorReason: 'invalid_url',
+        dataSizeMb: 0,
+        outputAction: 'none',
+        dataTypes: 'none',
+        itemCount: 0,
       );
       logAppError(
         errorCategory: 'network_error',
@@ -1105,6 +1135,8 @@ class AppAnalytics {
     logFeatureComplete(
       featureCategory: 'currency_converter',
       status: 'success',
+      errorReason: 'none',
+      dataSizeMb: 0,
       outputAction: 'none',
       dataTypes: 'documents',
       itemCount: 1,
@@ -1282,14 +1314,9 @@ class AppAnalytics {
     }
   }
 
-  static void minimizeApp() {
-    if (AnalyticsBreadcrumbTracker.lastScreen == 'none') return;
-    logScreenExit(
-      screenName: AnalyticsBreadcrumbTracker.lastScreen,
-      exitType: 'app_minimized',
-      timeSpentSec: _secondsSince(AnalyticsBreadcrumbTracker.screenEnteredAt),
-      lastAction: sheetLastAction(),
-    );
+  static void minimizeApp({bool adsShowing = false}) {
+    // Pausing the app, showing a system sheet, or presenting an ad is not
+    // leaving the screen. screen_exit is only logged from a real navigation.
   }
 
   // -- Mapping --------------------------------------------------------------
@@ -1304,7 +1331,30 @@ class AppAnalytics {
     if (_isVerticalTabBarAction(button: button, itemId: _itemIdFor(button))) {
       return verticalTabBar;
     }
-    return resolvedScreenName(currentScreen);
+    return visibleEventScreenName();
+  }
+
+  /// Canonical screen_name for select_content and screen_exit.
+  static String visibleEventScreenName([String? raw]) {
+    String mapped = resolvedScreenName(raw ?? currentScreen);
+    if (mapped == 'tool_input_screen' ||
+        mapped == 'unknown' ||
+        mapped.isEmpty) {
+      mapped = resolvedScreenName(currentScreen);
+    }
+    if (mapped == 'tool_input_screen' ||
+        mapped == 'unknown' ||
+        mapped.isEmpty) {
+      final String last = AnalyticsBreadcrumbTracker.lastScreen;
+      if (last != 'none' &&
+          last != 'unknown' &&
+          last != 'tool_input_screen' &&
+          last.isNotEmpty) {
+        return last;
+      }
+      return 'home_dashboard';
+    }
+    return mapped;
   }
 
   /// Never send `unknown` to Firebase. Fall back to the last real screen.
@@ -1348,16 +1398,18 @@ class AppAnalytics {
         return 'paywall_screen';
       case 'settings':
       case 'settings_screen':
-      case 'theme':
-      case 'language':
-      case 'about':
         return 'settings_screen';
-      case 'onboarding_1':
-      case 'onboarding_2':
-      case 'onboarding_3':
-      case 'onboarding_4':
+      case 'theme':
+      case 'theme_screen':
+        return 'theme_screen';
+      case 'language':
+      case 'language_screen':
+        return 'language_screen';
+      case 'about':
+      case 'about_screen':
+        return 'about_screen';
       case 'onboarding_screen':
-        return 'onboarding_screen';
+        return 'onboarding_1';
       case 'calculators':
       case 'calculator_hub_screen':
         return 'calculator_hub_screen';
@@ -1368,10 +1420,11 @@ class AppAnalytics {
       case 'multi_currency_converter':
         return 'multi_currency_converter';
       case 'trip_detail':
+        return 'trip_detail';
       case 'result_preview_screen':
         return 'result_preview_screen';
       default:
-        return 'tool_input_screen';
+        return internal.replaceAll('-', '_').replaceAll('/', '');
     }
   }
 
@@ -1380,12 +1433,19 @@ class AppAnalytics {
     switch (screen) {
       case 'paywall_screen':
         return 'PaywallDialog';
-      case 'tool_input_screen':
-      case 'multi_currency_converter':
-      case 'result_preview_screen':
-        return 'EditorFragment';
-      default:
+      case 'home_dashboard':
+      case 'splash_screen':
+      case 'settings_screen':
+      case 'theme_screen':
+      case 'language_screen':
+      case 'about_screen':
+      case 'calculator_hub_screen':
+      case 'unit_converter_hub_screen':
+      case 'vertical_tab_bar':
         return 'MainActivity';
+      default:
+        if (screen.startsWith('onboarding_')) return 'MainActivity';
+        return 'EditorFragment';
     }
   }
 

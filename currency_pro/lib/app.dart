@@ -73,6 +73,9 @@ class _CurrencyProAppState extends State<CurrencyProApp>
       every: context.read<RemoteConfigService>().rateFreshness,
     );
     unawaited(context.read<AdsService>().initialize());
+    if (!settings.onboardingDone) {
+      context.read<AdsService>().suppressAppOpenForFirstInstall();
+    }
     _evaluateAlerts();
     unawaited(_syncLocalNotifications());
   }
@@ -128,7 +131,6 @@ class _CurrencyProAppState extends State<CurrencyProApp>
     if (state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused) {
       ads.markBackgrounded();
-      AppAnalytics.minimizeApp();
     }
     if (state == AppLifecycleState.resumed) {
       // AppStateEventNotifier is the primary resume source. Flutter

@@ -84,10 +84,11 @@ void main() {
     expect(p?['feature_category'], 'general_navigation');
   });
 
-  test('feature_start sends feature_category and source_screen', () {
+  test('feature_start sends feature_category and feature_screen', () {
     AppAnalytics.featureOpened('simulation', from: 'converter');
     expect(paramsOf('feature_start')?['feature_category'], 'currency_converter');
-    expect(paramsOf('feature_start')?['source_screen'], 'home_dashboard');
+    expect(paramsOf('feature_start')?['feature_screen'], 'simulation');
+    expect(paramsOf('feature_start')?.containsKey('source_screen'), isFalse);
     expect(names(), isNot(contains('feature_opened')));
     expect(names(), isNot(contains('simulation_open')));
   });
@@ -95,9 +96,14 @@ void main() {
   test('sheet screen names are the sample vocabulary', () {
     expect(AppAnalytics.sheetScreenName('splash'), 'splash_screen');
     expect(AppAnalytics.sheetScreenName('converter'), 'home_dashboard');
-    expect(AppAnalytics.sheetScreenName('simulation'), 'tool_input_screen');
+    expect(AppAnalytics.sheetScreenName('simulation'), 'simulation');
+    expect(AppAnalytics.sheetScreenName('trend_chart'), 'trend_chart');
+    expect(AppAnalytics.sheetScreenName('metals'), 'metals');
+    expect(AppAnalytics.sheetScreenName('rate_list'), 'rate_list');
     expect(AppAnalytics.sheetScreenName('multi_currency'), 'multi_currency_converter');
-    expect(AppAnalytics.sheetScreenName('trip_detail'), 'result_preview_screen');
+    expect(AppAnalytics.sheetScreenName('onboarding_1'), 'onboarding_1');
+    expect(AppAnalytics.sheetScreenName('onboarding_2'), 'onboarding_2');
+    expect(AppAnalytics.sheetScreenName('trip_detail'), 'trip_detail');
     expect(AppAnalytics.sheetScreenName('premium'), 'paywall_screen');
     expect(AppAnalytics.sheetScreenName('settings'), 'settings_screen');
     expect(AppAnalytics.sheetScreenName('calculators'), 'calculator_hub_screen');
@@ -161,13 +167,21 @@ void main() {
   });
 
   test('using the home converter starts the tool workflow', () {
+    AppAnalytics.logScreenView(screenName: 'converter');
+    logged.clear();
     AppAnalytics.amountEntered();
-    expect(names().first, 'feature_start');
+    expect(names(), <String>['feature_start', 'feature_step_progress']);
     expect(paramsOf('feature_start')?['feature_category'], 'currency_converter');
-    expect(names(), contains('feature_step_progress'));
+    expect(paramsOf('feature_start')?['feature_screen'], 'home_dashboard');
+    expect(paramsOf('feature_step_progress')?['feature_category'], 'currency_converter');
+    expect(paramsOf('feature_step_progress')?['step_number'], 1);
+    expect(paramsOf('feature_step_progress')?['step_name'], 'file_selected');
     expect(names(), isNot(contains('feature_complete')));
     AppAnalytics.conversion(from: 'USD', to: 'PKR', amount: 1);
-    expect(names(), contains('feature_complete'));
+    expect(
+      names(),
+      <String>['feature_start', 'feature_step_progress', 'feature_complete'],
+    );
   });
 
   test('currency and unit picks are step progress only', () {
@@ -191,7 +205,8 @@ void main() {
     expect(names(), <String>['select_content', 'screen_exit', 'screen_view']);
     expect(names(), isNot(contains('feature_start')));
     expect(paramsOf('select_content')?['screen_name'], 'vertical_tab_bar');
-    expect(paramsOf('screen_view')?['screen_name'], 'tool_input_screen');
+    expect(paramsOf('screen_view')?['screen_name'], 'trend_chart');
+    expect(paramsOf('screen_exit')?['screen_name'], 'home_dashboard');
   });
 
   test('hub card starts the tool before the screen change', () {
@@ -208,7 +223,8 @@ void main() {
       <String>['select_content', 'feature_start', 'screen_exit', 'screen_view'],
     );
     expect(paramsOf('feature_start')?['feature_category'], 'calculator');
-    expect(paramsOf('screen_view')?['screen_name'], 'tool_input_screen');
+    expect(paramsOf('feature_start')?['feature_screen'], 'loan');
+    expect(paramsOf('screen_view')?['screen_name'], 'loan');
     expect(paramsOf('screen_exit')?['screen_name'], 'calculator_hub_screen');
   });
 
@@ -228,7 +244,7 @@ void main() {
       'screen_exit',
       'screen_view',
     ]);
-    expect(paramsOf('screen_view')?['screen_name'], 'tool_input_screen');
+    expect(paramsOf('screen_view')?['screen_name'], 'trend_chart');
     expect(names().where((String n) => n == 'screen_view').length, 1);
     expect(names(), isNot(contains('feature_start')));
   });
@@ -256,23 +272,28 @@ void main() {
   });
 
   test('feature_step_progress and feature_complete use sheet params', () {
-    AppAnalytics.logFeatureStepProgress(
-      featureCategory: 'currency_converter',
-      stepNumber: 1,
-      stepName: 'file_selected',
+    AppAnalytics.logScreenView(screenName: 'simulation');
+    logged.clear();
+    AppAnalytics.amountEntered();
+    AppAnalytics.conversion(from: 'USD', to: 'PKR', amount: 1);
+    expect(
+      names(),
+      <String>['feature_start', 'feature_step_progress', 'feature_complete'],
     );
+    expect(paramsOf('feature_start')?['feature_category'], 'currency_converter');
+    expect(paramsOf('feature_start')?['feature_screen'], 'simulation');
+    expect(paramsOf('feature_step_progress')?['feature_category'], 'currency_converter');
     expect(paramsOf('feature_step_progress')?['step_number'], 1);
     expect(paramsOf('feature_step_progress')?['step_name'], 'file_selected');
-    AppAnalytics.conversion(from: 'USD', to: 'PKR', amount: 1);
     final Map<String, Object>? done = paramsOf('feature_complete');
     expect(done?['feature_category'], 'currency_converter');
     expect(done?['status'], 'success');
-    expect(done?.containsKey('duration_sec'), isTrue);
-    expect(done?.containsKey('error_reason'), isTrue);
-    expect(done?.containsKey('data_size_mb'), isTrue);
-    expect(done?.containsKey('output_action'), isTrue);
-    expect(done?.containsKey('data_types'), isTrue);
-    expect(done?.containsKey('item_count'), isTrue);
+    expect(done?['duration_sec'], isNotNull);
+    expect(done?['error_reason'], 'none');
+    expect(done?['data_size_mb'], 0);
+    expect(done?['output_action'], 'none');
+    expect(done?['data_types'], 'documents');
+    expect(done?['item_count'], 1);
     expect(names(), isNot(contains('conversion_performed')));
   });
 
@@ -291,11 +312,12 @@ void main() {
   });
 
   test('permission_event sends every sheet parameter', () {
+    AppAnalytics.currentScreen = 'onboarding_4';
     AppAnalytics.notificationPromptShown(source: 'onboarding');
     final Map<String, Object>? p = paramsOf('permission_event');
     expect(p?['permission_type'], 'notifications');
     expect(p?['permission_status'], 'prompt_shown');
-    expect(p?['screen_name'], 'onboarding_screen');
+    expect(p?['screen_name'], 'onboarding_4');
     expect(p?['feature_category'], 'general_navigation');
     expect(p?['trigger_source'], 'auto_on_launch');
     expect(p?['request_attempt'], 1);
@@ -307,9 +329,74 @@ void main() {
     expect(names(), isNot(contains('notification_permission_granted')));
   });
 
+  test('each tool keeps its own screen_name', () {
+    AppAnalytics.logScreenView(screenName: 'converter');
+    logged.clear();
+    AppAnalytics.tap('drawer_simulation');
+    AppAnalytics.logScreenView(screenName: 'simulation');
+    expect(paramsOf('select_content')?['screen_name'], 'vertical_tab_bar');
+    expect(paramsOf('screen_view')?['screen_name'], 'simulation');
+    expect(paramsOf('screen_exit')?['screen_name'], 'home_dashboard');
+    logged.clear();
+    AppAnalytics.tap('drawer_rate_list');
+    AppAnalytics.logScreenView(screenName: 'rate_list');
+    expect(names(), <String>['select_content', 'screen_exit', 'screen_view']);
+    expect(paramsOf('screen_view')?['screen_name'], 'rate_list');
+    expect(paramsOf('screen_exit')?['screen_name'], 'simulation');
+    logged.clear();
+    AppAnalytics.tap('drawer_metals');
+    AppAnalytics.logScreenView(screenName: 'metals');
+    expect(paramsOf('screen_view')?['screen_name'], 'metals');
+    logged.clear();
+    AppAnalytics.tap('quick_swap');
+    expect(paramsOf('select_content')?['screen_name'], 'metals');
+    expect(paramsOf('select_content')?['screen_name'], isNot('tool_input_screen'));
+  });
+
+  test('staying on a screen does not emit idle screen_exit', () {
+    AppAnalytics.logScreenView(screenName: 'multi_currency');
+    logged.clear();
+    AppAnalytics.minimizeApp();
+    AppAnalytics.minimizeApp();
+    AppAnalytics.logScreenExit(
+      screenName: 'multi_currency_converter',
+      exitType: 'app_minimized',
+    );
+    AppAnalytics.logScreenView(screenName: 'multi_currency');
+    expect(names(), isEmpty);
+  });
+
+  test('select_content and screen_exit use the visible screen name', () {
+    AppAnalytics.logScreenView(screenName: 'simulation');
+    logged.clear();
+    AppAnalytics.tap('simulation_swap');
+    expect(paramsOf('select_content')?['screen_name'], 'simulation');
+    expect(paramsOf('select_content')?['screen_name'], isNot('tool_input_screen'));
+    logged.clear();
+    AppAnalytics.tap('drawer_trend_chart');
+    AppAnalytics.logScreenView(screenName: 'trend_chart');
+    expect(paramsOf('select_content')?['screen_name'], 'vertical_tab_bar');
+    expect(paramsOf('screen_exit')?['screen_name'], 'simulation');
+    expect(paramsOf('screen_view')?['screen_name'], 'trend_chart');
+    logged.clear();
+    AppAnalytics.tap('chart_range', <String, Object>{'value': '1W'});
+    expect(paramsOf('select_content')?['screen_name'], 'trend_chart');
+  });
+
+  test('onboarding continue is select_content then screen_exit then screen_view', () {
+    AppAnalytics.logScreenView(screenName: 'onboarding_1');
+    logged.clear();
+    AppAnalytics.tap('onboarding_continue');
+    AppAnalytics.logScreenView(screenName: 'onboarding_2');
+    expect(names(), <String>['select_content', 'screen_exit', 'screen_view']);
+    expect(paramsOf('select_content')?['screen_name'], 'onboarding_1');
+    expect(paramsOf('screen_exit')?['screen_name'], 'onboarding_1');
+    expect(paramsOf('screen_view')?['screen_name'], 'onboarding_2');
+  });
+
   test('onboarding events match the sheet', () {
     AppAnalytics.onboardingStep(1);
-    expect(names(), containsAll(<String>['tutorial_begin', 'onboarding_step']));
+    expect(names(), <String>['onboarding_step', 'tutorial_begin']);
     expect(paramsOf('tutorial_begin')?['onboarding_type'], 'first_launch_intro');
     expect(paramsOf('onboarding_step')?['step_number'], 1);
     expect(paramsOf('onboarding_step')?['step_name'], 'feature_intro_1');
@@ -423,5 +510,12 @@ void main() {
       muted: false,
       adsEnabled: true,
     ), isTrue);
+    expect(AdsService.canOfferColdStart(
+      homeReady: true,
+      alreadyOffered: false,
+      muted: false,
+      adsEnabled: true,
+      firstInstall: true,
+    ), isFalse);
   });
 }

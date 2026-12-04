@@ -57,6 +57,18 @@ class AdsService extends ChangeNotifier {
   /// iOS's native App Open presenter is told too, so it never stacks an
   /// App Open on top of an interstitial (e.g. after an ad click returns).
   bool get _showingFullscreen => _fullscreenFlag;
+  bool get isShowingFullscreen => _showingFullscreen;
+
+  /// First-install session: never show App Open until the next process start.
+  bool _suppressAppOpenThisLaunch = false;
+
+  void suppressAppOpenForFirstInstall() {
+    _suppressAppOpenThisLaunch = true;
+    debugPrint('[AppOpen] suppressed for first-install session');
+  }
+
+  @visibleForTesting
+  bool get appOpenSuppressedForFirstInstall => _suppressAppOpenThisLaunch;
   DateTime? _fullscreenSetAt;
   bool _fullscreenPresented = false;
 
@@ -723,8 +735,13 @@ class AdsService extends ChangeNotifier {
     required bool alreadyOffered,
     required bool muted,
     required bool adsEnabled,
+    bool firstInstall = false,
   }) {
-    return homeReady && !alreadyOffered && !muted && adsEnabled;
+    return homeReady &&
+        !alreadyOffered &&
+        !muted &&
+        adsEnabled &&
+        !firstInstall;
   }
 
   /// True once splash / onboarding are gone and the converter is on screen.
@@ -1010,6 +1027,7 @@ class AdsService extends ChangeNotifier {
   /// Load App Open during onboarding so it can show the instant the
   /// last intro screen closes — not after the home converter paints.
   Future<void> preloadLaunchAppOpen() async {
+    if (_suppressAppOpenThisLaunch) return;
     if (!isSupported || adsMuted || !appOpenAdsEnabled) return;
     await initialize();
     await loadAppOpen();
@@ -1042,6 +1060,12 @@ class AdsService extends ChangeNotifier {
   /// Show the cold-start app-open ad the instant splash / onboarding
   /// close. Home may be underneath; do not wait for it to finish painting.
   Future<void> presentColdStartAppOpen() async {
+    if (_suppressAppOpenThisLaunch) {
+      debugPrint('[AppOpen] cold start skipped: first-install session');
+      _coldStartOffered = true;
+      _releaseInlineAdsHold();
+      return;
+    }
     if (!isSupported) return;
     setHomeReady(true);
     _enabled = true;
@@ -1873,6 +1897,7 @@ class AdsService extends ChangeNotifier {
   }
 
   Future<void> _tryPresentAppOpen() async {
+    if (_suppressAppOpenThisLaunch) return;
     if (!_pendingAppOpenShow || _appOpenShowLock) return;
     if (!_homeReady ||
         !_enabled ||
