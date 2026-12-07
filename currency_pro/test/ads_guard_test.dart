@@ -33,10 +33,14 @@ void main() {
     test('RELEASE CHECK: AppConfig.useTestAdUnits must be false to ship', () {
       final String cfg = _codeOnly(_read('lib/core/app_config.dart'));
       expect(
-        cfg.contains('iosUseTestAdUnits = true'),
+        cfg.contains('iosUseTestAdUnits = false'),
         isTrue,
-        reason: 'iOS test ads are on so every format fills. Set '
-            'iosUseTestAdUnits = false before a store build.',
+        reason: 'iOS must request live AdMob units on a store build.',
+      );
+      expect(
+        cfg.contains('iosUseTestAdUnits = true'),
+        isFalse,
+        reason: 'iOS test ads are still on. Set iosUseTestAdUnits = false.',
       );
       expect(
         cfg.contains('useTestAdUnits = false'),
@@ -44,12 +48,9 @@ void main() {
         reason: '\n\n'
             '  ***  TEST AD UNITS ARE STILL ON  ***\n\n'
             '  Every format is serving Google demo ads, which earn nothing.\n'
-            '  This is expected while you are checking that all the ad slots\n'
-            '  work. Before building for a store or a tester, open\n'
-            '  lib/core/app_config.dart and set:\n\n'
-            '      static const bool useTestAdUnits = false;\n\n'
-            '  Then run flutter test again — this is the only guard that\n'
-            '  should be failing right now.\n',
+            '  Open lib/core/app_config.dart and set:\n\n'
+            '      static const bool useTestAdUnits = false;\n'
+            '      static const bool iosUseTestAdUnits = false;\n',
       );
     });
 

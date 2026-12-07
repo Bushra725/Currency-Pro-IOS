@@ -11,7 +11,6 @@ import '../../core/l10n/l10n.dart';
 import '../../core/utils/expression_parser.dart';
 import '../../core/utils/formatting.dart';
 import '../../core/utils/haptics.dart';
-import '../../core/ads/qa_ads_bar.dart';
 import '../../core/widgets/app_drawer.dart';
 import '../../core/widgets/calc_keypad.dart';
 import '../../core/widgets/flag_avatar.dart';
@@ -248,7 +247,6 @@ class _ConverterPageState extends State<ConverterPage> {
       body: Column(
         children: <Widget>[
           const OfflineBanner(),
-          const QaAdsBar(compact: true),
           _pairPanel(
             p,
             settings,
