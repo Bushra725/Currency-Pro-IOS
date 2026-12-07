@@ -116,7 +116,10 @@ class AppAnalytics {
   static bool _openedFromNotification = false;
   static bool _viewedAdOnScreen = false;
   static bool _amountStepLogged = false;
-  static bool _toolTrioSent = false;
+  static bool _featureStarted = false;
+  static bool _featureCompleted = false;
+  static int _featureStepNumber = 0;
+  static String? _lastFeatureStepName;
   static DateTime? _firstEventNotBefore;
   static String? _pendingToolScreen;
   static String? _toolSourceScreen;
@@ -215,16 +218,18 @@ class AppAnalytics {
     }
     final int spent = _secondsSince(AnalyticsBreadcrumbTracker.screenEnteredAt);
     if (AnalyticsBreadcrumbTracker.lastScreen != 'none') {
+      final String action = sheetLastAction();
+      _finishOpenFeature();
       logScreenExit(
         screenName: AnalyticsBreadcrumbTracker.lastScreen,
         exitType: entryMethod == 'back_button' ? 'back_pressed' : 'task_abandoned',
         timeSpentSec: spent,
-        lastAction: sheetLastAction(),
+        lastAction: action,
       );
     }
     AnalyticsBreadcrumbTracker.onScreenView(mapped);
     _viewedAdOnScreen = false;
-    _toolTrioSent = false;
+    _resetFeatureVisit();
     currentScreen = screenName;
     String entry = entryMethod ?? 'home_card';
     if (_openedFromNotification) {
@@ -258,7 +263,7 @@ class AppAnalytics {
     if (sourceScreen != null && sourceScreen.isNotEmpty) {
       _toolSourceScreen = sourceScreenFor(sourceScreen);
     }
-    _emitSheetToolFlow(featureCategory: featureCategory);
+    _beginFeatureIfNeeded(featureCategory: featureCategory);
   }
 
   static String _activeToolCategory() {
@@ -268,57 +273,89 @@ class AppAnalytics {
             : 'currency_converter');
   }
 
-  /// Sheet order: feature_start → feature_step_progress → feature_complete.
-  /// These three are always logged together. UI buttons stay on select_content.
-  static void _emitSheetToolFlow({
-    String? featureCategory,
-    String? featureScreen,
-    bool success = true,
-    String outputAction = 'none',
-    String? errorMessage,
-  }) {
+  static void _resetFeatureVisit() {
+    _featureStarted = false;
+    _featureCompleted = false;
+    _featureStepNumber = 0;
+    _lastFeatureStepName = null;
+    _amountStepLogged = false;
+  }
+
+  static void _beginFeatureIfNeeded({String? featureCategory}) {
+    if (_featureCompleted || _featureStarted) return;
     final String category = featureCategory ?? _activeToolCategory();
     if (category == 'general_navigation') return;
     if (!_toolCategories.contains(category)) return;
-    if (_toolTrioSent && success) return;
-    _toolTrioSent = true;
-    final String screen = featureScreen ??
-        _pendingToolScreen ??
+    final String screen = _pendingToolScreen ??
         AnalyticsBreadcrumbTracker.activeFeatureScreen ??
         visibleEventScreenName();
     final String source = sourceScreenFor(
       _toolSourceScreen ?? AnalyticsBreadcrumbTracker.previousScreen,
     );
-    _pendingToolScreen = null;
-    _toolSourceScreen = null;
+    _featureStarted = true;
+    _featureStepNumber = 0;
+    _lastFeatureStepName = null;
     AnalyticsBreadcrumbTracker.activeFeature = category;
-    AnalyticsBreadcrumbTracker.activeFeatureScreen = visibleEventScreenName(screen);
+    AnalyticsBreadcrumbTracker.activeFeatureScreen =
+        visibleEventScreenName(screen);
     AnalyticsBreadcrumbTracker.featureStartedAt = DateTime.now();
     log(featureStart, <String, Object>{
       'feature_category': category,
       'source_screen': source,
     });
-    _amountStepLogged = true;
+  }
+
+  static void _logFeatureStep(
+    String stepName, {
+    String? featureCategory,
+    bool once = false,
+  }) {
+    if (_featureCompleted) return;
+    if (once && _amountStepLogged) return;
+    if (_lastFeatureStepName == stepName) return;
+    _beginFeatureIfNeeded(featureCategory: featureCategory);
+    if (!_featureStarted) return;
+    if (stepName == 'amount_entered') _amountStepLogged = true;
+    _lastFeatureStepName = stepName;
+    _featureStepNumber += 1;
     log(featureStepProgress, <String, Object>{
-      'feature_category': category,
-      'step_number': 1,
-      'step_name': 'file_selected',
+      'feature_category':
+          AnalyticsBreadcrumbTracker.activeFeature ?? _activeToolCategory(),
+      'step_number': _featureStepNumber,
+      'step_name': stepName,
     });
+  }
+
+  static void _finishOpenFeature({
+    bool success = true,
+    String outputAction = 'none',
+    String? errorMessage,
+  }) {
+    if (_featureCompleted) return;
+    final String category = _activeToolCategory();
+    if (!_featureStarted) {
+      if (success) return;
+      _beginFeatureIfNeeded(featureCategory: category);
+      if (!_featureStarted) return;
+    }
+    _featureCompleted = true;
+    log(featureComplete, <String, Object>{
+      'feature_category':
+          AnalyticsBreadcrumbTracker.activeFeature ?? category,
+      'status': success ? 'success' : 'failed',
+      'duration_sec': _secondsSince(AnalyticsBreadcrumbTracker.featureStartedAt),
+      'error_reason': success ? 'none' : 'invalid_url',
+      'data_size_mb': 0.0,
+      'output_action': success ? outputAction : 'none',
+      'data_types': success ? 'documents' : 'none',
+      'item_count': success ? 1 : 0,
+    });
+    AnalyticsBreadcrumbTracker.featureStartedAt = null;
+    AnalyticsBreadcrumbTracker.activeFeature = null;
+    AnalyticsBreadcrumbTracker.activeFeatureScreen = null;
+    _pendingToolScreen = null;
+    _toolSourceScreen = null;
     if (!success) {
-      log(featureComplete, <String, Object>{
-        'feature_category': category,
-        'status': 'failed',
-        'duration_sec': _secondsSince(AnalyticsBreadcrumbTracker.featureStartedAt),
-        'error_reason': 'invalid_url',
-        'data_size_mb': 0.0,
-        'output_action': 'none',
-        'data_types': 'none',
-        'item_count': 0,
-      });
-      AnalyticsBreadcrumbTracker.featureStartedAt = null;
-      AnalyticsBreadcrumbTracker.activeFeature = null;
-      AnalyticsBreadcrumbTracker.activeFeatureScreen = null;
-      _amountStepLogged = false;
       logAppError(
         errorCategory: 'network_error',
         errorCode: 'ERR_TIMEOUT',
@@ -326,26 +363,11 @@ class AppAnalytics {
         featureCategory: category,
         isFatal: false,
       );
-      return;
     }
-    log(featureComplete, <String, Object>{
-      'feature_category': category,
-      'status': 'success',
-      'duration_sec': _secondsSince(AnalyticsBreadcrumbTracker.featureStartedAt),
-      'error_reason': 'none',
-      'data_size_mb': 0.0,
-      'output_action': outputAction,
-      'data_types': 'documents',
-      'item_count': 1,
-    });
-    AnalyticsBreadcrumbTracker.featureStartedAt = null;
-    AnalyticsBreadcrumbTracker.activeFeature = null;
-    AnalyticsBreadcrumbTracker.activeFeatureScreen = null;
-    _amountStepLogged = false;
   }
 
-  /// Remember the destination tool. Do not log feature_start here — that
-  /// event belongs in the start → step → complete burst when the tool is used.
+  /// Remember the destination tool. feature_start fires on first use, not
+  /// when the hub/drawer card is tapped.
   static void startToolFromCard(String screen) {
     if (!isToolWorkflow(screen)) return;
     _pendingToolScreen = sheetScreenName(screen);
@@ -354,7 +376,8 @@ class AppAnalytics {
 
   /// First amount / value entry on a tool screen.
   static void amountEntered() {
-    _emitSheetToolFlow();
+    AnalyticsBreadcrumbTracker.onSelectContent('amount_entered');
+    _logFeatureStep('amount_entered', once: true);
   }
 
   /// Equals / save / run. Never used for currency, amount, or unit picks.
@@ -363,11 +386,14 @@ class AppAnalytics {
     String outputAction = 'none',
     String? errorMessage,
   }) {
-    _emitSheetToolFlow(
-      success: success,
-      outputAction: outputAction,
-      errorMessage: errorMessage,
+    if (!success) {
+      _finishOpenFeature(success: false, errorMessage: errorMessage);
+      return;
+    }
+    _logFeatureStep(
+      outputAction == 'saved_to_device' ? 'saved' : 'converted',
     );
+    _finishOpenFeature(outputAction: outputAction);
   }
 
   static void logSelectContent({
@@ -393,6 +419,7 @@ class AppAnalytics {
           (fromDrawer ? 'general_navigation' : categoryForScreen(currentScreen)),
       'selection_value': selectionValue,
     });
+    _maybeStepFromSelect(itemId);
   }
 
   static void logFeatureStepProgress({
@@ -400,11 +427,7 @@ class AppAnalytics {
     required int stepNumber,
     required String stepName,
   }) {
-    log(featureStepProgress, <String, Object>{
-      'feature_category': featureCategory,
-      'step_number': stepNumber,
-      'step_name': stepName,
-    });
+    _logFeatureStep(stepName, featureCategory: featureCategory);
   }
 
   static void logFeatureComplete({
@@ -433,6 +456,7 @@ class AppAnalytics {
     AnalyticsBreadcrumbTracker.featureStartedAt = null;
     AnalyticsBreadcrumbTracker.activeFeature = null;
     AnalyticsBreadcrumbTracker.activeFeatureScreen = null;
+    _featureCompleted = true;
     _amountStepLogged = false;
   }
 
@@ -675,15 +699,14 @@ class AppAnalytics {
     if (!isToolWorkflow(screen)) return;
     _pendingToolScreen = sheetScreenName(screen);
     _toolSourceScreen = sourceScreenFor(from);
-    _emitSheetToolFlow(featureCategory: categoryForScreen(screen));
+    _beginFeatureIfNeeded(featureCategory: categoryForScreen(screen));
   }
 
   static void featureCompleted({
     required String feature,
     required String result,
   }) {
-    _emitSheetToolFlow(
-      featureCategory: categoryForScreen(feature),
+    _finishOpenFeature(
       success: result != 'failed' && result != 'cancelled',
       outputAction: result == 'success' ? 'saved_to_device' : 'none',
       errorMessage: result == 'failed' ? 'tool_failed' : null,
@@ -708,10 +731,14 @@ class AppAnalytics {
     double? amount,
     String? source,
   }) {
-    completeCurrentTool();
+    _logFeatureStep('converted');
+    _finishOpenFeature();
   }
 
-  static void selectedCurrency({required String code, String? role}) {}
+  static void selectedCurrency({required String code, String? role}) {
+    if (!_canTrackFeatureUse() && !_featureStarted) return;
+    _logFeatureStep('currency_selected');
+  }
 
   static void swapped({required String from, required String to}) {
     logSelectContent(
@@ -723,9 +750,9 @@ class AppAnalytics {
   }
 
   static void ratesFailed({String? reason}) {
-    if (!_toolTrioSent) {
-      _emitSheetToolFlow(
-        featureCategory: 'currency_converter',
+    if (!_featureCompleted) {
+      _beginFeatureIfNeeded(featureCategory: 'currency_converter');
+      _finishOpenFeature(
         success: false,
         errorMessage: reason ?? 'rates_load_failed',
       );
@@ -746,10 +773,8 @@ class AppAnalytics {
   static void chartViewed({required String from, required String to}) {}
 
   static void alertCreated({required String from, required String to}) {
-    _emitSheetToolFlow(
-      featureCategory: 'currency_converter',
-      outputAction: 'saved_to_device',
-    );
+    _logFeatureStep('alert_saved', featureCategory: 'currency_converter');
+    _finishOpenFeature(outputAction: 'saved_to_device');
   }
 
   static void onboardingDone() {
@@ -757,12 +782,24 @@ class AppAnalytics {
   }
 
   static void onboardingStep(int step) {
+    final bool beganNow = !_tutorialStarted;
     logTutorialBegin();
-    logOnboardingStep(
-      stepNumber: step,
-      stepName: _onboardingStepName(step),
-      userAction: step == 1 ? 'viewed' : 'next_clicked',
-    );
+    void emitStep() {
+      logOnboardingStep(
+        stepNumber: step,
+        stepName: _onboardingStepName(step),
+        userAction: step == 1 ? 'viewed' : 'next_clicked',
+      );
+    }
+    // DebugView reorders same-tick recommended vs custom events. Keep
+    // onboarding_step off the wire until tutorial_begin has been sent.
+    if (beganNow && _supported && _analytics != null) {
+      _sendChain = _sendChain.then((_) async {
+        emitStep();
+      });
+      return;
+    }
+    emitStep();
   }
 
   static void onboardingSkip(int fromStep) {
@@ -1074,13 +1111,13 @@ class AppAnalytics {
   }
 
   static void trip({required String home, required String local}) {
-    _emitSheetToolFlow(
-      featureCategory: 'travel_budget',
-      outputAction: 'saved_to_device',
-    );
+    _logFeatureStep('trip_created', featureCategory: 'travel_budget');
+    _finishOpenFeature(outputAction: 'saved_to_device');
   }
 
-  static void expense({required String category}) {}
+  static void expense({required String category}) {
+    _logFeatureStep('expense_added', featureCategory: 'travel_budget');
+  }
 
   static void clock({required String city}) {
     logSelectContent(
@@ -1091,7 +1128,10 @@ class AppAnalytics {
     );
   }
 
-  static void unit({required String category}) {}
+  static void unit({required String category}) {
+    if (!_canTrackFeatureUse() && !_featureStarted) return;
+    _logFeatureStep('unit_selected', featureCategory: 'unit_converter');
+  }
 
   static void calculator(String name) {}
 
@@ -1101,11 +1141,16 @@ class AppAnalytics {
     int? rangeDays,
     bool? success,
   }) {
-    _emitSheetToolFlow(
-      featureCategory: 'currency_converter',
-      success: success != false,
-      errorMessage: success == false ? 'simulation_failed' : null,
-    );
+    if (success == false) {
+      _beginFeatureIfNeeded(featureCategory: 'currency_converter');
+      _finishOpenFeature(
+        success: false,
+        errorMessage: 'simulation_failed',
+      );
+      return;
+    }
+    _logFeatureStep('simulation_run', featureCategory: 'currency_converter');
+    _finishOpenFeature();
   }
 
   static void rateList({required String base}) {
@@ -1235,7 +1280,10 @@ class AppAnalytics {
     _openedFromNotification = false;
     _viewedAdOnScreen = false;
     _amountStepLogged = false;
-    _toolTrioSent = false;
+    _featureStarted = false;
+    _featureCompleted = false;
+    _featureStepNumber = 0;
+    _lastFeatureStepName = null;
     _firstEventNotBefore = null;
     _pendingToolScreen = null;
     _toolSourceScreen = null;
@@ -1281,6 +1329,9 @@ class AppAnalytics {
       // One SDK method for every sheet event so native logging cannot
       // reorder screen_view / select_content ahead of screen_exit.
       await analytics.logEvent(name: name, parameters: params);
+      if (name == tutorialBegin) {
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+      }
     } catch (e) {
       debugPrint('Analytics $name failed: $e');
     }
@@ -1307,6 +1358,50 @@ class AppAnalytics {
     final String b = (button ?? '').toLowerCase();
     final String id = (itemId ?? '').toLowerCase();
     return b.startsWith('drawer_') || id.contains('btn_drawer_');
+  }
+
+  static bool _canTrackFeatureUse() {
+    if (isToolWorkflow(currentScreen)) return true;
+    return sheetScreenName(currentScreen) == 'home_dashboard';
+  }
+
+  static bool _isNavigationAction(String itemId) {
+    final String id = itemId.toLowerCase();
+    return id.contains('drawer') ||
+        id.contains('btn_menu') ||
+        id.contains('hub_') ||
+        id.contains('open_') ||
+        id.contains('keypad_multi') ||
+        id.contains('quick_chart') ||
+        id.contains('converter_menu') ||
+        id.contains('settings') ||
+        id.contains('premium') ||
+        id.contains('onboarding');
+  }
+
+  static String? _stepNameForItem(String itemId) {
+    final String id = itemId.toLowerCase();
+    if (id.contains('swap')) return 'currency_swapped';
+    if (id.contains('currency') || id.contains('picker_select')) {
+      return 'currency_selected';
+    }
+    if (id.contains('unit_select') || id.contains('unit_swap')) {
+      return 'unit_selected';
+    }
+    if (id.contains('date')) return 'date_selected';
+    if (id.contains('range')) return 'range_selected';
+    return null;
+  }
+
+  static void _maybeStepFromSelect(String itemId) {
+    if (_isNavigationAction(itemId) ||
+        _isVerticalTabBarAction(itemId: itemId)) {
+      return;
+    }
+    if (!_canTrackFeatureUse()) return;
+    final String? step = _stepNameForItem(itemId);
+    if (step == null) return;
+    _logFeatureStep(step);
   }
 
   static String screenNameForAction(String button) {
@@ -1528,17 +1623,24 @@ class AppAnalytics {
 
   static String sheetLastAction([String? raw]) {
     final String value =
-        (raw ?? AnalyticsBreadcrumbTracker.lastButtonClicked).toLowerCase();
-    if (value.contains('export') ||
-        value.contains('share') ||
-        value.contains('save') ||
-        value.contains('csv')) {
+        (raw ?? AnalyticsBreadcrumbTracker.lastButtonClicked).trim();
+    if (value.isEmpty || value.toLowerCase() == 'none') {
+      return _viewedAdOnScreen ? 'viewed_ad' : 'none';
+    }
+    final String lower = value.toLowerCase();
+    if (lower == 'clicked_export' ||
+        lower.contains('export') ||
+        lower.contains('share') ||
+        lower.contains('save') ||
+        lower.contains('csv') ||
+        lower.contains('keypad_send') ||
+        lower.contains('keypad_copy')) {
       return 'clicked_export';
     }
-    if (_viewedAdOnScreen || value.contains('viewed_ad')) {
+    if (lower == 'viewed_ad' || lower.contains('viewed_ad')) {
       return 'viewed_ad';
     }
-    return 'none';
+    return _clip(lower.replaceAll(' ', '_'));
   }
 
   static const Set<String> _toolCategories = <String>{

@@ -48,9 +48,29 @@ class ScreenTracker extends RouteObserver<PageRoute<dynamic>> {
     return 'converter';
   }
 
+  static const Set<String> _overlayRouteNames = <String>{
+    'currency_picker',
+    'dropdown_menu',
+    'date_picker',
+    'trip_create',
+    'popup',
+  };
+
+  static bool _isOverlayName(String? name) {
+    if (name == null || name.isEmpty) return false;
+    final String n = name.toLowerCase();
+    if (_overlayRouteNames.contains(n)) return true;
+    return n.contains('picker') ||
+        n.contains('dropdown') ||
+        n.contains('dialog') ||
+        n.endsWith('_sheet') ||
+        n.contains('menu');
+  }
+
   static bool _isVisibleScreen(Route<dynamic> route) {
     // Dropdowns, menus, tabs, and pickers stay on the same screen.
-    return route is PageRoute<dynamic>;
+    if (route is! PageRoute<dynamic>) return false;
+    return !_isOverlayName(route.settings.name);
   }
 
   static void _log(String from, String to, String action) {

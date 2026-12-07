@@ -87,16 +87,12 @@ void main() {
 
   test('feature_start sends feature_category and source_screen in the tool flow', () {
     AppAnalytics.featureOpened('simulation', from: 'converter');
-    expect(
-      names(),
-      <String>['feature_start', 'feature_step_progress', 'feature_complete'],
-    );
+    expect(names(), <String>['feature_start']);
     expect(paramsOf('feature_start')?['feature_category'], 'currency_converter');
     expect(paramsOf('feature_start')?['source_screen'], 'home_dashboard');
     expect(paramsOf('feature_start')?.containsKey('feature_screen'), isFalse);
-    expect(paramsOf('feature_step_progress')?['step_number'], 1);
-    expect(paramsOf('feature_step_progress')?['step_name'], 'file_selected');
-    expect(paramsOf('feature_complete')?['status'], 'success');
+    expect(names(), isNot(contains('feature_step_progress')));
+    expect(names(), isNot(contains('feature_complete')));
     expect(names(), isNot(contains('feature_opened')));
     expect(names(), isNot(contains('simulation_open')));
   });
@@ -183,21 +179,25 @@ void main() {
     AppAnalytics.logScreenView(screenName: 'converter');
     logged.clear();
     AppAnalytics.amountEntered();
-    expect(
-      names(),
-      <String>['feature_start', 'feature_step_progress', 'feature_complete'],
-    );
+    expect(names(), <String>['feature_start', 'feature_step_progress']);
     expect(paramsOf('feature_start')?['feature_category'], 'currency_converter');
     expect(paramsOf('feature_start')?['source_screen'], 'home_dashboard');
     expect(paramsOf('feature_start')?.containsKey('feature_screen'), isFalse);
     expect(paramsOf('feature_step_progress')?['feature_category'], 'currency_converter');
     expect(paramsOf('feature_step_progress')?['step_number'], 1);
-    expect(paramsOf('feature_step_progress')?['step_name'], 'file_selected');
+    expect(paramsOf('feature_step_progress')?['step_name'], 'amount_entered');
+    expect(names(), isNot(contains('feature_complete')));
     AppAnalytics.conversion(from: 'USD', to: 'PKR', amount: 1);
     expect(
       names(),
-      <String>['feature_start', 'feature_step_progress', 'feature_complete'],
+      <String>[
+        'feature_start',
+        'feature_step_progress',
+        'feature_step_progress',
+        'feature_complete',
+      ],
     );
+    expect(paramsOf('feature_complete')?['status'], 'success');
   });
 
   test('currency and unit picks do not start a tool', () {
@@ -230,13 +230,12 @@ void main() {
     );
     logged.clear();
     AppAnalytics.amountEntered();
-    expect(
-      names(),
-      <String>['feature_start', 'feature_step_progress', 'feature_complete'],
-    );
+    expect(names(), <String>['feature_start', 'feature_step_progress']);
     expect(paramsOf('feature_start')?['source_screen'], 'side_drawer');
     expect(paramsOf('feature_start')?['feature_category'], 'currency_converter');
-    expect(paramsOf('feature_step_progress')?['step_name'], 'file_selected');
+    expect(paramsOf('feature_step_progress')?['step_name'], 'amount_entered');
+    expect(names(), isNot(contains('feature_complete')));
+    AppAnalytics.completeCurrentTool();
     expect(paramsOf('feature_complete')?['item_count'], 1);
   });
 
@@ -258,16 +257,15 @@ void main() {
     expect(paramsOf('screen_exit')?['screen_name'], 'calculator_hub_screen');
     logged.clear();
     AppAnalytics.amountEntered();
-    expect(
-      names(),
-      <String>['feature_start', 'feature_step_progress', 'feature_complete'],
-    );
+    expect(names(), <String>['feature_start', 'feature_step_progress']);
     expect(paramsOf('feature_start')?['feature_category'], 'calculator');
     expect(paramsOf('feature_start')?['source_screen'], 'calculator_hub_screen');
     expect(paramsOf('feature_start')?.containsKey('feature_screen'), isFalse);
     expect(paramsOf('feature_step_progress')?['feature_category'], 'calculator');
     expect(paramsOf('feature_step_progress')?['step_number'], 1);
-    expect(paramsOf('feature_step_progress')?['step_name'], 'file_selected');
+    expect(paramsOf('feature_step_progress')?['step_name'], 'amount_entered');
+    expect(names(), isNot(contains('feature_complete')));
+    AppAnalytics.completeCurrentTool();
     expect(paramsOf('feature_complete')?['feature_category'], 'calculator');
   });
 
@@ -311,7 +309,6 @@ void main() {
       names(),
       <String>[
         'feature_start',
-        'feature_step_progress',
         'feature_complete',
         'app_error',
       ],
@@ -325,16 +322,17 @@ void main() {
     AppAnalytics.logScreenView(screenName: 'simulation');
     logged.clear();
     AppAnalytics.amountEntered();
-    expect(
-      names(),
-      <String>['feature_start', 'feature_step_progress', 'feature_complete'],
-    );
+    expect(names(), <String>['feature_start', 'feature_step_progress']);
     expect(paramsOf('feature_start')?['feature_category'], 'currency_converter');
     expect(paramsOf('feature_start')?['source_screen'], 'home_dashboard');
     expect(paramsOf('feature_start')?.containsKey('feature_screen'), isFalse);
     expect(paramsOf('feature_step_progress')?['feature_category'], 'currency_converter');
     expect(paramsOf('feature_step_progress')?['step_number'], 1);
-    expect(paramsOf('feature_step_progress')?['step_name'], 'file_selected');
+    expect(paramsOf('feature_step_progress')?['step_name'], 'amount_entered');
+    AppAnalytics.selectedCurrency(code: 'EUR', role: 'to');
+    expect(paramsOf('feature_step_progress')?['step_number'], 2);
+    expect(paramsOf('feature_step_progress')?['step_name'], 'currency_selected');
+    AppAnalytics.completeCurrentTool();
     final Map<String, Object>? done = paramsOf('feature_complete');
     expect(done?['feature_category'], 'currency_converter');
     expect(done?['status'], 'success');
@@ -358,7 +356,31 @@ void main() {
     expect(p?['screen_name'], 'paywall_screen');
     expect(p?['exit_type'], 'back_pressed');
     expect(p?['time_spent_sec'], 3);
-    expect(p?['last_action'], 'none');
+    expect(p?['last_action'], 'btn_subscribe');
+  });
+
+  test('screen_exit last_action is the last user action on that screen', () {
+    AppAnalytics.logScreenView(screenName: 'converter');
+    logged.clear();
+    AppAnalytics.tap('quick_swap');
+    AppAnalytics.logScreenView(screenName: 'simulation');
+    expect(paramsOf('screen_exit')?['screen_name'], 'home_dashboard');
+    expect(paramsOf('screen_exit')?['last_action'], 'btn_quick_swap');
+    expect(paramsOf('screen_view')?['screen_name'], 'simulation');
+  });
+
+  test('same-screen options do not emit a new screen_view', () {
+    AppAnalytics.logScreenView(screenName: 'simulation');
+    logged.clear();
+    AppAnalytics.tap('simulation_swap');
+    AppAnalytics.selectedCurrency(code: 'GBP', role: 'from');
+    AppAnalytics.amountEntered();
+    expect(names(), isNot(contains('screen_view')));
+    expect(names(), isNot(contains('screen_exit')));
+    expect(names(), contains('select_content'));
+    expect(names(), contains('feature_start'));
+    expect(names(), contains('feature_step_progress'));
+    expect(names(), isNot(contains('feature_complete')));
   });
 
   test('permission_event sends every sheet parameter', () {
@@ -462,6 +484,15 @@ void main() {
     );
   });
 
+  test('tutorial_begin from splash is not repeated on the first onboarding step', () {
+    AppAnalytics.introShown();
+    expect(names(), <String>['tutorial_begin']);
+    logged.clear();
+    AppAnalytics.onboardingStep(1);
+    expect(names(), <String>['onboarding_step']);
+    expect(paramsOf('onboarding_step')?['step_number'], 1);
+  });
+
   test('subscription events match the sheet', () {
     AppAnalytics.paywallShown(source: 'settings');
     expect(paramsOf('view_promotion')?['promotion_name'], 'pro_paywall_v1');
@@ -530,6 +561,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
     logged.clear();
+    AppAnalytics.tap('hub_loan');
     nav.currentState!.pushNamed(Routes.loan);
     await tester.pumpAndSettle();
     expect(
@@ -537,6 +569,7 @@ void main() {
       <String>['screen_exit', 'screen_view'],
     );
     expect(paramsOf('screen_exit')?['screen_name'], 'calculator_hub_screen');
+    expect(paramsOf('screen_exit')?['last_action'], 'btn_hub_loan');
     expect(paramsOf('screen_view')?['screen_name'], 'loan');
     logged.clear();
     nav.currentState!.pop();
