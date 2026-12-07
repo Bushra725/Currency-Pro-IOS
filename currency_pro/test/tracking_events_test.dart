@@ -85,11 +85,18 @@ void main() {
     expect(p?['feature_category'], 'general_navigation');
   });
 
-  test('feature_start sends feature_category and feature_screen', () {
+  test('feature_start sends feature_category and source_screen in the tool flow', () {
     AppAnalytics.featureOpened('simulation', from: 'converter');
+    expect(
+      names(),
+      <String>['feature_start', 'feature_step_progress', 'feature_complete'],
+    );
     expect(paramsOf('feature_start')?['feature_category'], 'currency_converter');
-    expect(paramsOf('feature_start')?['feature_screen'], 'simulation');
-    expect(paramsOf('feature_start')?.containsKey('source_screen'), isFalse);
+    expect(paramsOf('feature_start')?['source_screen'], 'home_dashboard');
+    expect(paramsOf('feature_start')?.containsKey('feature_screen'), isFalse);
+    expect(paramsOf('feature_step_progress')?['step_number'], 1);
+    expect(paramsOf('feature_step_progress')?['step_name'], 'file_selected');
+    expect(paramsOf('feature_complete')?['status'], 'success');
     expect(names(), isNot(contains('feature_opened')));
     expect(names(), isNot(contains('simulation_open')));
   });
@@ -181,7 +188,8 @@ void main() {
       <String>['feature_start', 'feature_step_progress', 'feature_complete'],
     );
     expect(paramsOf('feature_start')?['feature_category'], 'currency_converter');
-    expect(paramsOf('feature_start')?['feature_screen'], 'home_dashboard');
+    expect(paramsOf('feature_start')?['source_screen'], 'home_dashboard');
+    expect(paramsOf('feature_start')?.containsKey('feature_screen'), isFalse);
     expect(paramsOf('feature_step_progress')?['feature_category'], 'currency_converter');
     expect(paramsOf('feature_step_progress')?['step_number'], 1);
     expect(paramsOf('feature_step_progress')?['step_name'], 'file_selected');
@@ -213,6 +221,25 @@ void main() {
     expect(paramsOf('screen_exit')?['screen_name'], 'home_dashboard');
   });
 
+  test('drawer tool use sends the feature trio with source_screen side_drawer', () {
+    AppAnalytics.logScreenView(screenName: 'converter');
+    AppAnalytics.tap('drawer_simulation');
+    AppAnalytics.logScreenView(
+      screenName: 'simulation',
+      previousScreen: 'home_dashboard',
+    );
+    logged.clear();
+    AppAnalytics.amountEntered();
+    expect(
+      names(),
+      <String>['feature_start', 'feature_step_progress', 'feature_complete'],
+    );
+    expect(paramsOf('feature_start')?['source_screen'], 'side_drawer');
+    expect(paramsOf('feature_start')?['feature_category'], 'currency_converter');
+    expect(paramsOf('feature_step_progress')?['step_name'], 'file_selected');
+    expect(paramsOf('feature_complete')?['item_count'], 1);
+  });
+
   test('hub card starts the tool before the screen change', () {
     AppAnalytics.logScreenView(screenName: 'calculators');
     logged.clear();
@@ -236,7 +263,8 @@ void main() {
       <String>['feature_start', 'feature_step_progress', 'feature_complete'],
     );
     expect(paramsOf('feature_start')?['feature_category'], 'calculator');
-    expect(paramsOf('feature_start')?['feature_screen'], 'loan');
+    expect(paramsOf('feature_start')?['source_screen'], 'calculator_hub_screen');
+    expect(paramsOf('feature_start')?.containsKey('feature_screen'), isFalse);
     expect(paramsOf('feature_step_progress')?['feature_category'], 'calculator');
     expect(paramsOf('feature_step_progress')?['step_number'], 1);
     expect(paramsOf('feature_step_progress')?['step_name'], 'file_selected');
@@ -277,12 +305,19 @@ void main() {
     expect(names(), isNot(contains('feature_start')));
   });
 
-  test('failed tool run fires feature_complete and app_error', () {
-    AppAnalytics.amountEntered();
-    logged.clear();
+  test('failed tool run fires the tool flow then app_error', () {
     AppAnalytics.ratesFailed(reason: 'timeout');
-    expect(names(), <String>['feature_complete', 'app_error']);
+    expect(
+      names(),
+      <String>[
+        'feature_start',
+        'feature_step_progress',
+        'feature_complete',
+        'app_error',
+      ],
+    );
     expect(paramsOf('feature_complete')?['status'], 'failed');
+    expect(paramsOf('feature_complete')?['error_reason'], 'invalid_url');
     expect(paramsOf('app_error')?['error_code'], 'ERR_TIMEOUT');
   });
 
@@ -295,7 +330,8 @@ void main() {
       <String>['feature_start', 'feature_step_progress', 'feature_complete'],
     );
     expect(paramsOf('feature_start')?['feature_category'], 'currency_converter');
-    expect(paramsOf('feature_start')?['feature_screen'], 'simulation');
+    expect(paramsOf('feature_start')?['source_screen'], 'home_dashboard');
+    expect(paramsOf('feature_start')?.containsKey('feature_screen'), isFalse);
     expect(paramsOf('feature_step_progress')?['feature_category'], 'currency_converter');
     expect(paramsOf('feature_step_progress')?['step_number'], 1);
     expect(paramsOf('feature_step_progress')?['step_name'], 'file_selected');

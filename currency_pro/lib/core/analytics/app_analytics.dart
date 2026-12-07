@@ -117,8 +117,9 @@ class AppAnalytics {
   static bool _viewedAdOnScreen = false;
   static bool _amountStepLogged = false;
   static bool _toolTrioSent = false;
-  static bool _sessionTimeoutRestored = false;
+  static DateTime? _firstEventNotBefore;
   static String? _pendingToolScreen;
+  static String? _toolSourceScreen;
 
   static bool get _supported =>
       !kIsWeb &&
@@ -145,17 +146,13 @@ class AppAnalytics {
         debugPrint('Analytics consent failed: $e');
       }
       await _analytics!.setAnalyticsCollectionEnabled(true);
-      // session_start is reserved — logEvent('session_start') is dropped and
-      // DebugView shows `error` instead. Expire any 30-minute session from a
-      // previous launch so the SDK emits a real session_start before the
-      // first sheet event. Restore 30 minutes after that first event.
-      try {
-        await _analytics!.setSessionTimeoutDuration(
-          const Duration(milliseconds: 1),
-        );
-      } catch (e) {
-        debugPrint('Analytics session timeout failed: $e');
-      }
+      // session_start is reserved — never logEvent it. Native code expires
+      // the previous session with a 1s timeout. Hold the first sheet event
+      // until that window has passed so the SDK emits a real session_start.
+      // Do not call setSessionTimeoutDuration from Dart: the iOS plugin
+      // treats milliseconds as seconds and would set a 20-day timeout.
+      _firstEventNotBefore =
+          DateTime.now().add(const Duration(milliseconds: 1500));
       _crashlytics = FirebaseCrashlytics.instance;
       await _crashlytics!.setCrashlyticsCollectionEnabled(true);
       setSubscriptionUserProperties(tier: 'free', paying: false);
@@ -256,18 +253,12 @@ class AppAnalytics {
 
   static void logFeatureStart({
     required String featureCategory,
-    String? featureScreen,
+    String? sourceScreen,
   }) {
-    if (featureCategory == 'general_navigation') return;
-    if (!_toolCategories.contains(featureCategory)) return;
-    final String screen = visibleEventScreenName(featureScreen);
-    AnalyticsBreadcrumbTracker.activeFeature = featureCategory;
-    AnalyticsBreadcrumbTracker.activeFeatureScreen = screen;
-    AnalyticsBreadcrumbTracker.featureStartedAt = DateTime.now();
-    log(featureStart, <String, Object>{
-      'feature_category': featureCategory,
-      'feature_screen': screen,
-    });
+    if (sourceScreen != null && sourceScreen.isNotEmpty) {
+      _toolSourceScreen = sourceScreenFor(sourceScreen);
+    }
+    _emitSheetToolFlow(featureCategory: featureCategory);
   }
 
   static String _activeToolCategory() {
@@ -278,6 +269,7 @@ class AppAnalytics {
   }
 
   /// Sheet order: feature_start → feature_step_progress → feature_complete.
+  /// These three are always logged together. UI buttons stay on select_content.
   static void _emitSheetToolFlow({
     String? featureCategory,
     String? featureScreen,
@@ -294,27 +286,39 @@ class AppAnalytics {
         _pendingToolScreen ??
         AnalyticsBreadcrumbTracker.activeFeatureScreen ??
         visibleEventScreenName();
+    final String source = sourceScreenFor(
+      _toolSourceScreen ?? AnalyticsBreadcrumbTracker.previousScreen,
+    );
     _pendingToolScreen = null;
-    logFeatureStart(
-      featureCategory: category,
-      featureScreen: screen,
-    );
+    _toolSourceScreen = null;
+    AnalyticsBreadcrumbTracker.activeFeature = category;
+    AnalyticsBreadcrumbTracker.activeFeatureScreen = visibleEventScreenName(screen);
+    AnalyticsBreadcrumbTracker.featureStartedAt = DateTime.now();
+    log(featureStart, <String, Object>{
+      'feature_category': category,
+      'source_screen': source,
+    });
     _amountStepLogged = true;
-    logFeatureStepProgress(
-      featureCategory: category,
-      stepNumber: 1,
-      stepName: 'file_selected',
-    );
+    log(featureStepProgress, <String, Object>{
+      'feature_category': category,
+      'step_number': 1,
+      'step_name': 'file_selected',
+    });
     if (!success) {
-      logFeatureComplete(
-        featureCategory: category,
-        status: 'failed',
-        errorReason: 'invalid_url',
-        dataSizeMb: 0,
-        outputAction: 'none',
-        dataTypes: 'none',
-        itemCount: 0,
-      );
+      log(featureComplete, <String, Object>{
+        'feature_category': category,
+        'status': 'failed',
+        'duration_sec': _secondsSince(AnalyticsBreadcrumbTracker.featureStartedAt),
+        'error_reason': 'invalid_url',
+        'data_size_mb': 0.0,
+        'output_action': 'none',
+        'data_types': 'none',
+        'item_count': 0,
+      });
+      AnalyticsBreadcrumbTracker.featureStartedAt = null;
+      AnalyticsBreadcrumbTracker.activeFeature = null;
+      AnalyticsBreadcrumbTracker.activeFeatureScreen = null;
+      _amountStepLogged = false;
       logAppError(
         errorCategory: 'network_error',
         errorCode: 'ERR_TIMEOUT',
@@ -324,15 +328,20 @@ class AppAnalytics {
       );
       return;
     }
-    logFeatureComplete(
-      featureCategory: category,
-      status: 'success',
-      errorReason: 'none',
-      dataSizeMb: 0,
-      outputAction: outputAction,
-      dataTypes: 'documents',
-      itemCount: 1,
-    );
+    log(featureComplete, <String, Object>{
+      'feature_category': category,
+      'status': 'success',
+      'duration_sec': _secondsSince(AnalyticsBreadcrumbTracker.featureStartedAt),
+      'error_reason': 'none',
+      'data_size_mb': 0.0,
+      'output_action': outputAction,
+      'data_types': 'documents',
+      'item_count': 1,
+    });
+    AnalyticsBreadcrumbTracker.featureStartedAt = null;
+    AnalyticsBreadcrumbTracker.activeFeature = null;
+    AnalyticsBreadcrumbTracker.activeFeatureScreen = null;
+    _amountStepLogged = false;
   }
 
   /// Remember the destination tool. Do not log feature_start here — that
@@ -340,6 +349,7 @@ class AppAnalytics {
   static void startToolFromCard(String screen) {
     if (!isToolWorkflow(screen)) return;
     _pendingToolScreen = sheetScreenName(screen);
+    _toolSourceScreen = sourceScreenFor(currentScreen);
   }
 
   /// First amount / value entry on a tool screen.
@@ -369,6 +379,9 @@ class AppAnalytics {
   }) {
     AnalyticsBreadcrumbTracker.onSelectContent(itemId);
     final bool fromDrawer = _isVerticalTabBarAction(itemId: itemId);
+    if (fromDrawer) {
+      _toolSourceScreen = 'side_drawer';
+    }
     final String screen = fromDrawer
         ? verticalTabBar
         : visibleEventScreenName(screenName);
@@ -660,29 +673,20 @@ class AppAnalytics {
 
   static void featureOpened(String screen, {required String from}) {
     if (!isToolWorkflow(screen)) return;
-    logFeatureStart(
-      featureCategory: categoryForScreen(screen),
-      featureScreen: sheetScreenName(screen),
-    );
+    _pendingToolScreen = sheetScreenName(screen);
+    _toolSourceScreen = sourceScreenFor(from);
+    _emitSheetToolFlow(featureCategory: categoryForScreen(screen));
   }
 
   static void featureCompleted({
     required String feature,
     required String result,
   }) {
-    final bool ok = result == 'success';
-    logFeatureComplete(
+    _emitSheetToolFlow(
       featureCategory: categoryForScreen(feature),
-      status: result == 'failed'
-          ? 'failed'
-          : result == 'cancelled'
-              ? 'cancelled'
-              : 'success',
-      errorReason: result == 'failed' ? 'invalid_url' : 'none',
-      dataSizeMb: 0,
-      outputAction: ok ? 'saved_to_device' : 'none',
-      dataTypes: ok ? 'documents' : 'none',
-      itemCount: ok ? 1 : 0,
+      success: result != 'failed' && result != 'cancelled',
+      outputAction: result == 'success' ? 'saved_to_device' : 'none',
+      errorMessage: result == 'failed' ? 'tool_failed' : null,
     );
   }
 
@@ -719,16 +723,14 @@ class AppAnalytics {
   }
 
   static void ratesFailed({String? reason}) {
-    logFeatureComplete(
-      featureCategory:
-          AnalyticsBreadcrumbTracker.activeFeature ?? 'currency_converter',
-      status: 'failed',
-      errorReason: 'invalid_url',
-      dataSizeMb: 0,
-      outputAction: 'none',
-      dataTypes: 'none',
-      itemCount: 0,
-    );
+    if (!_toolTrioSent) {
+      _emitSheetToolFlow(
+        featureCategory: 'currency_converter',
+        success: false,
+        errorMessage: reason ?? 'rates_load_failed',
+      );
+      return;
+    }
     logAppError(
       errorCategory: 'network_error',
       errorCode: 'ERR_TIMEOUT',
@@ -950,13 +952,7 @@ class AppAnalytics {
     String? placement,
   }) {}
 
-  static void rewardedCompleted({required String placement}) {
-    logFeatureComplete(
-      featureCategory: 'general_navigation',
-      status: 'success',
-      outputAction: 'none',
-    );
-  }
+  static void rewardedCompleted({required String placement}) {}
 
   static void consentRejected() {}
 
@@ -1084,13 +1080,7 @@ class AppAnalytics {
     );
   }
 
-  static void expense({required String category}) {
-    logFeatureStepProgress(
-      featureCategory: 'travel_budget',
-      stepNumber: 2,
-      stepName: 'processing_started',
-    );
-  }
+  static void expense({required String category}) {}
 
   static void clock({required String city}) {
     logSelectContent(
@@ -1246,8 +1236,9 @@ class AppAnalytics {
     _viewedAdOnScreen = false;
     _amountStepLogged = false;
     _toolTrioSent = false;
-    _sessionTimeoutRestored = false;
+    _firstEventNotBefore = null;
     _pendingToolScreen = null;
+    _toolSourceScreen = null;
   }
 
   static void log(String name, [Map<String, Object>? parameters]) {
@@ -1265,7 +1256,20 @@ class AppAnalytics {
     final FirebaseAnalytics? analytics = _analytics;
     if (analytics == null) return;
     // One FIFO queue so DebugView matches the sheet Cases 1–4.
-    _sendChain = _sendChain.then((_) => _send(analytics, name, params));
+    _sendChain = _sendChain.then((_) async {
+      await _waitUntilSessionCanStart();
+      await _send(analytics, name, params);
+    });
+  }
+
+  static Future<void> _waitUntilSessionCanStart() async {
+    final DateTime? until = _firstEventNotBefore;
+    if (until == null) return;
+    _firstEventNotBefore = null;
+    final Duration wait = until.difference(DateTime.now());
+    if (wait > Duration.zero) {
+      await Future<void>.delayed(wait);
+    }
   }
 
   static Future<void> _send(
@@ -1277,21 +1281,8 @@ class AppAnalytics {
       // One SDK method for every sheet event so native logging cannot
       // reorder screen_view / select_content ahead of screen_exit.
       await analytics.logEvent(name: name, parameters: params);
-      await _restoreSessionTimeout(analytics);
     } catch (e) {
       debugPrint('Analytics $name failed: $e');
-    }
-  }
-
-  static Future<void> _restoreSessionTimeout(
-    FirebaseAnalytics analytics,
-  ) async {
-    if (_sessionTimeoutRestored) return;
-    _sessionTimeoutRestored = true;
-    try {
-      await analytics.setSessionTimeoutDuration(const Duration(minutes: 30));
-    } catch (e) {
-      debugPrint('Analytics session timeout restore failed: $e');
     }
   }
 
@@ -1519,10 +1510,20 @@ class AppAnalytics {
 
   static String sourceScreenFor(String? from) {
     final String button = AnalyticsBreadcrumbTracker.lastButtonClicked;
-    if (button.contains('drawer') || button == 'btn_menu') {
+    if (_toolSourceScreen == 'side_drawer' ||
+        button.contains('drawer') ||
+        button.contains('btn_menu')) {
       return 'side_drawer';
     }
-    return 'home_dashboard';
+    final String mapped = sheetScreenName(from ?? currentScreen);
+    if (mapped == verticalTabBar) return 'side_drawer';
+    if (mapped == 'home_dashboard' ||
+        mapped == 'splash_screen' ||
+        mapped == 'none' ||
+        mapped == 'unknown') {
+      return 'home_dashboard';
+    }
+    return mapped;
   }
 
   static String sheetLastAction([String? raw]) {

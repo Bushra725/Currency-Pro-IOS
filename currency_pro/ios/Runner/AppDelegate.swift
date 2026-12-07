@@ -209,10 +209,15 @@ enum AnalyticsSession {
     Analytics.setAnalyticsCollectionEnabled(true)
     guard !armed else { return }
     armed = true
-    // session_start is reserved — logEvent is dropped and DebugView shows
-    // `error`. Expire any previous 30-minute session so the SDK emits a
-    // real session_start on the next event (usually screen_view).
-    Analytics.setSessionTimeoutInterval(0.001)
+    // session_start is reserved — logEvent is dropped. 0.001s truncates to
+    // 0 (= default 30 min). 1s expires the previous launch; restore 30 min
+    // after the first sheet event has started the new session.
+    // Flutter's setSessionTimeoutDuration must not be used on iOS: it
+    // passes milliseconds as seconds (30 min → 20 days).
+    Analytics.setSessionTimeoutInterval(1)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
+      Analytics.setSessionTimeoutInterval(1800)
+    }
   }
 }
 
