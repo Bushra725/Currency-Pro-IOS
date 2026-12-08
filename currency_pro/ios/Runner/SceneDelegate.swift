@@ -21,6 +21,7 @@ class SceneDelegate: FlutterSceneDelegate {
     AnalyticsSession.arm()
     AdsHost.pinFlutterWindow(scene)
     NativeAppOpenAd.shared.attach(scene)
+    AdsTracking.onBecameActive()
     IamHost.shared.onForeground()
   }
 

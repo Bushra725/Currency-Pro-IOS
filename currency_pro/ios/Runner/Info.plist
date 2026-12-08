@@ -100,7 +100,7 @@
 	<key>GADApplicationIdentifier</key>
 	<string>ca-app-pub-9297250663056879~5715532468</string>
 	<key>GADDelayAppMeasurementInit</key>
-	<false/>
+	<true/>
 	<key>FirebaseInAppMessagingAutomaticDataCollectionEnabled</key>
 	<true/>
 	<key>AdjustAppToken</key>
@@ -114,7 +114,7 @@
 		<string>remote-notification</string>
 	</array>
 	<key>NSUserTrackingUsageDescription</key>
-	<string>This identifier will be used to deliver personalized ads to you.</string>
+	<string>CurrencyPro uses this identifier to deliver personalized ads and measure ad performance.</string>
 	<key>NSUserNotificationsUsageDescription</key>
 	<string>CurrencyPro uses notifications for rate alerts, daily currency reminders, and feature tips.</string>
 	<key>SKAdNetworkItems</key>

@@ -54,6 +54,32 @@ void main() {
       );
     });
 
+    test('iOS declares App Tracking Transparency', () {
+      final String plist = _read('ios/Runner/Info.plist');
+      expect(
+        plist.contains('NSUserTrackingUsageDescription'),
+        isTrue,
+        reason: 'Apple rejects the binary if the ATT purpose string is missing.',
+      );
+      expect(
+        plist.contains('GADDelayAppMeasurementInit'),
+        isTrue,
+      );
+      expect(
+        RegExp(r'GADDelayAppMeasurementInit</key>\s*<true/>').hasMatch(plist),
+        isTrue,
+        reason: 'AdMob must wait for ATT before starting measurement.',
+      );
+      expect(
+        File('ios/Runner/PrivacyInfo.xcprivacy').existsSync(),
+        isTrue,
+        reason: 'PrivacyInfo.xcprivacy must declare NSPrivacyTracking.',
+      );
+      final String privacy =
+          File('ios/Runner/PrivacyInfo.xcprivacy').readAsStringSync();
+      expect(privacy.contains('NSPrivacyTracking'), isTrue);
+    });
+
     test('demo unit ids are reachable only through that one switch', () {
       // They may exist in app_config (behind useTestAdUnits) but must never
       // be referenced anywhere else, and no automatic fallback may select

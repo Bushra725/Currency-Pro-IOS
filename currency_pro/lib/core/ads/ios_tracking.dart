@@ -24,9 +24,16 @@ class IosTracking {
     _done = done;
     try {
       await _waitUntilResumed();
-      await _channel.invokeMethod<int>('requestTracking').timeout(
-        const Duration(seconds: 90),
-      );
+      int? status;
+      for (int i = 0; i < 3; i++) {
+        status = await _channel.invokeMethod<int>('requestTracking').timeout(
+          const Duration(seconds: 90),
+        );
+        // 0 = notDetermined. Apple hid the dialog; ask again once active.
+        if (status != null && status != 0) break;
+        await Future<void>.delayed(const Duration(milliseconds: 800));
+        await _waitUntilResumed();
+      }
     } catch (e) {
       debugPrint('ATT request skipped: $e');
     } finally {

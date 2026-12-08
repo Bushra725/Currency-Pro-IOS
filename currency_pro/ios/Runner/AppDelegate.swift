@@ -14,10 +14,12 @@ enum AdsTracking {
   private static var asked = false
   private static var status: Int?
   private static var waiters: [(Int) -> Void] = []
+  private static var promptAttempts = 0
+  private static var adsStarted = false
 
   static func request(_ completion: @escaping (Int) -> Void) {
     DispatchQueue.main.async {
-      if let status {
+      if let status, status != 0 {
         completion(status)
         return
       }
@@ -28,20 +30,53 @@ enum AdsTracking {
     }
   }
 
+  /// Call from sceneDidBecomeActive. Apple only shows ATT while foreground.
+  static func onBecameActive() {
+    DispatchQueue.main.async {
+      if let status, status != 0 {
+        startMobileAdsIfNeeded()
+        return
+      }
+      asked = true
+      askWhenActive(0)
+    }
+  }
+
   /// Apple swallows the ATT prompt unless the scene is already active.
+  /// A notDetermined result must not be cached — that permanently hid the
+  /// permission dialog after a too-early request.
   private static func askWhenActive(_ tries: Int) {
     let active = UIApplication.shared.connectedScenes.contains {
       $0.activationState == .foregroundActive
     }
-    if !active && tries < 40 {
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-        askWhenActive(tries + 1)
+    if !active {
+      if tries < 80 {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+          askWhenActive(tries + 1)
+        }
+        return
       }
+      asked = false
       return
     }
     if #available(iOS 14, *) {
+      let current = ATTrackingManager.trackingAuthorizationStatus
+      if current != .notDetermined {
+        finish(Int(current.rawValue))
+        return
+      }
       ATTrackingManager.requestTrackingAuthorization { value in
-        finish(Int(value.rawValue))
+        DispatchQueue.main.async {
+          if value == .notDetermined && promptAttempts < 4 {
+            promptAttempts += 1
+            asked = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+              askWhenActive(0)
+            }
+            return
+          }
+          finish(Int(value.rawValue))
+        }
       }
     } else {
       finish(3)
@@ -50,9 +85,20 @@ enum AdsTracking {
 
   private static func finish(_ value: Int) {
     status = value
+    asked = true
     let callbacks = waiters
     waiters.removeAll()
     callbacks.forEach { $0(value) }
+    startMobileAdsIfNeeded()
+  }
+
+  /// GADDelayAppMeasurementInit is true, so AdMob must start after ATT.
+  private static func startMobileAdsIfNeeded() {
+    guard !adsStarted else { return }
+    adsStarted = true
+    MobileAds.shared.start { _ in
+      NSLog("[Ads] MobileAds started after ATT")
+    }
   }
 }
 
@@ -242,9 +288,6 @@ enum AnalyticsSession {
     ])
     Analytics.setAnalyticsCollectionEnabled(true)
     AnalyticsSession.arm()
-    MobileAds.shared.start { _ in
-      NSLog("[IAM] MobileAds started — Analytics/IAM can fetch")
-    }
     Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(true)
     IamHost.shared.start()
     DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
@@ -261,6 +304,7 @@ enum AnalyticsSession {
   override func applicationDidBecomeActive(_ application: UIApplication) {
     super.applicationDidBecomeActive(application)
     AnalyticsSession.arm()
+    AdsTracking.onBecameActive()
   }
 
   override func application(

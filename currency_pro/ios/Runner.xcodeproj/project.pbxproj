@@ -26,6 +26,7 @@
 		F7C1A0112E8A4B6C9D0E2006 /* Icon-60@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = F7C1A0112E8A4B6C9D0E2005 /* Icon-60@3x.png */; };
 		F7C1A0112E8A4B6C9D0E2008 /* Icon.png in Resources */ = {isa = PBXBuildFile; fileRef = F7C1A0112E8A4B6C9D0E2007 /* Icon.png */; };
 		F7C1A0112E8A4B6C9D0E200A /* Icon@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = F7C1A0112E8A4B6C9D0E2009 /* Icon@2x.png */; };
+		A11ATT002C0DE00000000002 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A11ATT002C0DE00000000001 /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -70,6 +71,7 @@
 		97C146FD1CF9000F007C117D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A11ATT002C0DE00000000001 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A1B2C3D41E5F60718293A4B5 /* Runner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
 		D4E8A1B92C7F4E0A9F31B6C1 /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
 		F7C1A0112E8A4B6C9D0E2001 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
@@ -140,6 +142,7 @@
 				97C146FD1CF9000F007C117D /* Assets.xcassets */,
 				97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */,
 				97C147021CF9000F007C117D /* Info.plist */,
+				A11ATT002C0DE00000000001 /* PrivacyInfo.xcprivacy */,
 				A1B2C3D41E5F60718293A4B5 /* Runner.entitlements */,
 				D4E8A1B92C7F4E0A9F31B6C1 /* GoogleService-Info.plist */,
 				F7C1A0112E8A4B6C9D0E2001 /* AppIcon.icon */,
@@ -275,6 +278,7 @@
 				97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
 				D4E8A1B92C7F4E0A9F31B6C2 /* GoogleService-Info.plist in Resources */,
+				A11ATT002C0DE00000000002 /* PrivacyInfo.xcprivacy in Resources */,
 				F7C1A0112E8A4B6C9D0E2002 /* AppIcon.icon in Resources */,
 				F7C1A0112E8A4B6C9D0E2004 /* Icon-60@2x.png in Resources */,
 				F7C1A0112E8A4B6C9D0E2006 /* Icon-60@3x.png in Resources */,
@@ -450,6 +454,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				INFOPLIST_KEY_CFBundleIconName = AppIcon;
+				INFOPLIST_KEY_NSUserTrackingUsageDescription = "CurrencyPro uses this identifier to deliver personalized ads and measure ad performance.";
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = Runner/RunnerRelease.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
@@ -639,6 +644,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				INFOPLIST_KEY_CFBundleIconName = AppIcon;
+				INFOPLIST_KEY_NSUserTrackingUsageDescription = "CurrencyPro uses this identifier to deliver personalized ads and measure ad performance.";
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
@@ -669,6 +675,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				INFOPLIST_KEY_CFBundleIconName = AppIcon;
+				INFOPLIST_KEY_NSUserTrackingUsageDescription = "CurrencyPro uses this identifier to deliver personalized ads and measure ad performance.";
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = Runner/RunnerRelease.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
