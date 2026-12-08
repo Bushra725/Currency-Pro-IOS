@@ -342,11 +342,13 @@ class _RateAlertPageState extends State<RateAlertPage> {
 
     writeTarget();
 
-    final bool? created = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      routeSettings: const RouteSettings(name: 'alert_create'),
+    final bool? created = await ScreenTracker.trackChooser<bool>(
+      'alert_create',
+      () => showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        routeSettings: const RouteSettings(name: 'alert_create'),
       builder: (BuildContext sheetContext) {
         return StatefulBuilder(
           builder: (BuildContext context, StateSetter setSheet) {
@@ -543,6 +545,7 @@ class _RateAlertPageState extends State<RateAlertPage> {
           },
         );
       },
+    ),
     );
 
     final double? targetValue = Fmt.parse(target.text);

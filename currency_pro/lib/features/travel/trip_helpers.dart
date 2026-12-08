@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/analytics/screen_tracker.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/widgets/flag_avatar.dart';
@@ -153,12 +154,15 @@ Future<ExpenseDraft?> showExpenseSheet(
   required String currency,
   Expense? existing,
 }) {
-  return showModalBottomSheet<ExpenseDraft>(
-    context: context,
-    routeSettings: const RouteSettings(name: 'expense_sheet'),
-    isScrollControlled: true,
-    useSafeArea: true,
-    builder: (_) => ExpenseSheet(currency: currency, existing: existing),
+  return ScreenTracker.trackChooser<ExpenseDraft>(
+    'expense_sheet',
+    () => showModalBottomSheet<ExpenseDraft>(
+      context: context,
+      routeSettings: const RouteSettings(name: 'expense_sheet'),
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => ExpenseSheet(currency: currency, existing: existing),
+    ),
   );
 }
 

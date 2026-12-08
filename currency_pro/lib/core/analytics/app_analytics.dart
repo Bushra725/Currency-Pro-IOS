@@ -120,6 +120,7 @@ class AppAnalytics {
   static bool _openedFromNotification = false;
   static bool _viewedAdOnScreen = false;
   static bool _amountStepLogged = false;
+  static final Set<String> _onceSteps = <String>{};
   static bool _featureStarted = false;
   static bool _featureCompleted = false;
   static int _featureStepNumber = 0;
@@ -220,12 +221,21 @@ class AppAnalytics {
       }
       return;
     }
+    final bool destChooser = isChooserScreen(mapped);
+    final bool fromChooser =
+        isChooserScreen(AnalyticsBreadcrumbTracker.lastScreen);
     final int spent = _secondsSince(AnalyticsBreadcrumbTracker.screenEnteredAt);
     if (AnalyticsBreadcrumbTracker.lastScreen != 'none') {
       final String action = sheetLastAction(
         AnalyticsBreadcrumbTracker.lastButtonClicked,
       );
-      _finishOpenFeature();
+      if (!destChooser && !fromChooser) {
+        if (_featureStarted && !_featureCompleted && _featureStepNumber > 0) {
+          _finishOpenFeature();
+        } else if (_featureStarted && !_featureCompleted) {
+          _abandonOpenFeature();
+        }
+      }
       logScreenExit(
         screenName: AnalyticsBreadcrumbTracker.lastScreen,
         exitType: entryMethod == 'back_button' ? 'back_pressed' : 'task_abandoned',
@@ -235,7 +245,9 @@ class AppAnalytics {
     }
     AnalyticsBreadcrumbTracker.onScreenView(mapped);
     _viewedAdOnScreen = false;
-    _resetFeatureVisit();
+    if (!destChooser && !fromChooser) {
+      _resetFeatureVisit();
+    }
     currentScreen = screenName;
     String entry = entryMethod ?? 'home_card';
     if (_openedFromNotification) {
@@ -260,6 +272,9 @@ class AppAnalytics {
     });
     _lastExitScreen = null;
     _lastExitAt = null;
+    if (!destChooser) {
+      _startFeatureForScreen(screenName);
+    }
   }
 
   static void logFeatureStart({
@@ -285,6 +300,30 @@ class AppAnalytics {
     _featureStepNumber = 0;
     _lastFeatureStepName = null;
     _amountStepLogged = false;
+    _onceSteps.clear();
+  }
+
+  static void _startFeatureForScreen(String screen) {
+    if (isChooserScreen(screen)) return;
+    if (isToolWorkflow(screen)) {
+      _beginFeatureIfNeeded(featureCategory: categoryForScreen(screen));
+      return;
+    }
+    if (sheetScreenName(screen) == 'home_dashboard') {
+      _beginFeatureIfNeeded(featureCategory: 'currency_converter');
+    }
+  }
+
+  static void _abandonOpenFeature() {
+    _featureStarted = false;
+    _featureCompleted = false;
+    _featureStepNumber = 0;
+    _lastFeatureStepName = null;
+    _amountStepLogged = false;
+    _onceSteps.clear();
+    AnalyticsBreadcrumbTracker.featureStartedAt = null;
+    AnalyticsBreadcrumbTracker.activeFeature = null;
+    AnalyticsBreadcrumbTracker.activeFeatureScreen = null;
   }
 
   static void _beginFeatureIfNeeded({String? featureCategory}) {
@@ -309,6 +348,8 @@ class AppAnalytics {
       'feature_category': category,
       'source_screen': source,
     });
+    _pendingToolScreen = null;
+    _toolSourceScreen = null;
   }
 
   static void _logFeatureStep(
@@ -317,10 +358,10 @@ class AppAnalytics {
     bool once = false,
   }) {
     if (_featureCompleted) return;
-    if (once && _amountStepLogged) return;
-    if (_lastFeatureStepName == stepName) return;
+    if (once && _onceSteps.contains(stepName)) return;
     _beginFeatureIfNeeded(featureCategory: featureCategory);
     if (!_featureStarted) return;
+    if (once) _onceSteps.add(stepName);
     if (stepName == 'amount_entered') _amountStepLogged = true;
     _lastFeatureStepName = stepName;
     _featureStepNumber += 1;
@@ -362,8 +403,6 @@ class AppAnalytics {
     AnalyticsBreadcrumbTracker.featureStartedAt = null;
     AnalyticsBreadcrumbTracker.activeFeature = null;
     AnalyticsBreadcrumbTracker.activeFeatureScreen = null;
-    _pendingToolScreen = null;
-    _toolSourceScreen = null;
     if (!success) {
       logAppError(
         errorCategory: 'network_error',
@@ -375,18 +414,25 @@ class AppAnalytics {
     }
   }
 
-  /// Remember the destination tool. feature_start fires on first use, not
-  /// when the hub/drawer card is tapped.
+  /// Remember the destination tool so feature_start on the next screen_view
+  /// keeps the hub/drawer as source_screen.
   static void startToolFromCard(String screen) {
     if (!isToolWorkflow(screen)) return;
     _pendingToolScreen = sheetScreenName(screen);
     _toolSourceScreen = sourceScreenFor(currentScreen);
   }
 
+  /// A named in-feature action such as `date_of_birth_selected`.
+  static void featureStep(String stepName, {bool once = false}) {
+    AnalyticsBreadcrumbTracker.onSelectContent(stepName);
+    _logFeatureStep(stepName, once: once);
+  }
+
   /// First amount / value entry on a tool screen.
-  static void amountEntered() {
-    AnalyticsBreadcrumbTracker.onSelectContent('amount_entered');
-    _logFeatureStep('amount_entered', once: true);
+  static void amountEntered([String? stepName]) {
+    final String name = stepName ?? _amountStepName();
+    AnalyticsBreadcrumbTracker.onSelectContent(name);
+    _logFeatureStep(name, once: true);
   }
 
   /// Equals / save / run. Never used for currency, amount, or unit picks.
@@ -750,6 +796,8 @@ class AppAnalytics {
 
   static void selectedCurrency({required String code, String? role}) {
     if (!_canTrackFeatureUse() && !_featureStarted) return;
+    // picker_select already recorded this pick.
+    if (_lastFeatureStepName == 'currency_selected') return;
     _logFeatureStep('currency_selected');
   }
 
@@ -1141,6 +1189,7 @@ class AppAnalytics {
       featureCategory: 'world_clock',
       selectionValue: city,
     );
+    _logFeatureStep('city_selected', featureCategory: 'world_clock');
   }
 
   static void unit({required String category}) {
@@ -1296,6 +1345,7 @@ class AppAnalytics {
     _openedFromNotification = false;
     _viewedAdOnScreen = false;
     _amountStepLogged = false;
+    _onceSteps.clear();
     _featureStarted = false;
     _featureCompleted = false;
     _featureStepNumber = 0;
@@ -1381,6 +1431,7 @@ class AppAnalytics {
   }
 
   static bool _canTrackFeatureUse() {
+    if (_featureStarted) return true;
     if (isToolWorkflow(currentScreen)) return true;
     return sheetScreenName(currentScreen) == 'home_dashboard';
   }
@@ -1402,15 +1453,50 @@ class AppAnalytics {
   static String? _stepNameForItem(String itemId) {
     final String id = itemId.toLowerCase();
     if (id.contains('swap')) return 'currency_swapped';
-    if (id.contains('currency') || id.contains('picker_select')) {
-      return 'currency_selected';
-    }
+    if (id.contains('picker_select')) return 'currency_selected';
     if (id.contains('unit_select') || id.contains('unit_swap')) {
       return 'unit_selected';
     }
-    if (id.contains('date')) return 'date_selected';
-    if (id.contains('range')) return 'range_selected';
     return null;
+  }
+
+  static String _amountStepName() {
+    final String screen = sheetScreenName(currentScreen);
+    switch (screen) {
+      case 'age':
+        return 'date_of_birth_selected';
+      case 'date_diff':
+        return 'date_selected';
+      case 'bmi':
+        return 'measurement_entered';
+      case 'loan':
+        return 'loan_amount_entered';
+      case 'discount':
+        return 'price_entered';
+      case 'tip_calculator':
+        return 'bill_entered';
+      case 'percentage':
+      case 'number_base':
+        return 'value_entered';
+      case 'height':
+        return 'height_entered';
+      case 'scientific':
+        return 'expression_entered';
+      case 'travel_budget':
+      case 'trip_create':
+        return 'budget_entered';
+      case 'trip_detail':
+      case 'expense_sheet':
+        return 'expense_amount_entered';
+      case 'rate_alerts':
+      case 'alert_create':
+        return 'rate_entered';
+      case 'home_dashboard':
+      case 'simulation':
+        return 'amount_entered';
+      default:
+        return 'value_entered';
+    }
   }
 
   static void _maybeStepFromSelect(String itemId) {
@@ -1518,6 +1604,21 @@ class AppAnalytics {
         return 'multi_currency_converter';
       case 'trip_detail':
         return 'trip_detail';
+      case 'currency_picker':
+        return 'currency_picker';
+      case 'date_picker':
+        return 'date_picker';
+      case 'trip_date_range':
+      case 'date_range_picker':
+        return 'date_range_picker';
+      case 'trip_create':
+        return 'trip_create';
+      case 'expense_sheet':
+        return 'expense_sheet';
+      case 'clock_picker':
+        return 'clock_picker';
+      case 'alert_create':
+        return 'alert_create';
       case 'result_preview_screen':
         return 'result_preview_screen';
       default:
@@ -1574,6 +1675,13 @@ class AppAnalytics {
       'unknown',
       'popup',
       'date_picker',
+      'date_range_picker',
+      'currency_picker',
+      'trip_create',
+      'trip_date_range',
+      'expense_sheet',
+      'clock_picker',
+      'alert_create',
     };
     const Set<String> currency = <String>{
       'multi_currency',
@@ -1700,6 +1808,23 @@ class AppAnalytics {
     'height',
     'number_base',
   };
+
+  static const Set<String> _chooserScreens = <String>{
+    'currency_picker',
+    'date_picker',
+    'date_range_picker',
+    'trip_date_range',
+    'trip_create',
+    'expense_sheet',
+    'clock_picker',
+    'alert_create',
+  };
+
+  /// Currency / date / content sheets. These are screens, not in-place options.
+  static bool isChooserScreen(String screen) {
+    final String key = sheetScreenName(screen);
+    return _chooserScreens.contains(screen) || _chooserScreens.contains(key);
+  }
 
   /// Actual tool/calculator/converter screens. Hubs, home, settings, and
   /// paywall are not tools.

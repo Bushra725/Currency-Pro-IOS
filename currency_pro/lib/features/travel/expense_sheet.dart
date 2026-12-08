@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/analytics/app_analytics.dart';
+import '../../core/analytics/screen_tracker.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/formatting.dart';
@@ -57,14 +58,14 @@ class _ExpenseSheetState extends State<ExpenseSheet> {
 
   Future<void> _pickDate() async {
     AppAnalytics.tap('pick_date');
-    final DateTime? picked = await showDatePicker(
-      context: context,
+    final DateTime? picked = await ScreenTracker.pickDate(
+      context,
       initialDate: _date,
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
-      routeSettings: const RouteSettings(name: 'date_picker'),
     );
     if (picked == null) return;
+    AppAnalytics.featureStep('date_selected');
     setState(() {
       _date = DateTime(picked.year, picked.month, picked.day, 12);
     });
@@ -100,6 +101,8 @@ class _ExpenseSheetState extends State<ExpenseSheet> {
                   key: const Key('expense-what-for'),
                   controller: _title,
                   textCapitalization: TextCapitalization.sentences,
+                  onChanged: (_) =>
+                      AppAnalytics.featureStep('name_entered', once: true),
                   decoration: InputDecoration(labelText: l10n.whatFor),
                 ),
                 const SizedBox(height: 12),

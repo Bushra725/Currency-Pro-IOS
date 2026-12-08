@@ -105,6 +105,66 @@ class ScreenTracker extends RouteObserver<PageRoute<dynamic>> {
     current = name;
   }
 
+  /// Modal pickers are PopupRoutes, so [RouteObserver] never sees them.
+  /// Log the chooser as a real screen, then restore the parent when it closes.
+  static Future<T?> trackChooser<T>(
+    String name,
+    Future<T?> Function() open,
+  ) async {
+    final String parent = AppAnalytics.currentScreen;
+    AppAnalytics.logScreenView(
+      screenName: name,
+      previousScreen: AppAnalytics.sheetScreenName(parent),
+    );
+    try {
+      return await open();
+    } finally {
+      AppAnalytics.logScreenView(
+        screenName: parent,
+        previousScreen: AppAnalytics.sheetScreenName(name),
+        entryMethod: 'back_button',
+      );
+    }
+  }
+
+  static Future<DateTime?> pickDate(
+    BuildContext context, {
+    required DateTime initialDate,
+    required DateTime firstDate,
+    required DateTime lastDate,
+    String name = 'date_picker',
+  }) {
+    return trackChooser(
+      name,
+      () => showDatePicker(
+        context: context,
+        routeSettings: RouteSettings(name: name),
+        initialDate: initialDate,
+        firstDate: firstDate,
+        lastDate: lastDate,
+      ),
+    );
+  }
+
+  static Future<DateTimeRange?> pickDateRange(
+    BuildContext context, {
+    required DateTime firstDate,
+    required DateTime lastDate,
+    DateTimeRange? initialDateRange,
+    String name = 'date_range_picker',
+  }) {
+    return trackChooser(
+      name,
+      () => showDateRangePicker(
+        context: context,
+        routeSettings: RouteSettings(name: name),
+        firstDate: firstDate,
+        lastDate: lastDate,
+        initialDateRange: initialDateRange,
+      ),
+    );
+  }
+
   static void onDrawerChanged(bool open) {
     if (open) {
       // Hamburger only. The drawer is not a screen, so closing it must not

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/analytics/app_analytics.dart';
+import '../../core/analytics/screen_tracker.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/formatting.dart';
@@ -30,15 +31,16 @@ class _AgeCalculatorPageState extends State<AgeCalculatorPage> {
 
   Future<void> _pick({required bool birth}) async {
     AppAnalytics.tap(birth ? 'age_pick_birth_date' : 'age_pick_on_date');
-    final DateTime? picked = await showDatePicker(
-      context: context,
-      routeSettings: const RouteSettings(name: 'date_picker'),
+    final DateTime? picked = await ScreenTracker.pickDate(
+      context,
       initialDate: birth ? _birth : _on,
       firstDate: DateTime(1900),
       lastDate: DateTime(2200),
     );
     if (picked == null) return;
-    AppAnalytics.amountEntered();
+    AppAnalytics.featureStep(
+      birth ? 'date_of_birth_selected' : 'date_on_selected',
+    );
     setState(() {
       if (birth) {
         _birth = picked;

@@ -113,14 +113,17 @@ class TravelBudgetPage extends StatelessWidget {
   static Future<void> _newTrip(BuildContext context) async {
     final L10n l10n = L10n.read(context);
     final SettingsProvider settings = context.read<SettingsProvider>();
-    final _DraftTrip? draft = await showModalBottomSheet<_DraftTrip>(
-      context: context,
-      routeSettings: const RouteSettings(name: 'trip_create'),
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => _NewTripSheet(
-        home: settings.fromCode,
-        local: settings.toCode,
+    final _DraftTrip? draft = await ScreenTracker.trackChooser<_DraftTrip>(
+      'trip_create',
+      () => showModalBottomSheet<_DraftTrip>(
+        context: context,
+        routeSettings: const RouteSettings(name: 'trip_create'),
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (_) => _NewTripSheet(
+          home: settings.fromCode,
+          local: settings.toCode,
+        ),
       ),
     );
 
@@ -240,6 +243,8 @@ class _NewTripSheetState extends State<_NewTripSheet> {
                 const SizedBox(height: 14),
                 TextField(
                   controller: _name,
+                  onChanged: (_) =>
+                      AppAnalytics.featureStep('name_entered', once: true),
                   decoration: InputDecoration(
                     labelText: l10n.tripName,
                     hintText: l10n.tripNameHint,
@@ -308,14 +313,17 @@ class _NewTripSheetState extends State<_NewTripSheet> {
                 OutlinedButton.icon(
                   onPressed: () async {
                     AppAnalytics.tap('trip_pick_dates');
-                    final DateTimeRange? picked = await showDateRangePicker(
-                      context: context,
-                      routeSettings: const RouteSettings(name: 'trip_date_range'),
+                    final DateTimeRange? picked =
+                        await ScreenTracker.pickDateRange(
+                      context,
                       firstDate: DateTime(2000),
                       lastDate: DateTime(2100),
                       initialDateRange: _range,
                     );
-                    if (picked != null) setState(() => _range = picked);
+                    if (picked != null) {
+                      AppAnalytics.featureStep('date_range_selected');
+                      setState(() => _range = picked);
+                    }
                   },
                   icon: const Icon(Icons.date_range, size: 18),
                   label: Text(

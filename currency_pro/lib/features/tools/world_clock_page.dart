@@ -167,12 +167,14 @@ class _WorldClockPageState extends State<WorldClockPage> {
     final ClocksProvider clocks = context.read<ClocksProvider>();
     final TextEditingController search = TextEditingController();
 
-    final ClockEntry? picked = await showModalBottomSheet<ClockEntry>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      routeSettings: const RouteSettings(name: 'clock_picker'),
-      builder: (BuildContext sheetContext) => StatefulBuilder(
+    final ClockEntry? picked = await ScreenTracker.trackChooser<ClockEntry>(
+      'clock_picker',
+      () => showModalBottomSheet<ClockEntry>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        routeSettings: const RouteSettings(name: 'clock_picker'),
+        builder: (BuildContext sheetContext) => StatefulBuilder(
         builder: (BuildContext context, StateSetter setSheet) {
           final AppPalette p = context.palette;
           final String q = search.text.trim().toLowerCase();
@@ -234,6 +236,7 @@ class _WorldClockPageState extends State<WorldClockPage> {
             ],
           );
         },
+        ),
       ),
     );
 

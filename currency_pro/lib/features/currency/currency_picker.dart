@@ -10,6 +10,7 @@ import '../../data/models/currency.dart';
 import '../../state/rates_provider.dart';
 import '../../state/settings_provider.dart';
 import '../../core/analytics/app_analytics.dart';
+import '../../core/analytics/screen_tracker.dart';
 
 /// Searchable currency chooser, opened as a bottom sheet.
 ///
@@ -34,16 +35,19 @@ class CurrencyPicker extends StatefulWidget {
     List<String> exclude = const <String>[],
     CurrencyPickerTab initialTab = CurrencyPickerTab.all,
   }) {
-    return showModalBottomSheet<Currency>(
-      context: context,
-      routeSettings: const RouteSettings(name: 'currency_picker'),
-      isScrollControlled: true,
-      useSafeArea: true,
-      useRootNavigator: true,
-      builder: (_) => CurrencyPicker(
-        title: title,
-        exclude: exclude,
-        initialTab: initialTab,
+    return ScreenTracker.trackChooser<Currency>(
+      'currency_picker',
+      () => showModalBottomSheet<Currency>(
+        context: context,
+        routeSettings: const RouteSettings(name: 'currency_picker'),
+        isScrollControlled: true,
+        useSafeArea: true,
+        useRootNavigator: true,
+        builder: (_) => CurrencyPicker(
+          title: title,
+          exclude: exclude,
+          initialTab: initialTab,
+        ),
       ),
     );
   }

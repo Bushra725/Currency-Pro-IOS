@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/analytics/app_analytics.dart';
+import '../../core/analytics/screen_tracker.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/formatting.dart';
@@ -31,15 +32,14 @@ class _DateDifferencePageState extends State<DateDifferencePage> {
 
   Future<void> _pick(void Function(DateTime) apply, DateTime initial) async {
     AppAnalytics.tap('date_diff_pick_date');
-    final DateTime? picked = await showDatePicker(
-      context: context,
-      routeSettings: const RouteSettings(name: 'date_picker'),
+    final DateTime? picked = await ScreenTracker.pickDate(
+      context,
       initialDate: initial,
       firstDate: DateTime(1900),
       lastDate: DateTime(2200),
     );
     if (picked != null) {
-      AppAnalytics.amountEntered();
+      AppAnalytics.featureStep('date_selected');
       setState(() => apply(picked));
     }
   }
