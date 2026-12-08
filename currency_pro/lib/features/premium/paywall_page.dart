@@ -4,10 +4,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/ads/ads_service.dart';
+import '../../core/ads/qa_ads_bar.dart';
 import '../../core/analytics/app_analytics.dart';
 import '../../core/analytics/screen_tracker.dart';
 import '../../core/app_config.dart';
 import '../../core/notifications/local_notification_service.dart';
+import '../../core/remote/remote_config_service.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/utils/links.dart';
@@ -16,6 +19,7 @@ import '../../core/widgets/app_drawer.dart';
 import '../../core/widgets/screen_title.dart';
 import '../../core/widgets/section_card.dart';
 import '../../routes.dart';
+import '../../state/premium_billing.dart';
 import '../../state/premium_controller.dart';
 
 /// Paid-content screen: store purchase, unlocks, and restore.
@@ -76,7 +80,15 @@ class _PaywallPageState extends State<PaywallPage> {
       drawer: const AppDrawer(current: Routes.premium),
       onDrawerChanged: ScreenTracker.onDrawerChanged,
       appBar: AppBar(
-        title: ScreenTitle(l10n.premiumTitle.toUpperCase()),
+        title: GestureDetector(
+          key: const Key('premium-diagnostics'),
+          behavior: HitTestBehavior.opaque,
+          onLongPress: () {
+            AppAnalytics.tap('premium_diagnostics');
+            _showDiagnostics(context, premium);
+          },
+          child: ScreenTitle(l10n.premiumTitle.toUpperCase()),
+        ),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 28),
@@ -245,9 +257,164 @@ class _PaywallPageState extends State<PaywallPage> {
               style: TextStyle(fontSize: 12.5, color: p.textPrimary),
             ),
           ],
+          const SizedBox(height: 20),
+          const QaAdsBar(),
         ],
       ),
     );
+  }
+
+  Future<void> _showDiagnostics(
+    BuildContext context,
+    PremiumController premium,
+  ) {
+    return showModalBottomSheet<void>(
+      context: context,
+      routeSettings: const RouteSettings(name: 'premium_diagnostics'),
+      showDragHandle: true,
+      builder: (BuildContext sheetContext) {
+        return StatefulBuilder(
+          builder: (BuildContext sheetContext, StateSetter setSheet) {
+            final StoreDiagnostics? d = premium.diagnostics;
+            final List<String> lines = <String>[
+              'Product: ${premium.activeProductId ?? '-'}',
+              'Premium: ${premium.isPremium}',
+              'Catalog: ${d?.lastError ?? '-'}',
+              'Offers: ${_offerNotes(d)}',
+              'Checked: ${d?.checkedAt?.toLocal().toString() ?? '-'}',
+              'Prices from store: ${premium.catalogFromStore}',
+              '—',
+              'ADS MUTED: ${context.read<AdsService>().adsMuted}',
+              '  · premium flag: ${premium.isPremium}',
+              '  · ad-free left: '
+                  '${context.read<AdsService>().adsFreeRemaining.inMinutes} min',
+              '  · master enabled: '
+                  '${context.read<AdsService>().adsMasterEnabled}',
+              '  · sdk ready: ${context.read<AdsService>().sdkReady}',
+              '—',
+              'Test ad units: ${AdsService.useTestUnits}',
+              'Consent canRequestAds: '
+                  '${AdsService.lastCanRequestAds ?? 'not checked'}',
+              'Consent status: ${AdsService.lastConsentStatus ?? '-'}',
+              '—',
+              'Banner unit (resolved): ${AdsService.bannerAdUnitId}',
+              'Banner last request: ${AdsService.lastBannerUnitId ?? '-'} '
+                  '${AdsService.lastBannerSize ?? ''}',
+              'Banner last error: ${AdsService.lastBannerError ?? '-'}',
+              'Interstitial unit: ${AdsService.interstitialAdUnitId}',
+              'Native unit: ${AdsService.nativeAdUnitId}',
+              'App open unit: ${AdsService.appOpenAdUnitId}',
+              'Demo units in use: ${AdsService.usingDemoUnits}',
+            ];
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    const Text(
+                      'Store diagnostics',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    for (final String line in lines)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: SelectableText(
+                          line,
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: <Widget>[
+                        FilledButton(
+                          onPressed: () async {
+                            AppAnalytics.tap('premium_diagnostics_retry');
+                            await premium.reloadCatalog();
+                            setSheet(() {});
+                          },
+                          child: const Text('Retry'),
+                        ),
+                        if (AdsService.useTestUnits)
+                          OutlinedButton(
+                            onPressed: () async {
+                              await context
+                                  .read<AdsService>()
+                                  .clearAdFreeWindow();
+                              setSheet(() {});
+                            },
+                            child: const Text('Clear ad-free timer'),
+                          ),
+                        OutlinedButton(
+                          onPressed: () async {
+                            await AppAnalytics.enableIosDebugView();
+                            await AppAnalytics.pingDebugView();
+                          },
+                          child: const Text('DebugView ping'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () {
+                            unawaited(AppAnalytics.triggerTestInAppMessage());
+                          },
+                          child: const Text('Test IAM'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () async {
+                            await context
+                                .read<RemoteConfigService>()
+                                .load(force: true);
+                            setSheet(() {});
+                          },
+                          child: const Text('Fetch RC'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () {
+                            unawaited(
+                              context.read<AdsService>().debugShowAppOpen(),
+                            );
+                          },
+                          child: const Text('App Open'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () {
+                            unawaited(
+                              context.read<AdsService>().debugShowInterstitial(),
+                            );
+                          },
+                          child: const Text('Interstitial'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () {
+                            AppAnalytics.tap('premium_diagnostics_crash');
+                            unawaited(AppAnalytics.forceTestCrash());
+                          },
+                          child: const Text('Crash'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  String _offerNotes(StoreDiagnostics? diagnostics) {
+    final Map<String, String>? notes = diagnostics?.offerNotes;
+    if (notes == null || notes.isEmpty) return '-';
+    return notes.entries
+        .map((MapEntry<String, String> e) => '${e.key}=${e.value}')
+        .join('; ');
   }
 
   String _storeHint(L10n l10n, PremiumController premium) {

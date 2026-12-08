@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/ads/qa_ads_bar.dart';
 import '../../core/analytics/app_analytics.dart';
 import '../../core/notifications/local_notification_service.dart';
 import '../../core/analytics/screen_tracker.dart';
@@ -247,6 +248,7 @@ class _ConverterPageState extends State<ConverterPage> {
       body: Column(
         children: <Widget>[
           const OfflineBanner(),
+          const QaAdsBar(compact: true),
           _pairPanel(
             p,
             settings,

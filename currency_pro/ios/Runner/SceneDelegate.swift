@@ -142,14 +142,17 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
   private var bypassLaunchGaps = false
 
   private let liveUnitId = "ca-app-pub-9297250663056879/6676762906"
-  /// Dart [AdsService.appOpenAdUnitId] wins so iOS matches Android.
+  private let sampleUnitId = "ca-app-pub-3940256099942544/5575463023"
+  /// Dart [AdsService.appOpenAdUnitId] wins so iOS test/live matches Android.
   private var configuredUnitId: String?
 
+  /// Dart unit id when configureAppOpen ran; otherwise Google's sample
+  /// App Open unit so TestFlight fills while iosUseTestAdUnits is on.
   private var unitId: String {
     if let configuredUnitId, !configuredUnitId.isEmpty {
       return configuredUnitId
     }
-    return liveUnitId
+    return sampleUnitId
   }
 
   /// Premium / reward mute applies on every iOS build, matching Android.
@@ -409,7 +412,7 @@ final class NativeInterstitialAd: NSObject, FullScreenContentDelegate {
 
   var muted = false
   private var enabled = true
-  private var unitId = "ca-app-pub-9297250663056879/3151067978"
+  private var unitId = "ca-app-pub-3940256099942544/4411468910"
   private var ad: InterstitialAd?
   private var loading = false
   private var showing = false

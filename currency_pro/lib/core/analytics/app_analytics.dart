@@ -42,11 +42,14 @@ class AnalyticsBreadcrumbTracker {
 
   static void onScreenView(String screenName) {
     previousScreen = lastScreen;
+    previousAction = lastButtonClicked;
     lastScreen = screenName;
+    lastButtonClicked = 'none';
     screenEnteredAt = DateTime.now();
   }
 
   static void onSelectContent(String itemId) {
+    if (itemId.isEmpty || itemId == 'none') return;
     previousAction = lastButtonClicked;
     lastButtonClicked = itemId;
   }
@@ -113,6 +116,7 @@ class AppAnalytics {
   static String? lastInstallationId;
   static bool _tutorialStarted = false;
   static bool _tutorialCompleted = false;
+  static bool _firstOnboardingStepQueued = false;
   static bool _openedFromNotification = false;
   static bool _viewedAdOnScreen = false;
   static bool _amountStepLogged = false;
@@ -218,7 +222,9 @@ class AppAnalytics {
     }
     final int spent = _secondsSince(AnalyticsBreadcrumbTracker.screenEnteredAt);
     if (AnalyticsBreadcrumbTracker.lastScreen != 'none') {
-      final String action = sheetLastAction();
+      final String action = sheetLastAction(
+        AnalyticsBreadcrumbTracker.lastButtonClicked,
+      );
       _finishOpenFeature();
       logScreenExit(
         screenName: AnalyticsBreadcrumbTracker.lastScreen,
@@ -318,6 +324,9 @@ class AppAnalytics {
     if (stepName == 'amount_entered') _amountStepLogged = true;
     _lastFeatureStepName = stepName;
     _featureStepNumber += 1;
+    if (AnalyticsBreadcrumbTracker.lastButtonClicked == 'none') {
+      AnalyticsBreadcrumbTracker.onSelectContent(stepName);
+    }
     log(featureStepProgress, <String, Object>{
       'feature_category':
           AnalyticsBreadcrumbTracker.activeFeature ?? _activeToolCategory(),
@@ -479,7 +488,11 @@ class AppAnalytics {
       'screen_name': mapped,
       'exit_type': exit,
       'time_spent_sec': timeSpentSec,
-      'last_action': sheetLastAction(lastAction),
+      'last_action': sheetLastAction(
+        lastAction == 'none' || lastAction.isEmpty
+            ? AnalyticsBreadcrumbTracker.lastButtonClicked
+            : lastAction,
+      ),
     });
   }
 
@@ -782,7 +795,6 @@ class AppAnalytics {
   }
 
   static void onboardingStep(int step) {
-    final bool beganNow = !_tutorialStarted;
     logTutorialBegin();
     void emitStep() {
       logOnboardingStep(
@@ -791,14 +803,17 @@ class AppAnalytics {
         userAction: step == 1 ? 'viewed' : 'next_clicked',
       );
     }
-    // DebugView reorders same-tick recommended vs custom events. Keep
-    // onboarding_step off the wire until tutorial_begin has been sent.
-    if (beganNow && _supported && _analytics != null) {
+    // tutorial_begin is a recommended event. DebugView groups same-second
+    // events and can list it after custom onboarding_step. Hold the first
+    // step until tutorial_begin has left the device.
+    if (!_firstOnboardingStepQueued && _supported && _analytics != null) {
+      _firstOnboardingStepQueued = true;
       _sendChain = _sendChain.then((_) async {
         emitStep();
       });
       return;
     }
+    _firstOnboardingStepQueued = true;
     emitStep();
   }
 
@@ -1277,6 +1292,7 @@ class AppAnalytics {
     _sendChain = Future<void>.value();
     _tutorialStarted = false;
     _tutorialCompleted = false;
+    _firstOnboardingStepQueued = false;
     _openedFromNotification = false;
     _viewedAdOnScreen = false;
     _amountStepLogged = false;
@@ -1330,6 +1346,10 @@ class AppAnalytics {
       // reorder screen_view / select_content ahead of screen_exit.
       await analytics.logEvent(name: name, parameters: params);
       if (name == tutorialBegin) {
+        // Next DebugView second so tutorial_begin cannot swap with
+        // onboarding_step.
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+      } else if (name == featureStart) {
         await Future<void>.delayed(const Duration(milliseconds: 400));
       }
     } catch (e) {
@@ -1622,8 +1642,13 @@ class AppAnalytics {
   }
 
   static String sheetLastAction([String? raw]) {
-    final String value =
-        (raw ?? AnalyticsBreadcrumbTracker.lastButtonClicked).trim();
+    String value = (raw ?? '').trim();
+    if (value.isEmpty || value.toLowerCase() == 'none') {
+      value = AnalyticsBreadcrumbTracker.lastButtonClicked.trim();
+    }
+    if (value.isEmpty || value.toLowerCase() == 'none') {
+      value = AnalyticsBreadcrumbTracker.previousAction.trim();
+    }
     if (value.isEmpty || value.toLowerCase() == 'none') {
       return _viewedAdOnScreen ? 'viewed_ad' : 'none';
     }

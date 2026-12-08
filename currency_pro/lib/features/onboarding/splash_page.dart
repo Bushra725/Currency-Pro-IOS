@@ -84,6 +84,10 @@ class _SplashPageState extends State<SplashPage>
     _controller.forward();
     ScreenTracker.setManual('splash');
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (!context.read<SettingsProvider>().onboardingDone) {
+        AppAnalytics.introShown();
+      }
       unawaited(_finishWhenAdReady());
     });
   }
@@ -95,9 +99,6 @@ class _SplashPageState extends State<SplashPage>
     final AdsService ads = context.read<AdsService>();
     final bool onboardingDone =
         context.read<SettingsProvider>().onboardingDone;
-    if (!onboardingDone) {
-      AppAnalytics.introShown();
-    }
     await Future.wait<void>(<Future<void>>[
       Future<void>.delayed(const Duration(milliseconds: 1850)),
       ads.initialize(),
