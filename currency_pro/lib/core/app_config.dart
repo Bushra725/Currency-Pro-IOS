@@ -10,7 +10,7 @@ class AppConfig {
   static const String appName = 'CurrencyPro';
   static const String appVersion = '1.6.30';
   /// Play `versionCode` / iOS build number. Must match pubspec `+`.
-  static const int buildNumber = 297;
+  static const int buildNumber = 298;
   static const String supportEmail = 'app@theoccess.com';
   static const String githubRepo = 'https://github.com/theoccess/currency-pro';
   static const String privacyPolicyUrl =
@@ -299,10 +299,9 @@ class AppConfig {
   static const String iosAppOpenAdUnitId =
       'ca-app-pub-9297250663056879/6676762906';
 
-  // Debug build: iOS uses Google demo units so every ad format fills.
-  // Android stays on live units. Set iosUseTestAdUnits back to false before store.
+  // Store build: both platforms request live AdMob units.
   static const bool useTestAdUnits = false;
-  static const bool iosUseTestAdUnits = true;
+  static const bool iosUseTestAdUnits = false;
 
   static const String testBannerAdUnitId =
       'ca-app-pub-3940256099942544/6300978111';

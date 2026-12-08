@@ -5,9 +5,10 @@ import 'package:currency_pro/core/remote/remote_config_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('debug builds keep Android live and iOS on Google demo units', () {
+  test('store builds request live AdMob units', () {
     expect(AppConfig.useTestAdUnits, isFalse);
-    expect(AppConfig.iosUseTestAdUnits, isTrue);
+    expect(AppConfig.iosUseTestAdUnits, isFalse);
+    expect(AdsService.useTestUnits, isFalse);
   });
 
   test('iOS AdMob units match the App Store AdMob app', () {

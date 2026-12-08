@@ -30,17 +30,27 @@ String _codeOnly(String src) {
 
 void main() {
   group('ads guard', () {
-    test('DEBUG BUILD: iOS demo ads are on until the store switch is flipped', () {
+    test('RELEASE CHECK: AppConfig.useTestAdUnits must be false to ship', () {
       final String cfg = _codeOnly(_read('lib/core/app_config.dart'));
       expect(
-        cfg.contains('iosUseTestAdUnits = true'),
+        cfg.contains('iosUseTestAdUnits = false'),
         isTrue,
-        reason: 'This debug build must use Google demo units on iOS.',
+        reason: 'iOS must request live AdMob units on a store build.',
+      );
+      expect(
+        cfg.contains('iosUseTestAdUnits = true'),
+        isFalse,
+        reason: 'iOS test ads are still on. Set iosUseTestAdUnits = false.',
       );
       expect(
         cfg.contains('useTestAdUnits = false'),
         isTrue,
-        reason: 'Android stays on live AdMob units.',
+        reason: '\n\n'
+            '  ***  TEST AD UNITS ARE STILL ON  ***\n\n'
+            '  Every format is serving Google demo ads, which earn nothing.\n'
+            '  Open lib/core/app_config.dart and set:\n\n'
+            '      static const bool useTestAdUnits = false;\n'
+            '      static const bool iosUseTestAdUnits = false;\n',
       );
     });
 
