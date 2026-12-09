@@ -919,16 +919,6 @@ class AdsService extends ChangeNotifier {
 
   Future<void> initialize() async {
     if (!isSupported) return;
-    if (!adsMasterEnabled) {
-      debugPrint(
-        '[Ads] initialize skipped: remote ads_enabled='
-        '${_remote.adsEnabled} formats '
-        'inter=${_remote.interstitialAdsEnabled} '
-        'native=${_remote.nativeAdsEnabled} '
-        'appOpen=${_remote.appOpenAdsEnabled}',
-      );
-      return;
-    }
     if (_sdkReady) return;
     final Future<void>? inFlight = _initFuture;
     if (inFlight != null) return inFlight;
@@ -941,18 +931,27 @@ class AdsService extends ChangeNotifier {
     _initialized = true;
     _bindHostChannel();
     try {
-      // ATT before the first Dart ad request so IDFA is available. Analytics
-      // automatic events start at native launch and do not wait for this.
+      // First Flutter frame is already on screen (splash post-frame).
+      // UMP first (form in EEA/UK/CH, skip when notRequired), then ATT
+      // even if the user declined UMP, then Mobile Ads. Never reverse this.
+      await _requestConsent();
       await IosTracking.request();
+      await _refreshPrivacyOptions();
+      if (!adsMasterEnabled) {
+        debugPrint(
+          '[Ads] Mobile Ads skipped after UMP/ATT: remote ads_enabled='
+          '${_remote.adsEnabled}',
+        );
+        _initFuture = null;
+        notifyListeners();
+        return;
+      }
       // Do not register testDeviceIds. That made this phone serve Google
       // sample creatives on live unit IDs (Internal testing looked mixed).
       await MobileAds.instance.updateRequestConfiguration(
         RequestConfiguration(),
       );
       await MobileAds.instance.initialize();
-      // Start loads immediately. Store builds still run UMP, but awaiting
-      // the form before the first request left App Open / banner empty on
-      // Internal Testing while interstitial (requested later) filled.
       await AppStateEventNotifier.startListening();
       _appStateSub ??=
           AppStateEventNotifier.appStateStream.listen(_onNativeAppState);
@@ -993,8 +992,8 @@ class AdsService extends ChangeNotifier {
     }
     notifyListeners();
     unawaited(_syncIosMuted());
+    unawaited(_afterConsent());
     unawaited(_syncPreloaders());
-    unawaited(_requestConsent().then((_) => _afterConsent()));
   }
 
   Future<void> _afterConsent() async {
@@ -1006,6 +1005,7 @@ class AdsService extends ChangeNotifier {
       lastConsentStatus = status.name;
       debugPrint('[Ads] consent: canRequestAds=$lastCanRequestAds '
           'status=${status.name}');
+      await _refreshPrivacyOptions();
       if (lastCanRequestAds == false) {
         debugPrint(
           '[Ads] *** CONSENT NOT GRANTED — AdMob will not fill live ad '
@@ -1270,31 +1270,32 @@ class AdsService extends ChangeNotifier {
   bool get _showBlocked => adsMuted || _showingFullscreen;
 
   Future<void> _requestConsent() async {
-    if (!kReleaseMode || StoreEnvironment.isTester) {
-      // Google sample ads on Xcode / TestFlight do not need UMP. Waiting
-      // here delayed iOS app-open past splash.
-      return;
-    }
-    if (!_android) {
-      unawaited(_requestConsentForm());
-      return;
-    }
+    await StoreEnvironment.resolve();
     await _requestConsentForm();
   }
 
   Future<void> _requestConsentForm() async {
     try {
+      if (!kReleaseMode) {
+        // Debug only: replay the EEA form. Store/TestFlight use real geography
+        // so Pakistan / US / UAE skip with notRequired.
+        await ConsentInformation.instance.reset();
+      }
       final Completer<void> done = Completer<void>();
       ConsentInformation.instance.requestConsentInfoUpdate(
-        ConsentRequestParameters(),
+        _consentParams(),
         () async {
           try {
             if (await ConsentInformation.instance.isConsentFormAvailable()) {
               ConsentForm.loadAndShowConsentFormIfRequired((FormError? error) {
+                if (error != null) {
+                  debugPrint('[Ads] UMP form error: ${error.message}');
+                }
                 unawaited(_recordConsent());
                 if (!done.isCompleted) done.complete();
               });
             } else {
+              debugPrint('[Ads] UMP form not available for this region');
               unawaited(_recordConsent());
               if (!done.isCompleted) done.complete();
             }
@@ -1303,17 +1304,67 @@ class AdsService extends ChangeNotifier {
           }
         },
         (FormError error) {
+          debugPrint('[Ads] UMP info update failed: ${error.message}');
           unawaited(_recordConsent());
           if (!done.isCompleted) done.complete();
         },
       );
       await done.future.timeout(
-        const Duration(seconds: 6),
-        onTimeout: () {},
+        const Duration(seconds: 60),
+        onTimeout: () {
+          debugPrint('[Ads] UMP form timed out after 60s');
+        },
       );
     } catch (e) {
       debugPrint('UMP consent skipped: $e');
     }
+    unawaited(_recordConsent());
+  }
+
+  ConsentRequestParameters _consentParams() {
+    return ConsentRequestParameters(
+      tagForUnderAgeOfConsent: false,
+      consentDebugSettings: kReleaseMode
+          ? null
+          : ConsentDebugSettings(
+              debugGeography: DebugGeography.debugGeographyEea,
+            ),
+    );
+  }
+
+  bool _privacyOptionsRequired = false;
+
+  /// True only when UMP says the privacy-options entry point is required.
+  bool get privacyOptionsRequired => _privacyOptionsRequired;
+
+  Future<void> _refreshPrivacyOptions() async {
+    try {
+      final PrivacyOptionsRequirementStatus status =
+          await ConsentInformation.instance.getPrivacyOptionsRequirementStatus();
+      final bool required =
+          status == PrivacyOptionsRequirementStatus.required;
+      if (required != _privacyOptionsRequired) {
+        _privacyOptionsRequired = required;
+        notifyListeners();
+      }
+    } catch (e) {
+      debugPrint('[Ads] privacy options status failed: $e');
+    }
+  }
+
+  /// Opens the UMP privacy options form. Call only when
+  /// [privacyOptionsRequired] is true.
+  Future<void> showPrivacyOptions() async {
+    try {
+      await ConsentForm.showPrivacyOptionsForm((FormError? error) {
+        if (error != null) {
+          debugPrint('[Ads] privacy options error: ${error.message}');
+        }
+      });
+    } catch (e) {
+      debugPrint('[Ads] privacy options failed: $e');
+    }
+    await _refreshPrivacyOptions();
     unawaited(_recordConsent());
   }
 

@@ -6,8 +6,8 @@ import 'package:flutter/widgets.dart';
 
 /// Asks iOS for the App Tracking Transparency prompt.
 ///
-/// Apple only shows it while the app is [AppLifecycleState.resumed]. Analytics
-/// automatic events start at native launch; this only gates Dart ad requests.
+/// Apple only shows it while the app is [AppLifecycleState.resumed] and the
+/// first Flutter frame is on screen. Do not call this before [runApp].
 class IosTracking {
   const IosTracking._();
 
@@ -24,14 +24,20 @@ class IosTracking {
     _done = done;
     try {
       await _waitUntilResumed();
+      await Future<void>.delayed(const Duration(milliseconds: 400));
       int? status;
-      for (int i = 0; i < 3; i++) {
-        status = await _channel.invokeMethod<int>('requestTracking').timeout(
-          const Duration(seconds: 90),
-        );
+      for (int i = 0; i < 4; i++) {
+        try {
+          status = await _channel.invokeMethod<int>('requestTracking').timeout(
+            const Duration(seconds: 90),
+          );
+        } on MissingPluginException {
+          await Future<void>.delayed(const Duration(milliseconds: 250));
+          continue;
+        }
         // 0 = notDetermined. Apple hid the dialog; ask again once active.
         if (status != null && status != 0) break;
-        await Future<void>.delayed(const Duration(milliseconds: 800));
+        await Future<void>.delayed(const Duration(milliseconds: 1200));
         await _waitUntilResumed();
       }
     } catch (e) {
@@ -43,10 +49,10 @@ class IosTracking {
   }
 
   static Future<void> _waitUntilResumed() async {
-    for (int i = 0; i < 40; i++) {
+    for (int i = 0; i < 50; i++) {
       final AppLifecycleState? state =
           WidgetsBinding.instance.lifecycleState;
-      if (state == null || state == AppLifecycleState.resumed) return;
+      if (state == AppLifecycleState.resumed) return;
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
   }

@@ -349,36 +349,60 @@ class SettingsPage extends StatelessWidget {
                 final String subtitle = left > Duration.zero
                     ? l10n.adsHiddenFor('${left.inMinutes}')
                     : l10n.adsWatchToHide;
-                return ListTile(
-                  leading: Icon(Icons.ondemand_video_outlined, color: p.primary),
-                  title: Text(
-                    left > Duration.zero ? l10n.adsPaused : l10n.hideAdsHour,
-                  ),
-                  subtitle: Text(
-                    subtitle,
-                    style: const TextStyle(fontSize: 11.5),
-                  ),
-                  trailing: left > Duration.zero
-                      ? Icon(Icons.check_circle, color: p.up)
-                      : const Icon(Icons.play_circle_outline),
-                  onTap: AppAnalytics.tapped(
-                    'settings_watch_ad_remove_ads',
-                    left > Duration.zero
-                      ? null
-                      : () async {
-                          final bool earned = await ads.watchToHideAds();
-                          if (!context.mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                earned
-                                    ? L10n.read(context).adsHiddenHour
-                                    : L10n.read(context).adNotReady,
-                              ),
-                            ),
-                          );
+                return Column(
+                  children: <Widget>[
+                    ListTile(
+                      leading: Icon(Icons.ondemand_video_outlined,
+                          color: p.primary),
+                      title: Text(
+                        left > Duration.zero
+                            ? l10n.adsPaused
+                            : l10n.hideAdsHour,
+                      ),
+                      subtitle: Text(
+                        subtitle,
+                        style: const TextStyle(fontSize: 11.5),
+                      ),
+                      trailing: left > Duration.zero
+                          ? Icon(Icons.check_circle, color: p.up)
+                          : const Icon(Icons.play_circle_outline),
+                      onTap: AppAnalytics.tapped(
+                        'settings_watch_ad_remove_ads',
+                        left > Duration.zero
+                          ? null
+                          : () async {
+                              final bool earned = await ads.watchToHideAds();
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    earned
+                                        ? L10n.read(context).adsHiddenHour
+                                        : L10n.read(context).adNotReady,
+                                  ),
+                                ),
+                              );
+                            },
+                      ),
+                    ),
+                    if (ads.privacyOptionsRequired) ...<Widget>[
+                      Divider(height: 1, color: p.outline.withOpacity(0.5)),
+                      ListTile(
+                        leading: Icon(Icons.privacy_tip_outlined,
+                            color: p.primary),
+                        title: Text(l10n.privacySettings),
+                        subtitle: Text(
+                          l10n.manageConsentSub,
+                          style: const TextStyle(fontSize: 11.5),
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () {
+                          AppAnalytics.tap('settings_manage_consent');
+                          unawaited(ads.showPrivacyOptions());
                         },
-                  ),
+                      ),
+                    ],
+                  ],
                 );
               },
             ),

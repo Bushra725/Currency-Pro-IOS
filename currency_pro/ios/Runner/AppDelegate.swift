@@ -11,70 +11,72 @@ import UserNotifications
 import google_mobile_ads
 
 enum AdsTracking {
-  private static var asked = false
   private static var status: Int?
   private static var waiters: [(Int) -> Void] = []
-  private static var promptAttempts = 0
+  private static var presenting = false
   private static var adsStarted = false
 
   static func request(_ completion: @escaping (Int) -> Void) {
     DispatchQueue.main.async {
       if let status, status != 0 {
         completion(status)
+        startMobileAdsIfNeeded()
         return
       }
       waiters.append(completion)
-      guard !asked else { return }
-      asked = true
-      askWhenActive(0)
+      guard !presenting else { return }
+      presentWhenReady()
     }
   }
 
-  /// Call from sceneDidBecomeActive. Apple only shows ATT while foreground.
+  /// Do not present ATT here. sceneDidBecomeActive fires during launch
+  /// and again while the dialog is up, which cancelled the prompt.
   static func onBecameActive() {
     DispatchQueue.main.async {
       if let status, status != 0 {
         startMobileAdsIfNeeded()
-        return
       }
-      asked = true
-      askWhenActive(0)
     }
   }
 
-  /// Apple swallows the ATT prompt unless the scene is already active.
-  /// A notDetermined result must not be cached — that permanently hid the
-  /// permission dialog after a too-early request.
-  private static func askWhenActive(_ tries: Int) {
+  private static func presentWhenReady() {
+    presenting = true
+    waitForActiveThenAsk(0)
+  }
+
+  private static func waitForActiveThenAsk(_ tries: Int) {
     let active = UIApplication.shared.connectedScenes.contains {
       $0.activationState == .foregroundActive
     }
     if !active {
-      if tries < 80 {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-          askWhenActive(tries + 1)
+      if tries < 100 {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+          waitForActiveThenAsk(tries + 1)
         }
         return
       }
-      asked = false
+      presenting = false
+      finish(0)
       return
     }
+    // Short beat after the scene is active so UMP can finish dismissing
+    // before ATT, and Apple will actually present the prompt.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+      ask()
+    }
+  }
+
+  private static func ask() {
     if #available(iOS 14, *) {
       let current = ATTrackingManager.trackingAuthorizationStatus
       if current != .notDetermined {
         finish(Int(current.rawValue))
         return
       }
+      NSLog("[ATT] requesting tracking authorization")
       ATTrackingManager.requestTrackingAuthorization { value in
         DispatchQueue.main.async {
-          if value == .notDetermined && promptAttempts < 4 {
-            promptAttempts += 1
-            asked = false
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-              askWhenActive(0)
-            }
-            return
-          }
+          NSLog("[ATT] status %d", value.rawValue)
           finish(Int(value.rawValue))
         }
       }
@@ -84,12 +86,16 @@ enum AdsTracking {
   }
 
   private static func finish(_ value: Int) {
-    status = value
-    asked = true
+    presenting = false
+    if value != 0 {
+      status = value
+    }
     let callbacks = waiters
     waiters.removeAll()
     callbacks.forEach { $0(value) }
-    startMobileAdsIfNeeded()
+    if value != 0 {
+      startMobileAdsIfNeeded()
+    }
   }
 
   /// GADDelayAppMeasurementInit is true, so AdMob must start after ATT.
@@ -289,8 +295,7 @@ enum AnalyticsSession {
     Analytics.setAnalyticsCollectionEnabled(true)
     AnalyticsSession.arm()
     Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(true)
-    IamHost.shared.start()
-    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
       IamHost.shared.start()
     }
     // UIScene registers Flutter plugins after this method returns. Apple

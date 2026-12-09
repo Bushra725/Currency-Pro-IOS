@@ -243,9 +243,6 @@ final class NativeAppOpenAd: NSObject, FullScreenContentDelegate {
   func startIfNeeded() {
     guard !started else { return }
     started = true
-    AdsTracking.request { status in
-      NSLog("[AppOpen] ATT status %d (Flutter Preload API loads ads)", status)
-    }
   }
 
   private func startSdk() {
@@ -430,7 +427,6 @@ final class NativeInterstitialAd: NSObject, FullScreenContentDelegate {
   func startIfNeeded() {
     guard !started else { return }
     started = true
-    AdsTracking.request { _ in }
   }
 
   func prepare() {

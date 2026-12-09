@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/ads/ads_service.dart';
-import '../../core/ads/ios_tracking.dart';
 import '../../core/analytics/app_analytics.dart';
 import '../../core/analytics/screen_tracker.dart';
 import '../../core/app_config.dart';
@@ -93,8 +92,8 @@ class _SplashPageState extends State<SplashPage>
     });
   }
 
-  /// Hold splash while ATT + AdMob start. App Open is never shown over
-  /// splash or onboarding — it is presented the moment that cover ends.
+  /// Hold splash while UMP, ATT, then AdMob start. App Open is never
+  /// shown over splash or onboarding — it is presented when that cover ends.
   Future<void> _finishWhenAdReady() async {
     if (!mounted) return;
     final AdsService ads = context.read<AdsService>();
@@ -102,10 +101,7 @@ class _SplashPageState extends State<SplashPage>
         context.read<SettingsProvider>().onboardingDone;
     await Future.wait<void>(<Future<void>>[
       Future<void>.delayed(const Duration(milliseconds: 1850)),
-      () async {
-        await IosTracking.request();
-        await ads.initialize();
-      }(),
+      ads.initialize(),
     ]);
     if (!mounted) return;
     if (onboardingDone) {

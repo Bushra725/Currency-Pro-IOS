@@ -54,6 +54,78 @@ void main() {
       );
     });
 
+    test('UMP then ATT then MobileAds, never ads first', () {
+      final String ads = _codeOnly(_read('lib/core/ads/ads_service.dart'));
+      final int ump = ads.indexOf('await _requestConsent()');
+      final int att = ads.indexOf('await IosTracking.request()');
+      final int sdk = ads.indexOf('await MobileAds.instance.initialize()');
+      expect(ump, greaterThanOrEqualTo(0));
+      expect(att, greaterThan(ump),
+          reason: 'ATT must run after UMP, including after Do not consent.');
+      expect(sdk, greaterThan(att),
+          reason: 'MobileAds.initialize must wait for UMP and ATT.');
+      expect(
+        ads.contains('loadAndShowConsentFormIfRequired'),
+        isTrue,
+      );
+      final int consentFn = ads.indexOf('Future<void> _requestConsent()');
+      final int formFn = ads.indexOf('Future<void> _requestConsentForm()');
+      expect(consentFn, greaterThanOrEqualTo(0));
+      expect(formFn, greaterThan(consentFn));
+      expect(
+        ads.substring(consentFn, formFn).contains('isTester'),
+        isFalse,
+        reason: 'Skipping UMP for testers hid the form. Geography decides.',
+      );
+      expect(
+        ads.contains('PrivacyOptionsRequirementStatus.required'),
+        isTrue,
+      );
+      expect(ads.contains('showPrivacyOptionsForm'), isTrue);
+      final int formFnTimeout = ads.indexOf('Future<void> _requestConsentForm()');
+      final int recordFn = ads.indexOf('Future<void> _recordConsent()');
+      expect(
+        ads.substring(formFnTimeout, recordFn).contains('Duration(seconds: 60)'),
+        isTrue,
+        reason: 'The UMP form must wait for the user, not a 6s timeout.',
+      );
+      final String splash =
+          _codeOnly(_read('lib/features/onboarding/splash_page.dart'));
+      expect(
+        splash.contains('IosTracking.request'),
+        isFalse,
+        reason: 'Splash must not ask ATT before initialize() runs UMP.',
+      );
+      expect(splash.contains('ads.initialize()'), isTrue);
+      final String settings =
+          _codeOnly(_read('lib/features/settings/settings_page.dart'));
+      expect(settings.contains('privacyOptionsRequired'), isTrue);
+      expect(settings.contains('showPrivacyOptions()'), isTrue);
+    });
+
+    test('iOS does not auto-prompt ATT on becomeActive', () {
+      final String scene = _codeOnly(_read('ios/Runner/SceneDelegate.swift'));
+      final int become = scene.indexOf('func sceneDidBecomeActive');
+      final int next = scene.indexOf('override func sceneDidEnterBackground');
+      expect(become, greaterThanOrEqualTo(0));
+      expect(next, greaterThan(become));
+      expect(
+        scene.substring(become, next).contains('AdsTracking.request'),
+        isFalse,
+        reason: 'Requesting ATT in sceneDidBecomeActive hid the dialog and '
+            'locked Dart out of a second attempt.',
+      );
+      final String app = _codeOnly(_read('ios/Runner/AppDelegate.swift'));
+      expect(
+        app.contains('if value != 0'),
+        isTrue,
+        reason: 'A notDetermined (0) ATT result must not be cached.',
+      );
+      final String dart = _codeOnly(_read('lib/core/ads/ios_tracking.dart'));
+      expect(dart.contains('status != 0'), isTrue);
+      expect(dart.contains("invokeMethod<int>('requestTracking')"), isTrue);
+    });
+
     test('iOS declares App Tracking Transparency', () {
       final String plist = _read('ios/Runner/Info.plist');
       expect(
