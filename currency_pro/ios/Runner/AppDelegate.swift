@@ -295,6 +295,9 @@ enum AnalyticsSession {
     Analytics.setAnalyticsCollectionEnabled(true)
     AnalyticsSession.arm()
     Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(true)
+    if let appId = FirebaseApp.app()?.options.googleAppID {
+      NSLog("[Crashlytics] collection on appId=%@", appId)
+    }
     DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
       IamHost.shared.start()
     }

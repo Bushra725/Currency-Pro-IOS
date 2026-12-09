@@ -340,7 +340,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "\"${BUILD_DIR%/Build/*}/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run\"\n";
+			shellScript = "set -e\nSCRIPT=\"\"\nif [ -n \"${PODS_ROOT:-}\" ] && [ -x \"${PODS_ROOT}/FirebaseCrashlytics/run\" ]; then\n  SCRIPT=\"${PODS_ROOT}/FirebaseCrashlytics/run\"\nelse\n  ROOT=\"${BUILD_DIR%/Build/*}\"\n  if [ -x \"${ROOT}/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run\" ]; then\n    SCRIPT=\"${ROOT}/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run\"\n  else\n    SCRIPT=$(find \"${ROOT}/SourcePackages/checkouts\" -name run -path \"*/Crashlytics/run\" 2>/dev/null | head -n 1)\n  fi\nfi\nif [ -z \"$SCRIPT\" ] || [ ! -x \"$SCRIPT\" ]; then\n  echo \"error: Firebase Crashlytics run script not found; dSYMs will not upload\"\n  exit 1\nfi\necho \"Crashlytics uploading dSYMs via $SCRIPT\"\n\"$SCRIPT\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

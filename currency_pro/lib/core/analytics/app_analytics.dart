@@ -112,7 +112,6 @@ class AppAnalytics {
   };
 
   static FirebaseAnalytics? _analytics;
-  static FirebaseCrashlytics? _crashlytics;
   static String? lastInstallationId;
   static bool _tutorialStarted = false;
   static bool _tutorialCompleted = false;
@@ -161,8 +160,6 @@ class AppAnalytics {
       // treats milliseconds as seconds and would set a 20-day timeout.
       _firstEventNotBefore =
           DateTime.now().add(const Duration(milliseconds: 1500));
-      _crashlytics = FirebaseCrashlytics.instance;
-      await _crashlytics!.setCrashlyticsCollectionEnabled(true);
       setSubscriptionUserProperties(tier: 'free', paying: false);
       try {
         await FirebaseInAppMessaging.instance
@@ -174,6 +171,30 @@ class AppAnalytics {
       }
     } catch (e) {
       debugPrint('Firebase Analytics init failed: $e');
+    }
+    await ensureCrashlyticsReady();
+  }
+
+  /// Crashlytics is separate from Analytics so a method-channel miss on
+  /// iOS (plugins register after the first frame) cannot leave crashes
+  /// unrecorded. Call again after [runApp].
+  static Future<void> ensureCrashlyticsReady() async {
+    if (!_supported) return;
+    if (Firebase.apps.isEmpty) return;
+    try {
+      final FirebaseCrashlytics crashlytics = FirebaseCrashlytics.instance;
+      await crashlytics.setCrashlyticsCollectionEnabled(true);
+      await crashlytics.setCustomKey('app_version', AppConfig.appVersion);
+      await crashlytics.setCustomKey('build_number', '${AppConfig.buildNumber}');
+      await crashlytics.setCustomKey(
+        'platform',
+        defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android',
+      );
+      await crashlytics.sendUnsentReports();
+      final bool crashed = await crashlytics.didCrashOnPreviousExecution();
+      debugPrint('[Crashlytics] collection=on previousCrash=$crashed');
+    } catch (e) {
+      debugPrint('Crashlytics init failed: $e');
     }
   }
 
@@ -1258,10 +1279,9 @@ class AppAnalytics {
   }
 
   static void recordFlutterFatal(FlutterErrorDetails details) {
-    final FirebaseCrashlytics? crashlytics = _crashlytics;
-    if (crashlytics == null) return;
+    if (!_supported || Firebase.apps.isEmpty) return;
     try {
-      crashlytics.recordFlutterFatalError(details);
+      FirebaseCrashlytics.instance.recordFlutterFatalError(details);
     } catch (e) {
       debugPrint('Crashlytics flutter fatal failed: $e');
     }
@@ -1273,11 +1293,14 @@ class AppAnalytics {
     bool fatal = false,
     String? reason,
   }) {
-    if (!_supported) return;
-    final FirebaseCrashlytics? crashlytics = _crashlytics;
-    if (crashlytics == null) return;
+    if (!_supported || Firebase.apps.isEmpty) return;
     try {
-      crashlytics.recordError(error, stack, fatal: fatal, reason: reason);
+      FirebaseCrashlytics.instance.recordError(
+        error,
+        stack,
+        fatal: fatal,
+        reason: reason,
+      );
     } catch (e) {
       debugPrint('Crashlytics record failed: $e');
     }

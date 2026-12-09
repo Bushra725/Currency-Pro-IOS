@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:isolate';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart';
@@ -44,6 +45,21 @@ Future<void> main() async {
     AppAnalytics.recordCrash(error, stack: stack, fatal: true, reason: 'platform');
     return true;
   };
+  Isolate.current.addErrorListener(
+    RawReceivePort((dynamic pair) {
+      final List<dynamic> errorAndStack = pair as List<dynamic>;
+      final Object error = errorAndStack.first as Object;
+      final StackTrace stack = errorAndStack.length > 1
+          ? StackTrace.fromString('${errorAndStack[1]}')
+          : StackTrace.empty;
+      AppAnalytics.recordCrash(
+        error,
+        stack: stack,
+        fatal: true,
+        reason: 'isolate',
+      );
+    }).sendPort,
+  );
 
   final PrefsService prefs = await PrefsService.create();
   LocalNotificationService.instance.attach(prefs);
@@ -82,6 +98,7 @@ Future<void> main() async {
   }
 
   WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(AppAnalytics.ensureCrashlyticsReady());
     unawaited(premium.connectStore());
     unawaited(remoteConfig.load(force: true));
   });
