@@ -49,21 +49,11 @@ void main() {
     final String scheme = _read(
       'ios/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme',
     );
-    final int profile = scheme.indexOf('<ProfileAction');
-    final int analyze = scheme.indexOf('<AnalyzeAction');
-    expect(profile, greaterThanOrEqualTo(0));
-    expect(analyze, greaterThan(profile));
     expect(
-      scheme.substring(profile, analyze).contains('StoreKitConfigurationFileReference'),
+      scheme.contains('StoreKitConfigurationFileReference'),
       isFalse,
-      reason: 'Profile must use App Store IAP, not CurrencyPro.storekit.',
-    );
-    final int archive = scheme.indexOf('<ArchiveAction');
-    expect(archive, greaterThan(analyze));
-    expect(
-      scheme.substring(archive).contains('StoreKitConfigurationFileReference'),
-      isFalse,
-      reason: 'Archive / TestFlight must not ship the local StoreKit file.',
+      reason: 'Any scheme StoreKit file shows the Xcode test sheet '
+          '("For testing purposes only"). StoreKit Configuration must be None.',
     );
   });
 }

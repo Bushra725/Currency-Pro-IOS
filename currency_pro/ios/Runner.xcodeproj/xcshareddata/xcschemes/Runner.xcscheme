@@ -81,9 +81,6 @@
       debugServiceExtension = "internal"
       enableGPUValidationMode = "1"
       allowLocationSimulation = "YES">
-      <StoreKitConfigurationFileReference
-         identifier = "../Runner/CurrencyPro.storekit">
-      </StoreKitConfigurationFileReference>
       <CommandLineArguments>
          <CommandLineArgument
             argument = "-FIRDebugEnabled"
