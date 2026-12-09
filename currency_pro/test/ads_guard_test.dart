@@ -301,14 +301,36 @@ void main() {
       expect(
         body.contains('_ensureInterstitialPreloader'),
         isFalse,
-        reason: 'Interstitial must start from loadInterstitial() when a screen '
-            'offers one, not at SDK init.',
+        reason: 'Interstitial must start from loadInterstitial() when home is '
+            'ready, not from _syncPreloaders at SDK init.',
       );
       expect(
         body.contains('_ensureAppOpenPreloader'),
         isFalse,
         reason: 'App Open must start from loadAppOpen() for cold start / resume, '
             'not at SDK init.',
+      );
+    });
+
+    test('first interstitial is preloaded on home, not on first navigation', () {
+      final String src = _codeOnly(_read('lib/core/ads/ads_service.dart'));
+      final int ready = src.indexOf('void setHomeReady(bool ready)');
+      final int units = src.indexOf('static bool get useTestUnits');
+      expect(ready, greaterThanOrEqualTo(0));
+      expect(units, greaterThan(ready));
+      expect(
+        src.substring(ready, units).contains('loadInterstitial()'),
+        isTrue,
+        reason: 'Home must start the interstitial preloader so the first '
+            'feature screen is not a cold request.',
+      );
+      final int enable = src.indexOf('Future<void> enableReturnAds()');
+      final int suppress = src.indexOf('_suppressInlineAdsForFullscreen');
+      expect(enable, greaterThanOrEqualTo(0));
+      expect(suppress, greaterThan(enable));
+      expect(
+        src.substring(enable, suppress).contains('loadInterstitial()'),
+        isTrue,
       );
     });
 

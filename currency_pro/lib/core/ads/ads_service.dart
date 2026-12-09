@@ -749,7 +749,12 @@ class AdsService extends ChangeNotifier {
     if (_homeReady == ready) return;
     _homeReady = ready;
     debugPrint('[Ads] homeReady=$ready');
-    if (ready) _enabled = true;
+    if (ready) {
+      _enabled = true;
+      // Fill interstitial while the user is on home so the first feature
+      // screen does not wait on a cold request.
+      unawaited(loadInterstitial());
+    }
   }
 
   // Live units only. There is no demo-unit branch in this app any more, and
@@ -994,6 +999,9 @@ class AdsService extends ChangeNotifier {
     unawaited(_syncIosMuted());
     unawaited(_afterConsent());
     unawaited(_syncPreloaders());
+    if (_homeReady && !adsMuted && interstitialAdsEnabled) {
+      unawaited(loadInterstitial());
+    }
   }
 
   Future<void> _afterConsent() async {
@@ -1142,6 +1150,7 @@ class AdsService extends ChangeNotifier {
       await initialize();
     }
     unawaited(_syncPreloaders());
+    unawaited(loadInterstitial());
     // Rewarded-interstitial is not loaded here any more. _showRewardedInterstitial
     // has no callers, so the format can never reach the screen — every request
     // was an ad fetched and thrown away. It also uses unit
@@ -1975,6 +1984,7 @@ class AdsService extends ChangeNotifier {
     }
     if (_coldStartAppOpenBlockingInterstitial) {
       debugPrint('[Inter] deferred: cold-start App Open has priority');
+      unawaited(loadInterstitial());
       return;
     }
     if (!interstitialAdsEnabled) {
@@ -2365,19 +2375,27 @@ class AdsService extends ChangeNotifier {
 
   Future<InterstitialAd?> _waitForInterstitial() async {
     if (_interstitial != null) return _interstitial;
-    await loadInterstitial();
-    try {
-      if (await InterstitialAdPreloader.isAdAvailable(_preloadInterstitialId)) {
-        final InterstitialAd? ad =
-            await InterstitialAdPreloader.pollAd(_preloadInterstitialId);
-        if (ad != null) {
-          ad.onPaidEvent = reportPaid;
-          _interstitial = ad;
-          return ad;
+    unawaited(loadInterstitial());
+    final DateTime deadline = DateTime.now().add(const Duration(seconds: 2));
+    while (true) {
+      try {
+        if (await InterstitialAdPreloader.isAdAvailable(
+          _preloadInterstitialId,
+        )) {
+          final InterstitialAd? ad =
+              await InterstitialAdPreloader.pollAd(_preloadInterstitialId);
+          if (ad != null) {
+            ad.onPaidEvent = reportPaid;
+            _interstitial = ad;
+            return ad;
+          }
         }
+      } catch (e) {
+        debugPrint('[Inter] poll failed: $e');
       }
-    } catch (e) {
-      debugPrint('[Inter] poll failed: $e');
+      if (_interstitial != null) return _interstitial;
+      if (!DateTime.now().isBefore(deadline)) break;
+      await Future<void>.delayed(const Duration(milliseconds: 150));
     }
     return _interstitial;
   }
