@@ -10,7 +10,7 @@ class AppConfig {
   static const String appName = 'CurrencyPro';
   static const String appVersion = '1.6.30';
   /// Play `versionCode` / iOS build number. Must match pubspec `+`.
-  static const int buildNumber = 302;
+  static const int buildNumber = 303;
   static const String supportEmail = 'app@theoccess.com';
   static const String githubRepo = 'https://github.com/theoccess/currency-pro';
   static const String privacyPolicyUrl =
@@ -259,6 +259,15 @@ class AppConfig {
   // com.mai.calculator.currency.converter.app (google-services.json).
   // iOS production units: AdMob app ~5715532468, bundle
   // com.ol.currency.converter.app (GoogleService-Info.plist).
+
+  /// UMP hashed test device IDs compiled into the app (Remote Config
+  /// `ump_test_device_ids` adds more without a rebuild). Only used by
+  /// debug / TestFlight / sandbox builds to force the EEA consent form.
+  /// Get each ID from the device console: the UMP SDK logs
+  /// "To enable debug mode for this device, set:
+  ///  UMPDebugSettings.testDeviceIdentifiers = @[ "<ID>" ]" on iOS and
+  /// "addTestDeviceHashedId("<ID>")" on Android.
+  static const List<String> umpTestDeviceIds = <String>[];
 
   static const String androidAdMobAppId =
       'ca-app-pub-9297250663056879~6205423802';

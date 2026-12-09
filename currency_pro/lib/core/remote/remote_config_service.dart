@@ -37,8 +37,16 @@ class RemoteConfigService extends ChangeNotifier {
   static const String ratesRefreshMinutesKey = 'rates_refresh_minutes';
   static const String maintenanceModeKey = 'maintenance_mode';
   static const String maintenanceMessageKey = 'maintenance_message';
+  // UMP (GDPR consent form) testing knobs. Debug, TestFlight and sandbox
+  // builds only — App Store builds always use the real geography.
+  static const String umpTestersForceEeaKey = 'ump_testers_force_eea';
+  static const String umpTestersResetKey = 'ump_testers_reset';
+  static const String umpTestDeviceIdsKey = 'ump_test_device_ids';
 
   static const Map<String, Object> defaults = <String, Object>{
+    umpTestersForceEeaKey: true,
+    umpTestersResetKey: true,
+    umpTestDeviceIdsKey: '',
     adsEnabledKey: true,
     bannerAdsEnabledKey: true,
     interstitialAdsEnabledKey: true,
@@ -83,6 +91,18 @@ class RemoteConfigService extends ChangeNotifier {
   int ratesRefreshMinutes = 5;
   bool maintenanceMode = false;
   String maintenanceMessage = "We'll be back soon.";
+
+  /// Testers (debug / TestFlight / Play & App Store sandbox) get the EEA
+  /// consent form regardless of their real location.
+  bool umpTestersForceEea = true;
+
+  /// Testers see the consent form again on every launch.
+  bool umpTestersReset = true;
+
+  /// UMP hashed test device IDs (comma / space separated) so the forced
+  /// geography applies on physical devices. The UMP SDK prints each
+  /// device's ID in the console on first `requestConsentInfoUpdate`.
+  List<String> umpTestDeviceIds = const <String>[];
 
   bool get needsForceUpdate =>
       isForceUpdateRequired(AppConfig.buildNumber, forceUpdateVersion);
@@ -268,6 +288,20 @@ class RemoteConfigService extends ChangeNotifier {
     maintenanceMode = _remoteBool(rc, maintenanceModeKey, false);
     final String message = rc.getString(maintenanceMessageKey);
     if (message.trim().isNotEmpty) maintenanceMessage = message;
+    umpTestersForceEea = _remoteBool(rc, umpTestersForceEeaKey, true);
+    umpTestersReset = _remoteBool(rc, umpTestersResetKey, true);
+    umpTestDeviceIds = parseIdList(rc.getString(umpTestDeviceIdsKey));
+  }
+
+  /// "id1, id2 id3\nid4" → ["id1", "id2", "id3", "id4"].
+  @visibleForTesting
+  static List<String> parseIdList(String raw) {
+    final Set<String> ids = <String>{};
+    for (final String part in raw.split(RegExp(r'[,\s;]+'))) {
+      final String id = part.trim();
+      if (id.isNotEmpty) ids.add(id);
+    }
+    return List<String>.unmodifiable(ids);
   }
 
   static bool _isRemote(FirebaseRemoteConfig rc, String key) =>

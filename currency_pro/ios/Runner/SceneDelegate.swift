@@ -50,6 +50,15 @@ enum AdsHost {
     if let appDelegate = UIApplication.shared.delegate as? FlutterAppDelegate {
       appDelegate.window = sceneWindow
     }
+    // google_mobile_ads presents the UMP consent form (and full-screen ads)
+    // from UIApplication.keyWindow.rootViewController. If another window
+    // (IAM overlay, system sheet) is still key, the form has no presenter
+    // and fails without any UI — so hand key status back to Flutter.
+    if !sceneWindow.isKeyWindow, !sceneWindow.isHidden,
+      sceneWindow.rootViewController is FlutterViewController
+    {
+      sceneWindow.makeKey()
+    }
   }
 
   static func topViewController() -> UIViewController? {

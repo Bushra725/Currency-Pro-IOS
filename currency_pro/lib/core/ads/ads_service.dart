@@ -1276,59 +1276,156 @@ class AdsService extends ChangeNotifier {
 
   Future<void> _requestConsentForm() async {
     try {
-      if (!kReleaseMode) {
-        // Debug only: replay the EEA form. Store/TestFlight use real geography
-        // so Pakistan / US / UAE skip with notRequired.
-        await ConsentInformation.instance.reset();
+      await _waitForPresenter();
+      if (_consentTester && _remote.umpTestersReset) {
+        // Testers see the form on every launch. Production never resets:
+        // a real user answers once.
+        try {
+          await ConsentInformation.instance.reset();
+        } catch (e) {
+          debugPrint('[Ads] UMP reset failed: $e');
+        }
       }
-      final Completer<void> done = Completer<void>();
-      ConsentInformation.instance.requestConsentInfoUpdate(
-        _consentParams(),
-        () async {
-          try {
-            if (await ConsentInformation.instance.isConsentFormAvailable()) {
-              ConsentForm.loadAndShowConsentFormIfRequired((FormError? error) {
-                if (error != null) {
-                  debugPrint('[Ads] UMP form error: ${error.message}');
-                }
-                unawaited(_recordConsent());
-                if (!done.isCompleted) done.complete();
-              });
-            } else {
-              debugPrint('[Ads] UMP form not available for this region');
-              unawaited(_recordConsent());
-              if (!done.isCompleted) done.complete();
-            }
-          } catch (_) {
-            if (!done.isCompleted) done.complete();
-          }
-        },
-        (FormError error) {
-          debugPrint('[Ads] UMP info update failed: ${error.message}');
-          unawaited(_recordConsent());
-          if (!done.isCompleted) done.complete();
-        },
-      );
-      await done.future.timeout(
-        const Duration(seconds: 60),
-        onTimeout: () {
-          debugPrint('[Ads] UMP form timed out after 60s');
-        },
-      );
+      // One more attempt when the form failed (iOS: root view controller
+      // not ready yet is the usual reason).
+      for (int attempt = 1; attempt <= 2; attempt++) {
+        final FormError? error = await _updateAndShowConsent(attempt);
+        if (error == null) break;
+        debugPrint('[Ads] UMP attempt $attempt failed: '
+            '${error.errorCode} ${error.message}');
+        if (attempt == 2) break;
+        await Future<void>.delayed(const Duration(milliseconds: 1200));
+        await _waitForPresenter();
+      }
+      await _logConsentState('after update');
     } catch (e) {
       debugPrint('UMP consent skipped: $e');
     }
     unawaited(_recordConsent());
   }
 
+  /// Debug, TestFlight and store-sandbox builds. App Store / Play
+  /// production installs are never testers.
+  bool get _consentTester => !kReleaseMode || StoreEnvironment.isTester;
+
+  /// Why the UMP form is (not) going to show, in one console line.
+  Future<void> _logConsentState(String when) async {
+    try {
+      final ConsentStatus status =
+          await ConsentInformation.instance.getConsentStatus();
+      final bool available =
+          await ConsentInformation.instance.isConsentFormAvailable();
+      final bool canRequest =
+          await ConsentInformation.instance.canRequestAds();
+      debugPrint('[Ads] UMP $when: status=${status.name} '
+          'formAvailable=$available canRequestAds=$canRequest '
+          'tester=$_consentTester forceEea=${_remote.umpTestersForceEea} '
+          'testIds=${_umpTestDeviceIds.length}');
+    } catch (e) {
+      debugPrint('[Ads] UMP $when: status unavailable ($e)');
+    }
+  }
+
+  /// iOS presents the UMP form from the key window's root view controller.
+  /// Before the first frame / while inactive there is none and the form
+  /// fails silently, so wait until the app is really on screen.
+  Future<void> _waitForPresenter() async {
+    // Android presents from the Activity; only iOS needs a key window.
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
+    for (int i = 0; i < 50; i++) {
+      final AppLifecycleState? state =
+          WidgetsBinding.instance.lifecycleState;
+      if (state == null || state == AppLifecycleState.resumed) break;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    await WidgetsBinding.instance.endOfFrame;
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    // The google_mobile_ads plugin presents the UMP form from
+    // UIApplication.keyWindow.rootViewController (its registrar has no
+    // view controller under UIScene). Make sure that is the Flutter window.
+    await _iosInvoke('pinWindow');
+  }
+
+  /// Runs requestConsentInfoUpdate and then loadAndShowConsentFormIfRequired
+  /// (Google's reference flow — no isConsentFormAvailable gate; the SDK
+  /// returns immediately when no form is needed). Resolves with the error
+  /// that stopped the form, or null.
+  Future<FormError?> _updateAndShowConsent(int attempt) async {
+    final Completer<FormError?> done = Completer<FormError?>();
+    void finish(FormError? error) {
+      if (!done.isCompleted) done.complete(error);
+    }
+
+    ConsentInformation.instance.requestConsentInfoUpdate(
+      _consentParams(),
+      () async {
+        await _logConsentState('info updated (attempt $attempt)');
+        try {
+          ConsentForm.loadAndShowConsentFormIfRequired((FormError? error) {
+            if (error != null) {
+              debugPrint('[Ads] UMP form error: ${error.errorCode} '
+                  '${error.message}');
+            } else {
+              debugPrint('[Ads] UMP form flow finished');
+            }
+            unawaited(_recordConsent());
+            finish(error);
+          });
+        } catch (e) {
+          debugPrint('[Ads] UMP loadAndShow threw: $e');
+          finish(null);
+        }
+      },
+      (FormError error) {
+        debugPrint('[Ads] UMP info update failed: ${error.errorCode} '
+            '${error.message}');
+        unawaited(_recordConsent());
+        finish(error);
+      },
+    );
+    return done.future.timeout(
+      const Duration(seconds: 60),
+      onTimeout: () {
+        debugPrint('[Ads] UMP form timed out after 60s');
+        return null;
+      },
+    );
+  }
+
+  List<String> get _umpTestDeviceIds => <String>{
+        ...AppConfig.umpTestDeviceIds,
+        ..._remote.umpTestDeviceIds,
+      }.toList(growable: false);
+
+  /// Production: real geography (EEA/UK/CH get the form, or every region
+  /// when the AdMob "European regulations" message targets "Everywhere").
+  /// Testers (debug / TestFlight / sandbox) are forced to the EEA so the
+  /// form can be checked from Pakistan, the US, the UAE, ... Note that the
+  /// UMP SDK only honours the forced geography on simulators/emulators and
+  /// on devices listed in [testIdentifiers]; other devices fall back to
+  /// their real location. The device's hashed ID is printed by the UMP SDK
+  /// in the console (see [AppConfig.umpTestDeviceIds]).
   ConsentRequestParameters _consentParams() {
+    final bool forceEea = _consentTester && _remote.umpTestersForceEea;
+    final List<String> testIds = _umpTestDeviceIds;
+    if (!forceEea && testIds.isEmpty) {
+      return ConsentRequestParameters(tagForUnderAgeOfConsent: false);
+    }
+    if (forceEea && testIds.isEmpty) {
+      debugPrint('[Ads] UMP: EEA forced for this tester build, but no test '
+          'device IDs are registered. A physical device keeps its real '
+          'geography; add the hashed ID the UMP SDK prints in the console '
+          'to Remote Config `ump_test_device_ids` or '
+          'AppConfig.umpTestDeviceIds.');
+    }
     return ConsentRequestParameters(
       tagForUnderAgeOfConsent: false,
-      consentDebugSettings: kReleaseMode
-          ? null
-          : ConsentDebugSettings(
-              debugGeography: DebugGeography.debugGeographyEea,
-            ),
+      consentDebugSettings: ConsentDebugSettings(
+        debugGeography: forceEea
+            ? DebugGeography.debugGeographyEea
+            : DebugGeography.debugGeographyDisabled,
+        testIdentifiers: testIds.isEmpty ? null : testIds,
+      ),
     );
   }
 

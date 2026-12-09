@@ -17,6 +17,27 @@ void main() {
     expect(RemoteConfigService.defaults['app_open_ads_enabled'], isTrue);
   });
 
+  test('UMP tester knobs default to a visible consent form', () {
+    expect(RemoteConfigService.defaults['ump_testers_force_eea'], isTrue);
+    expect(RemoteConfigService.defaults['ump_testers_reset'], isTrue);
+    expect(RemoteConfigService.defaults['ump_test_device_ids'], '');
+    final RemoteConfigService remote = RemoteConfigService();
+    expect(remote.umpTestersForceEea, isTrue);
+    expect(remote.umpTestersReset, isTrue);
+    expect(remote.umpTestDeviceIds, isEmpty);
+  });
+
+  test('ump_test_device_ids accepts commas, spaces and newlines', () {
+    expect(
+      RemoteConfigService.parseIdList(
+        ' 2077EF9A63D2B398840261C8221A0C9B, abc;def\nghi  ghi ',
+      ),
+      <String>['2077EF9A63D2B398840261C8221A0C9B', 'abc', 'def', 'ghi'],
+    );
+    expect(RemoteConfigService.parseIdList(''), isEmpty);
+    expect(RemoteConfigService.parseIdList(' , '), isEmpty);
+  });
+
   test('cooldown_ms under 1000 is treated as seconds', () {
     expect(RemoteConfigService.normalizeCooldownMs(20), 20000);
     expect(RemoteConfigService.normalizeCooldownMs(10000), 10000);
@@ -70,6 +91,6 @@ void main() {
     expect(RemoteConfigService.isForceUpdateRequired(213, 1), isFalse);
     expect(RemoteConfigService.isForceUpdateRequired(213, 213), isFalse);
     expect(RemoteConfigService.isForceUpdateRequired(212, 213), isTrue);
-    expect(AppConfig.buildNumber, 302);
+    expect(AppConfig.buildNumber, 303);
   });
 }
