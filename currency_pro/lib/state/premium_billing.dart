@@ -108,9 +108,9 @@ class StorePremiumBilling implements PremiumBilling {
 
   static bool get _android => !kIsWeb && Platform.isAndroid;
 
-  /// App Store sandbox only. Google Play license testers are real
-  /// entitlements and must not expire after 30 minutes.
-  static bool get _iapTester => !_android && StoreEnvironment.isTester;
+  /// Xcode debug / profile only. TestFlight `sandboxReceipt` is not an
+  /// IAP tester — those purchases are live App Store products.
+  static bool get _iapTester => !_android && StoreEnvironment.isIapTester;
 
   @override
   Stream<PremiumUpdate> get updates => _updates.stream;

@@ -1,8 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Detects App Store / Play sandbox testers so Lifetime can expire in QA
-/// without affecting paying customers.
+/// Detects TestFlight / App Store sandbox so UMP can force EEA in QA.
+///
+/// In-app purchases must not use [isTester]. TestFlight always has a
+/// `sandboxReceipt`, but those purchases are real App Store products.
+/// Lifetime expiry and sandbox paywall copy are debug-only ([isIapTester]).
 class StoreEnvironment {
   const StoreEnvironment._();
 
@@ -13,6 +16,9 @@ class StoreEnvironment {
 
   /// Last resolved value. Debug/Profile defaults to tester until iOS answers.
   static bool get isTester => _tester ?? !kReleaseMode;
+
+  /// Xcode debug / profile only. TestFlight and App Store use live IAP.
+  static bool get isIapTester => !kReleaseMode;
 
   static Future<bool> resolve() async {
     if (_tester != null) return _tester!;

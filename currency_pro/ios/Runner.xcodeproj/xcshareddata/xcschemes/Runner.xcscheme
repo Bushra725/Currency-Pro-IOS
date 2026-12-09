@@ -111,9 +111,6 @@
       savedToolIdentifier = ""
       useCustomWorkingDirectory = "NO"
       debugDocumentVersioning = "YES">
-      <StoreKitConfigurationFileReference
-         identifier = "../Runner/CurrencyPro.storekit">
-      </StoreKitConfigurationFileReference>
       <BuildableProductRunnable>
          runnableDebuggingMode = "0">
          <BuildableReference

@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -56,9 +55,9 @@ class _PaywallPageState extends State<PaywallPage> {
     }
   }
 
-  /// Debug, TestFlight and App Store sandbox builds. Testers see setup
-  /// hints ("license tester", "sandbox account"); real users never do.
-  bool get _tester => !kReleaseMode || StoreEnvironment.isTester;
+  /// Xcode debug / profile only. TestFlight and App Store users see live
+  /// store copy, not "use a sandbox account".
+  bool get _tester => StoreEnvironment.isIapTester;
 
   @override
   Widget build(BuildContext context) {

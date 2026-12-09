@@ -113,6 +113,16 @@ class PremiumController extends ChangeNotifier {
   }
 
   Future<void> expireTesterLifetimeIfNeeded({bool force = false}) async {
+    if (!StoreEnvironment.isIapTester) {
+      if (_prefs.getBool(PrefsService.kPremiumTester) ?? false) {
+        testerLifetimeEndsAt = null;
+        _testerExpiry?.cancel();
+        await _prefs.remove(PrefsService.kPremiumTester);
+        await _prefs.remove(PrefsService.kPremiumTesterEndsAt);
+        await _prefs.remove(PrefsService.kPremiumTesterLifetimeDone);
+      }
+      return;
+    }
     if (!isPremium || activeProductId != AppConfig.premiumLifetimeId) return;
     if (!(_prefs.getBool(PrefsService.kPremiumTester) ?? false)) return;
     final DateTime? end = testerLifetimeEndsAt;
@@ -197,7 +207,7 @@ class PremiumController extends ChangeNotifier {
         unawaited(_grant(
           update.productId,
           trackTrial: true,
-          tester: update.fromTester,
+          tester: update.fromTester && StoreEnvironment.isIapTester,
         ));
         busy = false;
         if (update.cancelInStoreSku != null) {
@@ -214,7 +224,7 @@ class PremiumController extends ChangeNotifier {
         unawaited(_grant(
           update.productId,
           trackTrial: false,
-          tester: update.fromTester,
+          tester: update.fromTester && StoreEnvironment.isIapTester,
         ));
         busy = false;
         if (notice != PremiumNotice.cancelPreviousInStore) {
