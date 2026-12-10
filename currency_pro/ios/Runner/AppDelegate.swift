@@ -382,22 +382,24 @@ enum AnalyticsSession {
     }
   }
 
-  /// DebugView needs these UserDefaults *before* FirebaseApp.configure().
-  /// Xcode already passes -FIRDebugEnabled; TestFlight uses the QA button.
+  /// DebugView must stay off for TestFlight / App Store. Leftover
+  /// UserDefaults from an Xcode overlay would otherwise keep sending
+  /// every event to DebugView.
   static func enableFirebaseDebugIfNeeded() {
+    #if DEBUG
     let args = ProcessInfo.processInfo.arguments
     let flagged = args.contains("-FIRDebugEnabled")
       || args.contains("-FIRAnalyticsDebugEnabled")
       || UserDefaults.standard.bool(forKey: "currencypro.firebase.debugview")
-    #if DEBUG
-    let debugBuild = true
-    #else
-    let debugBuild = false
-    #endif
-    if debugBuild || flagged {
+    if flagged {
       UserDefaults.standard.set(true, forKey: "/google/firebase/debug_mode")
       UserDefaults.standard.set(true, forKey: "/google/measurement/debug_mode")
     }
+    #else
+    UserDefaults.standard.set(false, forKey: "currencypro.firebase.debugview")
+    UserDefaults.standard.set(false, forKey: "/google/firebase/debug_mode")
+    UserDefaults.standard.set(false, forKey: "/google/measurement/debug_mode")
+    #endif
   }
 
   private func registerAds(_ messenger: FlutterBinaryMessenger) {
@@ -450,9 +452,11 @@ enum AnalyticsSession {
         NativeAppOpenAd.shared.setFullscreenBusy(Self.adsBool(call.arguments))
         result(nil)
       case "enableDebugView":
+        #if DEBUG
         UserDefaults.standard.set(true, forKey: "currencypro.firebase.debugview")
         UserDefaults.standard.set(true, forKey: "/google/firebase/debug_mode")
         UserDefaults.standard.set(true, forKey: "/google/measurement/debug_mode")
+        #endif
         result(nil)
       case "triggerInAppMessage":
         let event = (call.arguments as? String) ?? "test_iam"

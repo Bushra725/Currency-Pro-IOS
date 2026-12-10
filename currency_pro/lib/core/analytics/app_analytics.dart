@@ -1336,6 +1336,7 @@ class AppAnalytics {
   }
 
   static Future<void> enableIosDebugView() async {
+    if (kReleaseMode) return;
     if (defaultTargetPlatform != TargetPlatform.iOS) return;
     const MethodChannel channel =
         MethodChannel('com.theoccess.currencypro/ads');

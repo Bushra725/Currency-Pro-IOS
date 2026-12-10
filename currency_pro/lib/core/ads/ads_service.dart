@@ -2660,7 +2660,7 @@ class AdsService extends ChangeNotifier {
   }
 
   Future<void> enableIosDebugView() async {
-    if (_android) return;
+    if (_android || kReleaseMode) return;
     await _iosInvoke('enableDebugView');
   }
 

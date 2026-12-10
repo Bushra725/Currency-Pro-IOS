@@ -120,6 +120,28 @@ void main() {
       expect(settings.contains('showPrivacyOptions()'), isTrue);
     });
 
+    test('Release iOS does not enable Firebase DebugView', () {
+      final String app = _read('ios/Runner/AppDelegate.swift');
+      expect(
+        app.contains('UserDefaults.standard.set(false, forKey: "/google/firebase/debug_mode")'),
+        isTrue,
+        reason: 'Release must clear leftover DebugView flags.',
+      );
+      final String scheme = _read(
+        'ios/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme',
+      );
+      expect(
+        scheme.contains('argument = "-FIRDebugEnabled"'),
+        isTrue,
+      );
+      final int fir = scheme.indexOf('argument = "-FIRDebugEnabled"');
+      expect(
+        scheme.substring(fir, fir + 80).contains('isEnabled = "NO"'),
+        isTrue,
+        reason: 'Xcode Run must not pass -FIRDebugEnabled.',
+      );
+    });
+
     test('iOS does not auto-prompt ATT on becomeActive', () {
       final String scene = _codeOnly(_read('ios/Runner/SceneDelegate.swift'));
       final int become = scene.indexOf('func sceneDidBecomeActive');
