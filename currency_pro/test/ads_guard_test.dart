@@ -78,6 +78,23 @@ void main() {
         reason: 'Skipping UMP for testers hid the form. Geography decides.',
       );
       expect(
+        ads.contains('bool get _umpDebug => !kReleaseMode'),
+        isTrue,
+        reason: 'TestFlight sandboxReceipt must not force EEA. That blocked '
+            'live units while demo ads still filled.',
+      );
+      expect(
+        ads.contains('_umpDebug && _remote.umpTestersReset'),
+        isTrue,
+      );
+      final int params = ads.indexOf('ConsentRequestParameters _consentParams()');
+      expect(params, greaterThanOrEqualTo(0));
+      expect(
+        ads.substring(params, params + 400).contains('if (!_umpDebug)'),
+        isTrue,
+        reason: 'Release must not send UMP debug geography or test IDs.',
+      );
+      expect(
         ads.contains('PrivacyOptionsRequirementStatus.required'),
         isTrue,
       );

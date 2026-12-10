@@ -51,6 +51,8 @@ class PrefsService {
   static const String kPremiumTester = 'premium_tester';
   static const String kPremiumTesterEndsAt = 'premium_tester_ends_at';
   static const String kPremiumTesterLifetimeDone = 'premium_tester_lifetime_done';
+  /// One-time clear of tester-forced EEA consent so Release live ads can fill.
+  static const String kUmpClearedTesterEea = 'ump_cleared_tester_eea_307';
 
   // -- primitives ---------------------------------------------------------
   String? getString(String key) => _prefs.getString(key);

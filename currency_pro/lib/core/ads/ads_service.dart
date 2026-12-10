@@ -1286,9 +1286,10 @@ class AdsService extends ChangeNotifier {
   Future<void> _requestConsentForm() async {
     try {
       await _waitForPresenter();
-      if (_consentTester && _remote.umpTestersReset) {
-        // Testers see the form on every launch. Production never resets:
-        // a real user answers once.
+      await _clearLeftoverTesterConsent();
+      if (_umpDebug && _remote.umpTestersReset) {
+        // Xcode debug only. TestFlight / App Store keep real geography so
+        // live units can fill; demo units ignore UMP and always fill.
         try {
           await ConsentInformation.instance.reset();
         } catch (e) {
@@ -1313,9 +1314,23 @@ class AdsService extends ChangeNotifier {
     unawaited(_recordConsent());
   }
 
-  /// Debug, TestFlight and store-sandbox builds. App Store / Play
-  /// production installs are never testers.
-  bool get _consentTester => !kReleaseMode || StoreEnvironment.isTester;
+  /// Xcode debug / profile only. TestFlight sandboxReceipt must not force
+  /// EEA — that made `canRequestAds` false, so live units no-filled while
+  /// Google demo units still served.
+  bool get _umpDebug => !kReleaseMode;
+
+  /// Drops EEA consent saved by 303–306 tester builds, once per install.
+  Future<void> _clearLeftoverTesterConsent() async {
+    if (!kReleaseMode) return;
+    if (_prefs.getBool(PrefsService.kUmpClearedTesterEea) ?? false) return;
+    try {
+      await ConsentInformation.instance.reset();
+      debugPrint('[Ads] UMP: cleared leftover tester EEA consent');
+    } catch (e) {
+      debugPrint('[Ads] UMP leftover reset failed: $e');
+    }
+    await _prefs.setBool(PrefsService.kUmpClearedTesterEea, true);
+  }
 
   /// Why the UMP form is (not) going to show, in one console line.
   Future<void> _logConsentState(String when) async {
@@ -1328,7 +1343,7 @@ class AdsService extends ChangeNotifier {
           await ConsentInformation.instance.canRequestAds();
       debugPrint('[Ads] UMP $when: status=${status.name} '
           'formAvailable=$available canRequestAds=$canRequest '
-          'tester=$_consentTester forceEea=${_remote.umpTestersForceEea} '
+          'debug=$_umpDebug forceEea=${_remote.umpTestersForceEea} '
           'testIds=${_umpTestDeviceIds.length}');
     } catch (e) {
       debugPrint('[Ads] UMP $when: status unavailable ($e)');
@@ -1406,22 +1421,20 @@ class AdsService extends ChangeNotifier {
         ..._remote.umpTestDeviceIds,
       }.toList(growable: false);
 
-  /// Production: real geography (EEA/UK/CH get the form, or every region
-  /// when the AdMob "European regulations" message targets "Everywhere").
-  /// Testers (debug / TestFlight / sandbox) are forced to the EEA so the
-  /// form can be checked from Pakistan, the US, the UAE, ... Note that the
-  /// UMP SDK only honours the forced geography on simulators/emulators and
-  /// on devices listed in [testIdentifiers]; other devices fall back to
-  /// their real location. The device's hashed ID is printed by the UMP SDK
-  /// in the console (see [AppConfig.umpTestDeviceIds]).
+  /// Production and TestFlight: real geography so live AdMob units can
+  /// fill. Debug may force EEA to QA the form. The UMP SDK only honours
+  /// forced geography on simulators and hashed [testIdentifiers].
   ConsentRequestParameters _consentParams() {
-    final bool forceEea = _consentTester && _remote.umpTestersForceEea;
+    if (!_umpDebug) {
+      return ConsentRequestParameters(tagForUnderAgeOfConsent: false);
+    }
+    final bool forceEea = _remote.umpTestersForceEea;
     final List<String> testIds = _umpTestDeviceIds;
     if (!forceEea && testIds.isEmpty) {
       return ConsentRequestParameters(tagForUnderAgeOfConsent: false);
     }
     if (forceEea && testIds.isEmpty) {
-      debugPrint('[Ads] UMP: EEA forced for this tester build, but no test '
+      debugPrint('[Ads] UMP: EEA forced for this debug build, but no test '
           'device IDs are registered. A physical device keeps its real '
           'geography; add the hashed ID the UMP SDK prints in the console '
           'to Remote Config `ump_test_device_ids` or '

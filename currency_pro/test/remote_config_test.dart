@@ -91,6 +91,6 @@ void main() {
     expect(RemoteConfigService.isForceUpdateRequired(213, 1), isFalse);
     expect(RemoteConfigService.isForceUpdateRequired(213, 213), isFalse);
     expect(RemoteConfigService.isForceUpdateRequired(212, 213), isTrue);
-    expect(AppConfig.buildNumber, 306);
+    expect(AppConfig.buildNumber, 307);
   });
 }
